@@ -20,6 +20,14 @@ Open Product Motion turns the product material you already have (photos, a logo,
 
 ![1:1 Chinese frames](docs/images/tidewren-zh-square.jpg)
 
+Style presets (`minimal`, `industrial`, `premium`; same product and photos, no brand colors set):
+
+![Three style presets](docs/images/styles.jpg)
+
+Arabic, right to left (`examples/brightquill-lamp-ar`):
+
+![Arabic 16:9 frames](docs/images/lamp-ar-landscape.jpg)
+
 Demo videos of the example products are attached to the [releases](../../releases).
 
 ## Quick start

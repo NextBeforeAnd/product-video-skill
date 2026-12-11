@@ -20,6 +20,14 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 
 ![1:1 中文画面](docs/images/tidewren-zh-square.jpg)
 
+风格预设（`minimal` 简约、`industrial` 工业、`premium` 高端；同一产品和图片，未设置品牌色）：
+
+![三种风格预设](docs/images/styles.jpg)
+
+阿拉伯文，从右到左（`examples/brightquill-lamp-ar`）：
+
+![阿拉伯文 16:9 画面](docs/images/lamp-ar-landscape.jpg)
+
 样例产品的演示视频附在 [Releases](../../releases) 里。
 
 ## 快速开始

@@ -3,6 +3,7 @@
 // Each example in 16:9, 9:16 and 1:1, then the bottle at 15 s and 60 s, and the lamp in every style.
 // Extra arguments (for example --quality draft) are passed to every `make`.
 import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,6 +22,17 @@ for (const name of ["tidewren-bottle", "brightquill-lamp", "tidewren-bottle-zh",
 for (const d of ["15", "60"]) {
   make("examples/tidewren-bottle/product.json", `opm-out/examples/tidewren-bottle-${d}s`, "--format", "landscape,portrait", "--duration", d);
 }
+// Style demos: the lamp without its own brand colors, so each preset's palette shows.
+const lampDir = path.join(root, "examples/brightquill-lamp");
+const lamp = JSON.parse(readFileSync(path.join(lampDir, "product.json"), "utf8"));
+delete lamp.$schema;
+delete lamp.brand.colors;
+lamp.brand.logo = path.join(lampDir, lamp.brand.logo);
+lamp.images.hero = path.join(lampDir, lamp.images.hero);
+for (const d of lamp.images.details) d.src = path.join(lampDir, d.src);
+const demo = path.join(root, "opm-out/examples/style-demo");
+mkdirSync(demo, { recursive: true });
+writeFileSync(path.join(demo, "product.json"), JSON.stringify(lamp, null, 2));
 for (const style of ["minimal", "industrial", "premium"]) {
-  make("examples/brightquill-lamp/product.json", `opm-out/examples/brightquill-lamp-${style}`, "--format", "landscape", "--style", style);
+  make(path.join(demo, "product.json"), `opm-out/examples/brightquill-lamp-${style}`, "--format", "landscape", "--style", style);
 }
