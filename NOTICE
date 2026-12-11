@@ -1,0 +1,32 @@
+Open Product Motion
+Copyright 2026 Open Product Motion contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party software and assets used by this project
+----------------------------------------------------
+
+HyperFrames (npm: hyperframes 0.10.33)
+  Local HTML-to-video rendering. Apache License 2.0.
+  https://github.com/heygen-com/hyperframes
+  Installed from npm as a dependency; not included in this repository.
+
+GSAP (npm: gsap 3.15.0)
+  Animation timelines in generated projects. GreenSock Standard "No Charge" License,
+  https://gsap.com/standard-license (not an open-source license).
+  Installed from npm as a dependency; copied into each generated project as
+  vendor/gsap.min.js. Not included in this repository.
+
+Inter typeface (npm: @fontsource/inter 5.3.1)
+  Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
+  SIL Open Font License 1.1. Installed from npm as a dependency; the three
+  Latin WOFF2 files used are copied into each generated project together with
+  the license text (fonts/LICENSE-Inter.txt). Not included in this repository.
+
+Example assets
+--------------
+Everything under examples/ (product drawings, logos, product data) was created
+for this repository. The brands "Tidewren" and "Brightquill", their products and
+all specifications are fictional. The drawings are released under the same
+Apache License 2.0 as the source code. Text in the logos and drawings uses Inter
+(SIL Open Font License 1.1).

@@ -1,0 +1,414 @@
+import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
+import path from "node:path";
+import { SHOT_IDS, type ShotId } from "./shots.ts";
+import { contrast } from "./color.ts";
+
+/** Limits that keep every text field inside its layout box at the minimum font size. */
+export const LIMITS = {
+  name: 90,
+  sku: 40,
+  tagline: 110,
+  brandName: 40,
+  feature: 90,
+  features: 4,
+  specLabel: 28,
+  specValue: 48,
+  specs: 6,
+  details: 2,
+  detailCaption: 70,
+  ctaHeadline: 60,
+  ctaDetail: 80,
+} as const;
+
+export const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".svg"] as const;
+
+export interface BrandColors {
+  primary: string;
+  accent: string;
+  background: string;
+  text: string;
+}
+
+export interface ResolvedImage {
+  /** Path exactly as written in product.json. */
+  input: string;
+  /** Absolute path on disk. */
+  absPath: string;
+}
+
+export interface DetailImage extends ResolvedImage {
+  caption?: string;
+}
+
+export interface Spec {
+  label: string;
+  value: string;
+}
+
+/** A validated product. Optional fields are absent (never invented) when the input omits them. */
+export interface Product {
+  name: string;
+  sku?: string;
+  tagline?: string;
+  brand: {
+    name?: string;
+    logo?: ResolvedImage;
+    colors: BrandColors;
+  };
+  hero: ResolvedImage;
+  details: DetailImage[];
+  features: string[];
+  specs: Spec[];
+  cta?: { headline: string; detail?: string };
+  shots?: ShotId[];
+  /** Directory that relative paths were resolved against. */
+  baseDir: string;
+}
+
+export interface Issue {
+  path: string;
+  message: string;
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  product?: Product;
+  errors: Issue[];
+  warnings: Issue[];
+}
+
+export const DEFAULT_COLORS: BrandColors = {
+  primary: "#1F3A5F",
+  accent: "#E07A2E",
+  background: "#F5F3EE",
+  text: "#16181D",
+};
+
+const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+const KNOWN_TOP = new Set([
+  "$schema",
+  "name",
+  "sku",
+  "tagline",
+  "brand",
+  "images",
+  "features",
+  "specs",
+  "cta",
+  "shots",
+]);
+
+class Ctx {
+  errors: Issue[] = [];
+  warnings: Issue[] = [];
+  readonly baseDir: string;
+  constructor(baseDir: string) {
+    this.baseDir = baseDir;
+  }
+  err(p: string, message: string) {
+    this.errors.push({ path: p, message });
+  }
+  warn(p: string, message: string) {
+    this.warnings.push({ path: p, message });
+  }
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Returns a trimmed string, or undefined when the field is missing/empty. Reports wrong types. */
+function optString(ctx: Ctx, obj: Record<string, unknown>, key: string, p: string, max: number): string | undefined {
+  const v = obj[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== "string") {
+    ctx.err(p, `must be a string, got ${typeof v}`);
+    return undefined;
+  }
+  const s = v.replace(/\s+/g, " ").trim();
+  if (s === "") return undefined;
+  if (s.length > max) {
+    ctx.err(p, `is ${s.length} characters; the limit is ${max} so it fits on screen. Shorten it.`);
+  }
+  return s;
+}
+
+function detectImageType(abs: string): string | undefined {
+  const buf = Buffer.alloc(32);
+  const fd = openSync(abs, "r");
+  try {
+    readSync(fd, buf, 0, 32, 0);
+  } finally {
+    closeSync(fd);
+  }
+  if (buf[0] === 0x89 && buf.toString("ascii", 1, 4) === "PNG") return "png";
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
+  if (buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "webp";
+  const head = readFileSync(abs, { encoding: "utf8" }).slice(0, 1024).trimStart();
+  if (head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"))) return "svg";
+  return undefined;
+}
+
+function resolveImage(ctx: Ctx, raw: unknown, p: string): ResolvedImage | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  if (typeof raw !== "string") {
+    ctx.err(p, `must be a file path string, got ${typeof raw}`);
+    return undefined;
+  }
+  const input = raw.trim();
+  if (/^[a-z]+:\/\//i.test(input)) {
+    ctx.err(p, `"${input}" is a URL. Download the file into your assets folder and use a local path.`);
+    return undefined;
+  }
+  const absPath = path.resolve(ctx.baseDir, input);
+  if (!existsSync(absPath)) {
+    ctx.err(p, `file not found: "${input}" (looked for ${absPath})`);
+    return undefined;
+  }
+  if (!statSync(absPath).isFile()) {
+    ctx.err(p, `"${input}" is not a file (${absPath})`);
+    return undefined;
+  }
+  const ext = path.extname(absPath).toLowerCase();
+  if (!(IMAGE_EXTENSIONS as readonly string[]).includes(ext)) {
+    ctx.err(p, `"${input}" has unsupported extension "${ext}". Use one of ${IMAGE_EXTENSIONS.join(", ")}`);
+    return undefined;
+  }
+  const kind = detectImageType(absPath);
+  if (!kind) {
+    ctx.err(p, `"${input}" does not look like a PNG, JPEG, WebP or SVG image (${absPath})`);
+    return undefined;
+  }
+  return { input, absPath };
+}
+
+function parseColors(ctx: Ctx, raw: unknown): BrandColors {
+  const colors = { ...DEFAULT_COLORS };
+  if (raw === undefined || raw === null) {
+    ctx.warn("brand.colors", "not set; using the neutral default palette");
+    return colors;
+  }
+  if (!isObject(raw)) {
+    ctx.err("brand.colors", "must be an object like {\"primary\": \"#1F3A5F\"}");
+    return colors;
+  }
+  for (const key of Object.keys(raw)) {
+    if (!(key in DEFAULT_COLORS)) ctx.warn(`brand.colors.${key}`, "unknown color key, ignored");
+  }
+  for (const key of Object.keys(DEFAULT_COLORS) as (keyof BrandColors)[]) {
+    const v = raw[key];
+    if (v === undefined || v === null || v === "") continue;
+    if (typeof v !== "string" || !HEX.test(v.trim())) {
+      ctx.err(`brand.colors.${key}`, `must be a hex color like "#1F3A5F", got ${JSON.stringify(v)}`);
+      continue;
+    }
+    colors[key] = normalizeHex(v.trim());
+  }
+  return colors;
+}
+
+export function normalizeHex(hex: string): string {
+  if (hex.length === 4) {
+    return ("#" + hex.slice(1).split("").map((c) => c + c).join("")).toUpperCase();
+  }
+  return hex.toUpperCase();
+}
+
+/** Validate an already-parsed product object. `baseDir` is where relative asset paths are resolved. */
+export function validateProduct(raw: unknown, baseDir: string): ValidationResult {
+  const ctx = new Ctx(path.resolve(baseDir));
+  if (!isObject(raw)) {
+    ctx.err("$", "product.json must contain a JSON object");
+    return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
+  }
+  for (const key of Object.keys(raw)) {
+    if (!KNOWN_TOP.has(key)) ctx.warn(key, "unknown field, ignored");
+  }
+
+  const name = optString(ctx, raw, "name", "name", LIMITS.name);
+  if (!name) ctx.err("name", "is required");
+  const sku = optString(ctx, raw, "sku", "sku", LIMITS.sku);
+  const tagline = optString(ctx, raw, "tagline", "tagline", LIMITS.tagline);
+
+  // brand
+  let brandName: string | undefined;
+  let logo: ResolvedImage | undefined;
+  let colors = { ...DEFAULT_COLORS };
+  const brand = raw.brand;
+  if (brand === undefined || brand === null) {
+    ctx.warn("brand", "not set; no logo or brand name will be shown and default colors are used");
+  } else if (!isObject(brand)) {
+    ctx.err("brand", "must be an object");
+  } else {
+    brandName = optString(ctx, brand, "name", "brand.name", LIMITS.brandName);
+    logo = resolveImage(ctx, brand.logo, "brand.logo");
+    colors = parseColors(ctx, brand.colors);
+    const ratio = contrast(colors.text, colors.background);
+    if (ratio < 4.5) {
+      ctx.warn("brand.colors", `text on background contrast is ${ratio.toFixed(1)}:1; 4.5:1 or more reads better`);
+    }
+  }
+
+  // images
+  let hero: ResolvedImage | undefined;
+  const details: DetailImage[] = [];
+  const images = raw.images;
+  if (!isObject(images)) {
+    ctx.err("images", "is required, with at least images.hero (path to the main product photo)");
+  } else {
+    hero = resolveImage(ctx, images.hero, "images.hero");
+    if (images.hero === undefined || images.hero === null || images.hero === "") {
+      ctx.err("images.hero", "is required (path to the main product photo)");
+    }
+    const d = images.details;
+    if (d !== undefined && d !== null) {
+      if (!Array.isArray(d)) {
+        ctx.err("images.details", "must be an array");
+      } else {
+        if (d.length > LIMITS.details) {
+          ctx.err("images.details", `has ${d.length} items; at most ${LIMITS.details} are shown`);
+        }
+        d.forEach((item, i) => {
+          const p = `images.details[${i}]`;
+          if (typeof item === "string") {
+            const img = resolveImage(ctx, item, p);
+            if (img) details.push(img);
+          } else if (isObject(item)) {
+            const img = resolveImage(ctx, item.src, `${p}.src`);
+            if (item.src === undefined) ctx.err(`${p}.src`, "is required");
+            const caption = optString(ctx, item, "caption", `${p}.caption`, LIMITS.detailCaption);
+            if (img) details.push(caption ? { ...img, caption } : img);
+          } else {
+            ctx.err(p, "must be a path string or {\"src\": ..., \"caption\": ...}");
+          }
+        });
+      }
+    }
+  }
+
+  // features
+  const features: string[] = [];
+  if (raw.features !== undefined && raw.features !== null) {
+    if (!Array.isArray(raw.features)) {
+      ctx.err("features", "must be an array of short strings");
+    } else {
+      if (raw.features.length > LIMITS.features) {
+        ctx.err("features", `has ${raw.features.length} items; at most ${LIMITS.features} fit on one card`);
+      }
+      raw.features.forEach((f, i) => {
+        const s = optString(ctx, { f }, "f", `features[${i}]`, LIMITS.feature);
+        if (s) features.push(s);
+        else if (f !== undefined && typeof f === "string") ctx.warn(`features[${i}]`, "is empty, omitted");
+      });
+    }
+  }
+
+  // specs
+  const specs: Spec[] = [];
+  if (raw.specs !== undefined && raw.specs !== null) {
+    if (!Array.isArray(raw.specs)) {
+      ctx.err("specs", "must be an array of {\"label\": ..., \"value\": ...}");
+    } else {
+      if (raw.specs.length > LIMITS.specs) {
+        ctx.err("specs", `has ${raw.specs.length} items; at most ${LIMITS.specs} fit on the spec card`);
+      }
+      raw.specs.forEach((s, i) => {
+        const p = `specs[${i}]`;
+        if (!isObject(s)) {
+          ctx.err(p, "must be an object {\"label\": ..., \"value\": ...}");
+          return;
+        }
+        const label = optString(ctx, s, "label", `${p}.label`, LIMITS.specLabel);
+        const value = optString(ctx, s, "value", `${p}.value`, LIMITS.specValue);
+        if (!label) {
+          ctx.err(`${p}.label`, "is required");
+          return;
+        }
+        if (!value) {
+          ctx.warn(p, `"${label}" has no value, so this row is left out of the video`);
+          return;
+        }
+        specs.push({ label, value });
+      });
+    }
+  }
+
+  // cta
+  let cta: Product["cta"];
+  if (raw.cta !== undefined && raw.cta !== null) {
+    if (!isObject(raw.cta)) {
+      ctx.err("cta", "must be an object {\"headline\": ..., \"detail\": ...}");
+    } else {
+      const headline = optString(ctx, raw.cta, "headline", "cta.headline", LIMITS.ctaHeadline);
+      const detail = optString(ctx, raw.cta, "detail", "cta.detail", LIMITS.ctaDetail);
+      if (headline) cta = detail ? { headline, detail } : { headline };
+      else if (detail) ctx.err("cta.headline", "is required when cta.detail is set");
+    }
+  }
+
+  // shots
+  let shots: ShotId[] | undefined;
+  if (raw.shots !== undefined && raw.shots !== null) {
+    if (!Array.isArray(raw.shots) || raw.shots.some((s) => typeof s !== "string")) {
+      ctx.err("shots", `must be an array of shot ids: ${SHOT_IDS.join(", ")}`);
+    } else {
+      shots = [];
+      for (const s of raw.shots as string[]) {
+        if (!(SHOT_IDS as readonly string[]).includes(s)) {
+          ctx.err("shots", `unknown shot "${s}". Available: ${SHOT_IDS.join(", ")}`);
+        } else if (shots.includes(s as ShotId)) {
+          ctx.err("shots", `"${s}" is listed twice`);
+        } else {
+          shots.push(s as ShotId);
+        }
+      }
+    }
+  }
+
+  if (ctx.errors.length > 0 || !name || !hero) {
+    return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
+  }
+  const product: Product = {
+    name,
+    brand: { colors },
+    hero,
+    details,
+    features,
+    specs,
+    baseDir: ctx.baseDir,
+  };
+  if (sku) product.sku = sku;
+  if (tagline) product.tagline = tagline;
+  if (brandName) product.brand.name = brandName;
+  if (logo) product.brand.logo = logo;
+  if (cta) product.cta = cta;
+  if (shots) product.shots = shots;
+  return { ok: true, product, errors: [], warnings: ctx.warnings };
+}
+
+/** Read and validate a product.json file. Asset paths are resolved relative to the file. */
+export function loadProduct(file: string): ValidationResult {
+  const abs = path.resolve(file);
+  if (!existsSync(abs)) {
+    return { ok: false, errors: [{ path: "$", message: `product file not found: ${abs}` }], warnings: [] };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(abs, "utf8"));
+  } catch (e) {
+    return {
+      ok: false,
+      errors: [{ path: "$", message: `${abs} is not valid JSON: ${(e as Error).message}` }],
+      warnings: [],
+    };
+  }
+  return validateProduct(raw, path.dirname(abs));
+}
+
+export function formatIssues(result: ValidationResult): string {
+  const lines: string[] = [];
+  for (const e of result.errors) lines.push(`  error   ${e.path}: ${e.message}`);
+  for (const w of result.warnings) lines.push(`  warning ${w.path}: ${w.message}`);
+  return lines.join("\n");
+}

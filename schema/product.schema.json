@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open Product Motion product.json",
+  "description": "Product data for one video. Paths are relative to this file. Leave out anything you do not have: missing fields are omitted from the video, never invented.",
+  "type": "object",
+  "required": ["name", "images"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "maxLength": 90, "description": "Product name, in English." },
+    "sku": { "type": "string", "maxLength": 40 },
+    "tagline": { "type": "string", "maxLength": 110, "description": "One short line under the name in the opener." },
+    "brand": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 40, "description": "Shown as text when there is no logo." },
+        "logo": { "type": "string", "description": "Path to a PNG, JPEG, WebP or SVG logo." },
+        "colors": {
+          "type": "object",
+          "properties": {
+            "primary": { "$ref": "#/$defs/hex", "description": "Closing card background, halos, card edges." },
+            "accent": { "$ref": "#/$defs/hex", "description": "Labels, numbers, call-to-action button." },
+            "background": { "$ref": "#/$defs/hex", "description": "Scene background." },
+            "text": { "$ref": "#/$defs/hex", "description": "Body text." }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "required": ["hero"],
+      "properties": {
+        "hero": { "type": "string", "description": "Main product photo. A transparent PNG looks best." },
+        "details": {
+          "type": "array",
+          "maxItems": 2,
+          "description": "Close-up photos for the detail shot.",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "required": ["src"],
+                "properties": {
+                  "src": { "type": "string" },
+                  "caption": { "type": "string", "maxLength": 70 }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "maxItems": 4,
+      "items": { "type": "string", "maxLength": 90 },
+      "description": "Selling points, one short sentence each."
+    },
+    "specs": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["label"],
+        "properties": {
+          "label": { "type": "string", "maxLength": 28 },
+          "value": { "type": "string", "maxLength": 48, "description": "Rows with an empty value are left out." }
+        }
+      }
+    },
+    "cta": {
+      "type": "object",
+      "required": ["headline"],
+      "properties": {
+        "headline": { "type": "string", "maxLength": 60 },
+        "detail": { "type": "string", "maxLength": 80, "description": "For example a website or email. Only shown if you provide it." }
+      }
+    },
+    "shots": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["intro", "detail", "specs", "features", "outro"] },
+      "description": "Shots to include, in order. Default: every shot that has data."
+    }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
+  }
+}

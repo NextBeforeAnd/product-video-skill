@@ -1,0 +1,8 @@
+{
+  "name": "Trailflask 750 Insulated Steel Bottle",
+  "brand": { "logo": "assets/logo-missing.svg" },
+  "images": {
+    "hero": "assets/does-not-exist.png",
+    "details": ["https://example.com/photo.jpg", "product.json"]
+  }
+}
