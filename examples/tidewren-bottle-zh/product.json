@@ -1,0 +1,71 @@
+{
+  "$schema": "../../schema/product.schema.json",
+  "language": "zh-CN",
+  "name": "Trailflask 750 真空保温不锈钢水壶",
+  "sku": "TW-TF750-TL",
+  "tagline": "双层真空结构，户外一整天都够用",
+  "brand": {
+    "name": "Tidewren",
+    "logo": "../tidewren-bottle/assets/logo.png",
+    "colors": {
+      "primary": "#0F4C5C",
+      "accent": "#E36414",
+      "background": "#F4F1EA",
+      "text": "#13212B"
+    }
+  },
+  "images": {
+    "hero": "../tidewren-bottle/assets/hero.png",
+    "gallery": [
+      "../tidewren-bottle/assets/hero.png",
+      "../tidewren-bottle/assets/angle-back.png",
+      "../tidewren-bottle/assets/angle-open.png"
+    ],
+    "details": [
+      {
+        "src": "../tidewren-bottle/assets/detail-cap.png",
+        "caption": "带提环的防滑钢盖"
+      },
+      {
+        "src": "../tidewren-bottle/assets/detail-seal.png",
+        "caption": "硅胶密封圈，倒置不漏"
+      }
+    ]
+  },
+  "features": [
+    "双层真空保温",
+    "粉末喷涂防滑表面",
+    "宽口设计，可放冰块",
+    "支持定制 Logo 印刷"
+  ],
+  "specs": [
+    {
+      "label": "容量",
+      "value": "750 毫升"
+    },
+    {
+      "label": "材质",
+      "value": "18/8 不锈钢"
+    },
+    {
+      "label": "尺寸",
+      "value": "Ø 78 × 265 mm"
+    },
+    {
+      "label": "重量",
+      "value": "390 克"
+    },
+    {
+      "label": "起订量",
+      "value": "500 个"
+    },
+    {
+      "label": "交期",
+      "value": "25 天"
+    }
+  ],
+  "cta": {
+    "headline": "索取样品",
+    "detail": "sales@tidewren.example"
+  }
+}
