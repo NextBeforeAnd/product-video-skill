@@ -3,15 +3,31 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const CJK_WEIGHTS = [400, 600, 800] as const;
+const WEIGHTS = [400, 600, 800] as const;
+
+interface FontFamily {
+  family: string;
+  pkg: string;
+  license: string;
+  /** Inter covers Latin, so the other families skip their Latin subsets. */
+  skipLatin: boolean;
+}
+
+/** Families in CSS fallback order. Each one is only shipped when the text needs it. */
+const FAMILIES: FontFamily[] = [
+  { family: "Inter", pkg: "@fontsource/inter", license: "LICENSE-Inter.txt", skipLatin: false },
+  { family: "Noto Sans Arabic", pkg: "@fontsource/noto-sans-arabic", license: "LICENSE-NotoSansArabic.txt", skipLatin: true },
+  { family: "Noto Sans SC", pkg: "@fontsource/noto-sans-sc", license: "LICENSE-NotoSansSC.txt", skipLatin: true },
+];
 
 /** True when the text has characters Inter cannot draw (CJK, full-width forms and the like). */
 export function needsCjkFont(text: string): boolean {
-  return /[⺀-鿿가-힣豈-﫿︰-﹏＀-￯]/u.test(text);
+  return /[⺀-鿿가-힣豈-﫿︰-﹏＀-￯]/u.test(text);
 }
 
 interface Chunk {
   file: string;
+  name: string;
   ranges: [number, number][];
 }
 
@@ -23,41 +39,67 @@ function parseRanges(s: string): [number, number][] {
   });
 }
 
-function chunks(weight: number): Chunk[] {
-  const root = path.dirname(require.resolve("@fontsource/noto-sans-sc/package.json"));
+function pkgRoot(pkg: string): string {
+  return path.dirname(require.resolve(`${pkg}/package.json`));
+}
+
+function chunks(pkg: string, weight: number): Chunk[] {
+  const root = pkgRoot(pkg);
   const css = readFileSync(path.join(root, `${weight}.css`), "utf8");
   const out: Chunk[] = [];
   for (const block of css.split("@font-face").slice(1)) {
     const file = block.match(/url\(\.\/files\/([^)]+\.woff2)\)/)?.[1];
     const range = block.match(/unicode-range:\s*([^;]+);/)?.[1];
-    if (file && range) out.push({ file: path.join(root, "files", file), ranges: parseRanges(range) });
+    if (file && range) out.push({ file: path.join(root, "files", file), name: file, ranges: parseRanges(range) });
   }
   return out;
 }
 
+const fmt = (ranges: [number, number][]) =>
+  ranges.map(([lo, hi]) => (lo === hi ? `U+${lo.toString(16)}` : `U+${lo.toString(16)}-${hi.toString(16)}`)).join(",");
+
+export interface PreparedFonts {
+  /** @font-face rules, paths relative to the project root. */
+  css: string;
+  /** Families with at least one face, in fallback order, for font-family. */
+  families: string[];
+}
+
 /**
- * Copy only the Noto Sans SC subset files that cover the characters in `text` into
- * `<projectDir>/fonts/`, and return the matching @font-face CSS. Empty when no CJK text.
+ * Copy only the font subset files that cover the characters in `text` into `<projectDir>/fonts/`
+ * (Inter's Latin subset always, since numbers and badges use it) and return the @font-face CSS.
  */
-export function prepareCjkFonts(text: string, projectDir: string): string {
-  if (!needsCjkFont(text)) return "";
+export function prepareFonts(text: string, projectDir: string): PreparedFonts {
   const codes = new Set<number>();
-  for (const ch of text) codes.add(ch.codePointAt(0)!);
+  for (const ch of text + "0123456789") codes.add(ch.codePointAt(0)!);
   const fontDir = path.join(projectDir, "fonts");
   mkdirSync(fontDir, { recursive: true });
   const rules: string[] = [];
-  for (const weight of CJK_WEIGHTS) {
-    for (const c of chunks(weight)) {
-      if (![...codes].some((code) => c.ranges.some(([lo, hi]) => code >= lo && code <= hi))) continue;
-      const name = path.basename(c.file);
-      copyFileSync(c.file, path.join(fontDir, name));
-      const range = c.ranges.map(([lo, hi]) => (lo === hi ? `U+${lo.toString(16)}` : `U+${lo.toString(16)}-${hi.toString(16)}`)).join(",");
-      rules.push(`      @font-face { font-family: "Noto Sans SC"; font-weight: ${weight}; src: url("fonts/${name}") format("woff2"); unicode-range: ${range}; }`);
+  const families: string[] = [];
+  const covered = (c: Chunk, code: number) => c.ranges.some(([lo, hi]) => code >= lo && code <= hi);
+  for (const fam of FAMILIES) {
+    let used = false;
+    for (const weight of WEIGHTS) {
+      for (const c of chunks(fam.pkg, weight)) {
+        if (fam.skipLatin && /-latin(-ext)?-/.test(c.name)) continue;
+        const always = fam.family === "Inter" && /-latin-\d/.test(c.name);
+        if (!always && ![...codes].some((code) => covered(c, code))) continue;
+        copyFileSync(c.file, path.join(fontDir, c.name));
+        rules.push(`      @font-face { font-family: "${fam.family}"; font-weight: ${weight}; src: url("fonts/${c.name}") format("woff2"); unicode-range: ${fmt(c.ranges)}; }`);
+        used = true;
+      }
+    }
+    // Later families only need the characters this one cannot draw.
+    if (used) for (const c of chunks(fam.pkg, 400)) for (const code of [...codes]) if (covered(c, code)) codes.delete(code);
+    if (used) {
+      copyFileSync(path.join(pkgRoot(fam.pkg), "LICENSE"), path.join(fontDir, fam.license));
+      families.push(fam.family);
     }
   }
-  const root = path.dirname(require.resolve("@fontsource/noto-sans-sc/package.json"));
-  copyFileSync(path.join(root, "LICENSE"), path.join(fontDir, "LICENSE-NotoSansSC.txt"));
-  return `\n      /* Noto Sans SC (SIL Open Font License 1.1): only the subsets this video uses. */\n${rules.join("\n")}\n`;
+  return {
+    css: `\n      /* Fonts (SIL Open Font License 1.1): only the subsets this video uses. */\n${rules.join("\n")}\n`,
+    families,
+  };
 }
 
 /** All text that can appear on screen, for font subsetting. */

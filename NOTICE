@@ -19,9 +19,10 @@ GSAP (npm: gsap 3.15.0)
 
 Inter typeface (npm: @fontsource/inter 5.3.1)
   Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
-  SIL Open Font License 1.1. Installed from npm as a dependency; the three
-  Latin WOFF2 files used are copied into each generated project together with
-  the license text (fonts/LICENSE-Inter.txt). Not included in this repository.
+  SIL Open Font License 1.1. Installed from npm as a dependency; the Latin
+  WOFF2 files (and the Latin Extended or Cyrillic ones when the text needs them)
+  are copied into each generated project together with the license text
+  (fonts/LICENSE-Inter.txt). Not included in this repository.
 
 Noto Sans SC typeface (npm: @fontsource/noto-sans-sc 5.3.2)
   Copyright Google Inc. (as stated in the package's LICENSE file).
@@ -31,14 +32,23 @@ Noto Sans SC typeface (npm: @fontsource/noto-sans-sc 5.3.2)
   together with the license text (fonts/LICENSE-NotoSansSC.txt). Not included
   in this repository.
 
+Noto Sans Arabic typeface (npm: @fontsource/noto-sans-arabic 5.3.1)
+  Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic).
+  SIL Open Font License 1.1.
+  Installed from npm as a dependency; for videos with Arabic text, the Arabic
+  subset files are copied into the generated project together with the license
+  text (fonts/LICENSE-NotoSansArabic.txt). Not included in this repository.
+
 Puppeteer (npm: puppeteer-core 25.19.0)
   Measures text boxes in Chrome for `opm check`. Apache License 2.0.
   https://github.com/puppeteer/puppeteer
 
 Example assets
 --------------
-Everything under examples/ (product drawings, logos, product data) was created
-for this repository. The brands "Tidewren" and "Brightquill", their products and
-all specifications are fictional. The drawings are released under the same
-Apache License 2.0 as the source code. Text in the logos and drawings uses Inter
+Everything under examples/ (product drawings, logos, product data, and the
+music loop examples/tidewren-bottle/assets/music.m4a, synthesized from code by
+scripts/make-demo-music.mjs without samples) was created for this repository.
+The brands "Tidewren" and "Brightquill", their products and all specifications
+are fictional. The drawings and music are released under the same Apache
+License 2.0 as the source code. Text in the logos and drawings uses Inter
 (SIL Open Font License 1.1).

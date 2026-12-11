@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { writeFileSync, existsSync, readFileSync } from "node:fs";
+import { writeFileSync, existsSync, readFileSync, readdirSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadProduct, formatIssues, type Product } from "./schema.ts";
+import { loadProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Product } from "./schema.ts";
+import { STYLES, STYLE_IDS } from "./styles.ts";
 import { SHOTS, SHOT_IDS, shotAvailability, type ShotId } from "./shots.ts";
 import { generateProject, OpmError, HYPERFRAMES_VERSION, type GeneratedProject } from "./project.ts";
 import { renderProject, probeVideo, runHyperframes, checkProject, type Quality, type CheckReport } from "./render.ts";
@@ -18,9 +19,11 @@ const HELP = `Open Product Motion ${VERSION}: product data in, editable video pr
 
 Usage:
   opm validate <product.json>
-  opm generate <product.json> [--out DIR] [--format landscape|portrait|square|both|all] [--shots a,b,c] [--force]
+  opm generate <product.json> [--out DIR] [--format landscape|portrait|square|both|all] [--shots a,b,c]
+               [--duration 15|30|60] [--style classic|minimal|industrial|premium] [--force]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
-  opm make <product.json> [--out DIR] [--format both] [--shots a,b,c] [--quality standard] [--force] [--skip-check]
+  opm make <product.json> [generate options] [--quality standard] [--skip-check]
+  opm batch <folder> [--out DIR] [generate options] [--quality standard] [--skip-check] [--generate-only]
   opm check <project-dir> [--json]
   opm doctor
   opm shots [product.json]
@@ -31,12 +34,17 @@ Commands:
   generate   Write editable HyperFrames project folder(s). Several formats write DIR/<format> each.
   render     Render a generated project folder to MP4 (default: <project-dir>.mp4).
   make       validate + generate + check + render in one step.
+  batch      Run make for every <folder>/*/product.json. Keeps going after a failure and writes
+             batch-report.json and batch-report.md to the output folder.
   check      Layout, text overflow, safe-area and contrast check of a generated project. Exit code 1 on errors.
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
 
-Shots: ${SHOT_IDS.join(", ")}
+Shots: ${SHOT_IDS.join(", ")} (longer --duration adds one spotlight scene per feature)
+Styles: ${STYLE_IDS.map((id) => `${id} (${STYLES[id].description})`).join("\n        ")}
+Languages: ${LANGUAGES.join(", ")}
+--duration: ${MIN_DURATION}-${MAX_DURATION} seconds; shots are dropped or added and stretched to fit.
 Renders with hyperframes@${HYPERFRAMES_VERSION} on this machine. No account or API key needed.`;
 
 const STARTER = {
@@ -65,9 +73,21 @@ function fail(msg: string): never {
   process.exit(1);
 }
 
-function loadOrExit(file: string | undefined): Product {
+/** product.json fields that command-line flags override. */
+function overrides(values: Record<string, unknown>): Record<string, unknown> {
+  const o: Record<string, unknown> = {};
+  if (values.style !== undefined) o.style = values.style;
+  if (values.duration !== undefined) {
+    const n = Number(values.duration);
+    if (!Number.isFinite(n)) fail(`--duration must be a number of seconds, got "${values.duration}"`);
+    o.duration = n;
+  }
+  return o;
+}
+
+function loadOrExit(file: string | undefined, values: Record<string, unknown> = {}): Product {
   if (!file) fail("missing <product.json> argument");
-  const r = loadProduct(file);
+  const r = loadProduct(file, overrides(values));
   if (!r.ok || !r.product) {
     process.stderr.write(`✗ ${path.resolve(file)} has ${r.errors.length} error(s):\n${formatIssues(r)}\n`);
     process.exit(1);
@@ -114,16 +134,104 @@ function defaultOut(productFile: string): string {
   return path.join("opm-out", dir);
 }
 
-function generateAll(product: Product, productFile: string, values: Record<string, unknown>): GeneratedProject[] {
+function generateAll(product: Product, productFile: string, values: Record<string, unknown>, outDir?: string): GeneratedProject[] {
   const formats = parseFormats(values.format as string | undefined);
-  const out = (values.out as string | undefined) ?? defaultOut(productFile);
+  const out = outDir ?? (values.out as string | undefined) ?? defaultOut(productFile);
   const shots = parseShots(values.shots as string | undefined);
-  return formats.map((format) => {
+  return formats.map((format, i) => {
     const dir = formats.length > 1 ? path.join(out, format) : out;
     const g = generateProject(product, { outDir: dir, format, shots, force: Boolean(values.force) });
-    console.log(`✓ ${format} project: ${g.dir}  (${g.width}x${g.height}, ${g.duration}s, shots: ${g.shots.join(", ")})`);
+    console.log(`✓ ${format} project: ${g.dir}  (${g.width}x${g.height}, ${g.duration}s, ${product.style}, scenes: ${g.scenes.join(", ")})`);
+    if (i === 0) for (const n of g.notes) console.log(`  note: ${n}`);
     return g;
   });
+}
+
+/** generate + check + render for one product. Throws instead of exiting so batch can go on. */
+async function makeOne(product: Product, productFile: string, values: Record<string, unknown>, outDir?: string): Promise<{ projects: GeneratedProject[]; files: string[] }> {
+  const projects = generateAll(product, productFile, values, outDir);
+  if (!values["skip-check"]) {
+    for (const g of projects) {
+      if (!(await fullCheck(g.dir))) throw new OpmError(`layout check failed for ${g.dir}; fix the text or pass --skip-check to render anyway`);
+    }
+  }
+  const files: string[] = [];
+  if (values["generate-only"]) return { projects, files };
+  for (const g of projects) {
+    const file = await renderProject(g.dir, { output: `${g.dir}.mp4`, quality: parseQuality(values.quality as string | undefined) });
+    report(file);
+    files.push(file);
+  }
+  return { projects, files };
+}
+
+interface BatchRow {
+  folder: string;
+  name?: string;
+  ok: boolean;
+  duration?: number;
+  formats: string[];
+  files: string[];
+  warnings: string[];
+  error?: string;
+}
+
+async function batch(folder: string, values: Record<string, unknown>): Promise<boolean> {
+  const root = path.resolve(folder);
+  if (!existsSync(root) || !statSync(root).isDirectory()) fail(`${root} is not a folder`);
+  parseFormats(values.format as string | undefined);
+  parseShots(values.shots as string | undefined);
+  parseQuality(values.quality as string | undefined);
+  const items = readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(path.join(root, d.name, "product.json")))
+    .map((d) => d.name)
+    .sort();
+  if (items.length === 0) fail(`no product folders found: expected ${path.join(root, "<name>", "product.json")}`);
+  const out = path.resolve((values.out as string | undefined) ?? path.join("opm-out", path.basename(root)));
+  mkdirSync(out, { recursive: true });
+  console.log(`batch: ${items.length} product(s) in ${root} → ${out}`);
+  const rows: BatchRow[] = [];
+  for (const [n, name] of items.entries()) {
+    const file = path.join(root, name, "product.json");
+    console.log(`\n[${n + 1}/${items.length}] ${name}`);
+    const row: BatchRow = { folder: name, ok: false, formats: [], files: [], warnings: [] };
+    rows.push(row);
+    const r = loadProduct(file, overrides(values));
+    row.warnings = r.warnings.map((w) => `${w.path}: ${w.message}`);
+    if (!r.ok || !r.product) {
+      row.error = r.errors.map((e) => `${e.path}: ${e.message}`).join("; ");
+      process.stderr.write(`✗ ${name}: ${r.errors.length} error(s)\n${formatIssues(r)}\n`);
+      continue;
+    }
+    row.name = r.product.name;
+    try {
+      const { projects, files } = await makeOne(r.product, file, values, path.join(out, name));
+      row.ok = true;
+      row.duration = projects[0]?.duration;
+      row.formats = projects.map((g) => g.format);
+      row.files = files.map((f) => path.relative(out, f));
+      row.warnings.push(...(projects[0]?.notes ?? []));
+    } catch (e) {
+      row.error = (e as Error).message.split("\n")[0];
+      process.stderr.write(`✗ ${name}: ${(e as Error).message}\n`);
+    }
+  }
+  const failed = rows.filter((r) => !r.ok);
+  writeFileSync(path.join(out, "batch-report.json"), JSON.stringify({ folder: root, ok: failed.length === 0, products: rows }, null, 2) + "\n");
+  const md = [
+    `# Batch report`,
+    ``,
+    `${rows.length - failed.length} of ${rows.length} product(s) done. Source: \`${root}\``,
+    ``,
+    `| Folder | Product | Result | Length | Files |`,
+    `| --- | --- | --- | --- | --- |`,
+    ...rows.map((r) => `| ${r.folder} | ${(r.name ?? "").replace(/\|/g, "\\|")} | ${r.ok ? "ok" : `failed: ${(r.error ?? "").replace(/\|/g, "\\|")}`} | ${r.duration ? `${r.duration}s` : ""} | ${r.files.join("<br>")} |`),
+    ``,
+    ...rows.filter((r) => r.warnings.length).flatMap((r) => [`## ${r.folder}: notes`, ``, ...r.warnings.map((w) => `- ${w}`), ``]),
+  ].join("\n");
+  writeFileSync(path.join(out, "batch-report.md"), md);
+  console.log(`\n${failed.length ? "✗" : "✓"} batch: ${rows.length - failed.length}/${rows.length} done. Report: ${path.join(out, "batch-report.md")}`);
+  return failed.length === 0;
 }
 
 async function main(argv: string[]) {
@@ -135,6 +243,9 @@ async function main(argv: string[]) {
       output: { type: "string", short: "o" },
       format: { type: "string", short: "f" },
       shots: { type: "string" },
+      duration: { type: "string", short: "d" },
+      style: { type: "string" },
+      "generate-only": { type: "boolean" },
       quality: { type: "string", short: "q" },
       force: { type: "boolean" },
       json: { type: "boolean" },
@@ -149,7 +260,7 @@ async function main(argv: string[]) {
 
   switch (cmd) {
     case "validate": {
-      const p = loadOrExit(arg);
+      const p = loadOrExit(arg, values);
       const avail = shotAvailability(p);
       console.log(`✓ ${path.resolve(arg!)} is valid: "${p.name}"`);
       console.log(`  shots with data: ${avail.filter((a) => a.available).map((a) => a.id).join(", ")}`);
@@ -158,7 +269,7 @@ async function main(argv: string[]) {
       return;
     }
     case "generate": {
-      const p = loadOrExit(arg);
+      const p = loadOrExit(arg, values);
       generateAll(p, arg!, values);
       return;
     }
@@ -170,17 +281,13 @@ async function main(argv: string[]) {
       return;
     }
     case "make": {
-      const p = loadOrExit(arg);
-      const projects = generateAll(p, arg!, values);
-      if (!values["skip-check"]) {
-        for (const g of projects) {
-          if (!(await fullCheck(g.dir))) fail(`layout check failed for ${g.dir}; fix the text or pass --skip-check to render anyway`);
-        }
-      }
-      for (const g of projects) {
-        const file = await renderProject(g.dir, { output: `${g.dir}.mp4`, quality: parseQuality(values.quality) });
-        report(file);
-      }
+      const p = loadOrExit(arg, values);
+      await makeOne(p, arg!, values);
+      return;
+    }
+    case "batch": {
+      if (!arg) fail("missing <folder> argument");
+      if (!(await batch(arg, values))) process.exit(1);
       return;
     }
     case "check": {
@@ -194,7 +301,7 @@ async function main(argv: string[]) {
       return;
     }
     case "shots": {
-      const avail = arg ? shotAvailability(loadOrExit(arg)) : undefined;
+      const avail = arg ? shotAvailability(loadOrExit(arg, values)) : undefined;
       for (const id of SHOT_IDS) {
         const s = SHOTS[id];
         const a = avail?.find((x) => x.id === id);

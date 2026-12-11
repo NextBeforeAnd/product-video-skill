@@ -1,0 +1,25 @@
+{
+  "language": "es",
+  "style": "premium",
+  "name": "Botella térmica de acero inoxidable con doble pared y tapa antigoteo de 750 ml",
+  "tagline": "Mantiene el agua fría durante veinticuatro horas, incluso en días de calor",
+  "brand": { "name": "Tidewren" },
+  "images": {
+    "hero": "../../../examples/tidewren-bottle/assets/hero.png",
+    "details": [
+      { "src": "../../../examples/tidewren-bottle/assets/detail-cap.png", "caption": "Tapa de acero con asa plegable y rosca reforzada antideslizante" }
+    ]
+  },
+  "features": [
+    "Aislamiento al vacío de doble pared que conserva la temperatura todo el día",
+    "Recubrimiento en polvo antideslizante resistente a golpes y rayaduras",
+    "Boca ancha compatible con cubitos de hielo y cepillos de limpieza",
+    "Personalización con el logotipo de su empresa a partir de 500 unidades"
+  ],
+  "specs": [
+    { "label": "Capacidad", "value": "750 ml" },
+    { "label": "Material", "value": "Acero inoxidable 18/8 de grado alimentario" },
+    { "label": "Temperatura", "value": "24 h frío, 12 h caliente" }
+  ],
+  "cta": { "headline": "Solicite una muestra gratuita hoy mismo", "detail": "ventas@tidewren.example" }
+}

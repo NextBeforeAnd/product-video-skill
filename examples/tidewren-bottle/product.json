@@ -66,5 +66,11 @@
   "cta": {
     "headline": "Request a sample",
     "detail": "sales@tidewren.example"
+  },
+  "music": {
+    "src": "assets/music.m4a",
+    "volume": 0.7,
+    "fadeIn": 1,
+    "fadeOut": 2
   }
 }

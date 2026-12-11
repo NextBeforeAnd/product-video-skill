@@ -11,8 +11,12 @@ Rendering happens on your machine.
   Do not estimate it.
 - Use the real product photos. Do not generate or edit product images.
 - Keep text inside the limits in `schema/product.schema.json` (`opm validate` reports anything over).
-- Write the video text in English, or set `"language": "zh-CN"` and write it in Simplified Chinese.
+- Write the video text in the language the user wants and set `"language"` to match:
+  `en`, `zh-CN`, `es`, `fr`, `de`, `pt`, `ru` or `ar` (Arabic is laid out right to left).
   Do not translate facts loosely: keep numbers and units exactly as given.
+- Set `"style"` (`classic`, `minimal`, `industrial`, `premium`) and `"duration"` (for example 15, 30
+  or 60 seconds) only when the user asks for a look or a length.
+- Add `"music"` only with a file the user supplied and has the right to use. Never download music.
 - Put 2-4 photos of the product from different angles in `images.gallery` if there are any,
   and close-up photos in `images.details`.
 - Run `opm validate` and fix every error before `opm make`.
@@ -50,6 +54,8 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js check out/x/landscape` | Layout, text-fit, safe-area and contrast check; exit code 1 on problems |
 | `node dist/cli.js render out/x/landscape` | Renders `out/x/landscape.mp4` |
 | `node dist/cli.js make input/product.json --out out/x --format all` | validate + generate + check + render (16:9, 9:16, 1:1) |
+| `node dist/cli.js make input/product.json --duration 15 --style minimal` | Same, as a 15 s video in the minimal style |
+| `node dist/cli.js batch products/ --out out/` | `make` for every `products/*/product.json`; writes `out/batch-report.md` |
 
 If `check` (or the check inside `make`) reports text that does not fit, shorten that field in
 `product.json` and run again. Do not shrink the fonts or edit the templates.

@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,14 +17,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const work = mkdtempSync(path.join(tmpdir(), "opm-render-"));
 const chrome = findChrome();
 
-function gen(rel: string, format: Format): GeneratedProject {
-  const r = loadProduct(path.join(root, rel));
+function gen(rel: string, format: Format, overrides?: Record<string, unknown>): GeneratedProject {
+  const r = loadProduct(path.join(root, rel), overrides);
   assert.ok(r.ok, JSON.stringify(r.errors));
-  const name = path.basename(path.dirname(rel));
+  const name = path.basename(path.dirname(rel)) + (overrides ? "-" + Object.values(overrides).join("-") : "");
   return generateProject(r.product!, { outDir: path.join(work, `${name}-${format}`), format, force: true });
 }
 
-const cases: [string, Format][] = [
+const cases: [string, Format, Record<string, unknown>?][] = [
   ["examples/tidewren-bottle/product.json", "landscape"],
   ["examples/tidewren-bottle/product.json", "portrait"],
   ["examples/brightquill-lamp/product.json", "landscape"],
@@ -41,11 +42,26 @@ const cases: [string, Format][] = [
   ["tests/fixtures/long-zh/product.json", "landscape"],
   ["tests/fixtures/long-zh/product.json", "portrait"],
   ["tests/fixtures/long-zh/product.json", "square"],
+  // v0.3: right-to-left Arabic, long Spanish, Cyrillic, every style, 15/30/60 s
+  ["examples/brightquill-lamp-ar/product.json", "landscape"],
+  ["examples/brightquill-lamp-ar/product.json", "portrait"],
+  ["examples/brightquill-lamp-ar/product.json", "square"],
+  ["tests/fixtures/long-es/product.json", "landscape"],
+  ["tests/fixtures/long-es/product.json", "portrait"],
+  ["tests/fixtures/long-es/product.json", "square"],
+  ["tests/fixtures/ru/product.json", "landscape"],
+  ["tests/fixtures/ru/product.json", "portrait"],
+  ["tests/fixtures/ru/product.json", "square"],
+  ["tests/fixtures/long-name/product.json", "landscape", { style: "minimal", duration: 60 }],
+  ["tests/fixtures/long-name/product.json", "portrait", { style: "industrial", duration: 60 }],
+  ["tests/fixtures/long-name/product.json", "square", { style: "premium", duration: 60 }],
+  ["examples/tidewren-bottle/product.json", "portrait", { duration: 15 }],
+  ["examples/tidewren-bottle/product.json", "square", { duration: 30 }],
 ];
 
-for (const [rel, format] of cases) {
-  test(`layout check: ${rel} ${format}`, async (t) => {
-    const g = gen(rel, format);
+for (const [rel, format, overrides] of cases) {
+  test(`layout check: ${rel} ${format}${overrides ? " " + JSON.stringify(overrides) : ""}`, async (t) => {
+    const g = gen(rel, format, overrides);
     const report = await checkProject(g.dir);
     for (const section of ["lint", "runtime", "layout", "contrast"] as const) {
       const s = report[section];
@@ -66,6 +82,27 @@ test("text-fit check catches text that cannot fit", async (t) => {
   writeFileSync(index, readFileSync(index, "utf8").replace(/(\.intro-copy \{[^}]*?width: )740px/, "$1240px"));
   const bad = (await measureFit(g.dir)).filter((f) => !f.ok);
   assert.ok(bad.some((b) => b.scene === "intro"), "expected the narrowed title to overflow");
+});
+
+test("render smoke: Arabic right-to-left with looped, faded music", async () => {
+  const g = gen("examples/brightquill-lamp-ar/product.json", "landscape", {
+    music: { src: path.join(root, "examples/tidewren-bottle/assets/music.m4a"), volume: 0.8, fadeIn: 1, fadeOut: 2 },
+    duration: 20,
+  });
+  const out = await renderProject(g.dir, { output: `${g.dir}.mp4`, quality: "draft", quiet: true });
+  const v = probeVideo(out);
+  assert.equal(v.width, 1920);
+  assert.ok(Math.abs(v.duration - 20) < 0.1, `duration ${v.duration}`);
+  const streams = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "csv=p=0", out], { encoding: "utf8" }).stdout;
+  const audio = streams.split(/\r?\n/).find((l) => l.startsWith("audio"));
+  assert.ok(audio, `no audio stream: ${streams}`);
+  assert.ok(Math.abs(Number(audio.split(",")[1]) - 20) < 0.2, `audio ${audio}`);
+  // fades: the first and last 0.2 s are much quieter than the middle
+  const level = (ss: number, t: number) =>
+    Number(/mean_volume: (-?[\d.]+) dB/.exec(spawnSync("ffmpeg", ["-hide_banner", "-ss", String(ss), "-t", String(t), "-i", out, "-vn", "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" }).stderr)?.[1]);
+  const mid = level(8, 2);
+  assert.ok(level(0, 0.2) < mid - 10, "fade-in");
+  assert.ok(level(19.75, 0.2) < mid - 10, "fade-out");
 });
 
 test("render: long name, landscape and portrait, real MP4s", async () => {

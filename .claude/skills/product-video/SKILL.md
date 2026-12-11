@@ -15,7 +15,10 @@ Work from the repository root. Build once with `npm install` (it also compiles `
    - Use the real photos as they are. Do not generate or edit product images.
    - Main photo in `images.hero`; 2-4 other angles in `images.gallery`; close-ups with a short
      caption in `images.details`.
-   - English by default; for Chinese video text set `"language": "zh-CN"`.
+   - English by default; set `"language"` to `zh-CN`, `es`, `fr`, `de`, `pt`, `ru` or `ar`
+     (right to left) and write the text in that language. Keep numbers and units as given.
+   - Only if the user asks: `"style"` (classic, minimal, industrial, premium), `"duration"`
+     (8-120 s, e.g. 15/30/60) and `"music"` (a file the user supplied; never download music).
 3. `node dist/cli.js validate <dir>/product.json` and fix every error. Read the warnings
    (low-resolution photos, dropped empty specs) and tell the user about them.
 4. `node dist/cli.js make <dir>/product.json --out <out> --format all`
@@ -23,7 +26,11 @@ Work from the repository root. Build once with `npm install` (it also compiles `
    user asks; by default every shot with data is used.
 5. If the built-in check reports text that does not fit, shorten that text in `product.json`
    and run `make` again with `--force`. Do not change templates or font sizes.
-6. Report the MP4 paths, their length, which shots were used, and which fields were left out.
+6. Report the MP4 paths, their length, which scenes were used (and any `note:` lines about
+   dropped shots, added spotlights or looped music), and which fields were left out.
+
+For a folder of products (`<folder>/<name>/product.json`), validate each, then run
+`node dist/cli.js batch <folder> --out <out>` and summarize `<out>/batch-report.md`.
 
 The editable projects are in `<out>/<format>/`; after hand edits run
 `node dist/cli.js check <out>/<format>` and `node dist/cli.js render <out>/<format>`.

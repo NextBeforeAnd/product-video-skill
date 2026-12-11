@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } fro
 import path from "node:path";
 import { SHOT_IDS, type ShotId } from "./shots.ts";
 import { contrast } from "./color.ts";
+import { STYLES, STYLE_IDS, type StyleId } from "./styles.ts";
 
 /** Limits that keep every text field inside its layout box at the minimum font size. */
 export const LIMITS = {
@@ -41,8 +42,25 @@ export interface DetailImage extends ResolvedImage {
   caption?: string;
 }
 
-export type Language = "en" | "zh-CN";
-export const LANGUAGES: Language[] = ["en", "zh-CN"];
+export const LANGUAGES = ["en", "zh-CN", "es", "fr", "de", "pt", "ru", "ar"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+/** Languages written right to left. */
+export const RTL_LANGUAGES: readonly Language[] = ["ar"];
+
+export const AUDIO_EXTENSIONS = [".mp3", ".m4a", ".aac", ".wav", ".ogg"] as const;
+
+/** Background music. Times are in seconds. */
+export interface Music extends ResolvedImage {
+  volume: number;
+  /** Where in the file to start playing. */
+  start: number;
+  fadeIn: number;
+  fadeOut: number;
+}
+
+export const MIN_DURATION = 8;
+export const MAX_DURATION = 120;
 
 export interface Labels {
   sku: string;
@@ -55,6 +73,12 @@ export interface Labels {
 export const DEFAULT_LABELS: Record<Language, Labels> = {
   en: { sku: "SKU", closeUp: "Close-up", specs: "Specifications", features: "Key features", gallery: "Every angle" },
   "zh-CN": { sku: "型号", closeUp: "细节特写", specs: "规格参数", features: "产品卖点", gallery: "多角度展示" },
+  es: { sku: "Modelo", closeUp: "En detalle", specs: "Especificaciones", features: "Ventajas clave", gallery: "Desde cada ángulo" },
+  fr: { sku: "Réf.", closeUp: "En détail", specs: "Fiche technique", features: "Points forts", gallery: "Sous tous les angles" },
+  de: { sku: "Art.-Nr.", closeUp: "Im Detail", specs: "Technische Daten", features: "Vorteile", gallery: "Aus jedem Winkel" },
+  pt: { sku: "Ref.", closeUp: "Em detalhe", specs: "Especificações", features: "Destaques", gallery: "De todos os ângulos" },
+  ru: { sku: "Артикул", closeUp: "Детали", specs: "Характеристики", features: "Преимущества", gallery: "Со всех сторон" },
+  ar: { sku: "رقم الطراز", closeUp: "عن قرب", specs: "المواصفات", features: "أبرز المزايا", gallery: "من كل الزوايا" },
 };
 
 const LABEL_MAX = 24;
@@ -93,6 +117,10 @@ export interface Product {
   shots?: ShotId[];
   language: Language;
   labels: Labels;
+  style: StyleId;
+  /** Target video length in seconds; absent keeps the default length of each shot. */
+  duration?: number;
+  music?: Music;
   /** Directory that relative paths were resolved against. */
   baseDir: string;
 }
@@ -131,6 +159,9 @@ const KNOWN_TOP = new Set([
   "shots",
   "language",
   "labels",
+  "style",
+  "duration",
+  "music",
 ]);
 
 class Ctx {
@@ -234,7 +265,7 @@ function checkSize(ctx: Ctx, img: ResolvedImage, p: string, role: keyof typeof M
   }
 }
 
-function resolveImage(ctx: Ctx, raw: unknown, p: string, role?: keyof typeof MIN_SIDE): ResolvedImage | undefined {
+function resolveFile(ctx: Ctx, raw: unknown, p: string, exts: readonly string[], kind: string): ResolvedImage | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (typeof raw !== "string") {
     ctx.err(p, `must be a file path string, got ${typeof raw}`);
@@ -255,10 +286,17 @@ function resolveImage(ctx: Ctx, raw: unknown, p: string, role?: keyof typeof MIN
     return undefined;
   }
   const ext = path.extname(absPath).toLowerCase();
-  if (!(IMAGE_EXTENSIONS as readonly string[]).includes(ext)) {
-    ctx.err(p, `"${input}" has unsupported extension "${ext}". Use one of ${IMAGE_EXTENSIONS.join(", ")}`);
+  if (!exts.includes(ext)) {
+    ctx.err(p, `"${input}" has unsupported ${kind} extension "${ext}". Use one of ${exts.join(", ")}`);
     return undefined;
   }
+  return { input, absPath };
+}
+
+function resolveImage(ctx: Ctx, raw: unknown, p: string, role?: keyof typeof MIN_SIDE): ResolvedImage | undefined {
+  const file = resolveFile(ctx, raw, p, IMAGE_EXTENSIONS, "image");
+  if (!file) return undefined;
+  const { input, absPath } = file;
   const kind = detectImageType(absPath);
   if (!kind) {
     ctx.err(p, `"${input}" does not look like a PNG, JPEG, WebP or SVG image (${absPath})`);
@@ -269,10 +307,10 @@ function resolveImage(ctx: Ctx, raw: unknown, p: string, role?: keyof typeof MIN
   return img;
 }
 
-function parseColors(ctx: Ctx, raw: unknown): BrandColors {
-  const colors = { ...DEFAULT_COLORS };
+function parseColors(ctx: Ctx, raw: unknown, base: BrandColors, style: StyleId): BrandColors {
+  const colors = { ...base };
   if (raw === undefined || raw === null) {
-    ctx.warn("brand.colors", "not set; using the neutral default palette");
+    ctx.warn("brand.colors", `not set; using the ${style} style palette`);
     return colors;
   }
   if (!isObject(raw)) {
@@ -320,16 +358,23 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
   // brand
   let brandName: string | undefined;
   let logo: ResolvedImage | undefined;
-  let colors = { ...DEFAULT_COLORS };
+  // style comes first: its palette fills brand colors the product does not set
+  let style: StyleId = "classic";
+  if (raw.style !== undefined && raw.style !== null) {
+    if (typeof raw.style === "string" && (STYLE_IDS as readonly string[]).includes(raw.style)) style = raw.style as StyleId;
+    else ctx.err("style", `must be one of ${STYLE_IDS.join(", ")}, got ${JSON.stringify(raw.style)}`);
+  }
+  const palette = STYLES[style].palette;
+  let colors = { ...palette };
   const brand = raw.brand;
   if (brand === undefined || brand === null) {
-    ctx.warn("brand", "not set; no logo or brand name will be shown and default colors are used");
+    ctx.warn("brand", `not set; no logo or brand name will be shown and the ${style} style colors are used`);
   } else if (!isObject(brand)) {
     ctx.err("brand", "must be an object");
   } else {
     brandName = optString(ctx, brand, "name", "brand.name", LIMITS.brandName);
     logo = resolveImage(ctx, brand.logo, "brand.logo", "logo");
-    colors = parseColors(ctx, brand.colors);
+    colors = parseColors(ctx, brand.colors, palette, style);
     const ratio = contrast(colors.text, colors.background);
     if (ratio < 4.5) {
       ctx.warn("brand.colors", `text on background contrast is ${ratio.toFixed(1)}:1; 4.5:1 or more reads better`);
@@ -450,7 +495,7 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
   // language and labels
   let language: Language = "en";
   if (raw.language !== undefined && raw.language !== null) {
-    if (typeof raw.language === "string" && (LANGUAGES as string[]).includes(raw.language)) language = raw.language as Language;
+    if (typeof raw.language === "string" && (LANGUAGES as readonly string[]).includes(raw.language)) language = raw.language as Language;
     else ctx.err("language", `must be one of ${LANGUAGES.join(", ")}, got ${JSON.stringify(raw.language)}`);
   }
   const labels: Labels = { ...DEFAULT_LABELS[language] };
@@ -488,6 +533,47 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
     }
   }
 
+  // duration
+  let duration: number | undefined;
+  if (raw.duration !== undefined && raw.duration !== null) {
+    if (typeof raw.duration !== "number" || !Number.isFinite(raw.duration)) {
+      ctx.err("duration", `must be a number of seconds such as 15, 30 or 60, got ${JSON.stringify(raw.duration)}`);
+    } else if (raw.duration < MIN_DURATION || raw.duration > MAX_DURATION) {
+      ctx.err("duration", `must be between ${MIN_DURATION} and ${MAX_DURATION} seconds, got ${raw.duration}`);
+    } else {
+      duration = raw.duration;
+    }
+  }
+
+  // music
+  let music: Music | undefined;
+  if (raw.music !== undefined && raw.music !== null) {
+    const m = typeof raw.music === "string" ? { src: raw.music } : raw.music;
+    if (!isObject(m)) {
+      ctx.err("music", "must be a file path or an object {\"src\": \"assets/music.mp3\", \"volume\": 0.8}");
+    } else {
+      const file = resolveFile(ctx, m.src, "music.src", AUDIO_EXTENSIONS, "audio");
+      if (m.src === undefined || m.src === null || m.src === "") ctx.err("music.src", "is required");
+      const num = (key: string, def: number, lo: number, hi: number): number => {
+        const v = m[key];
+        if (v === undefined || v === null) return def;
+        if (typeof v !== "number" || !Number.isFinite(v) || v < lo || v > hi) {
+          ctx.err(`music.${key}`, `must be a number from ${lo} to ${hi}, got ${JSON.stringify(v)}`);
+          return def;
+        }
+        return v;
+      };
+      for (const key of Object.keys(m)) {
+        if (!["src", "volume", "start", "fadeIn", "fadeOut"].includes(key)) ctx.warn(`music.${key}`, "unknown field, ignored");
+      }
+      const volume = num("volume", 0.8, 0, 2);
+      const start = num("start", 0, 0, 3600);
+      const fadeIn = num("fadeIn", 1, 0, 10);
+      const fadeOut = num("fadeOut", 2, 0, 10);
+      if (file) music = { ...file, volume, start, fadeIn, fadeOut };
+    }
+  }
+
   if (ctx.errors.length > 0 || !name || !hero) {
     return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
   }
@@ -501,8 +587,11 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
     specs,
     language,
     labels,
+    style,
     baseDir: ctx.baseDir,
   };
+  if (duration !== undefined) product.duration = duration;
+  if (music) product.music = music;
   if (sku) product.sku = sku;
   if (tagline) product.tagline = tagline;
   if (brandName) product.brand.name = brandName;
@@ -513,7 +602,7 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
 }
 
 /** Read and validate a product.json file. Asset paths are resolved relative to the file. */
-export function loadProduct(file: string): ValidationResult {
+export function loadProduct(file: string, overrides?: Record<string, unknown>): ValidationResult {
   const abs = path.resolve(file);
   if (!existsSync(abs)) {
     return { ok: false, errors: [{ path: "$", message: `product file not found: ${abs}` }], warnings: [] };
@@ -527,6 +616,9 @@ export function loadProduct(file: string): ValidationResult {
       errors: [{ path: "$", message: `${abs} is not valid JSON: ${(e as Error).message}` }],
       warnings: [],
     };
+  }
+  if (overrides && typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+    raw = { ...raw, ...Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined)) };
   }
   return validateProduct(raw, path.dirname(abs));
 }

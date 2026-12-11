@@ -1,6 +1,8 @@
-import type { Product } from "./schema.ts";
+import { RTL_LANGUAGES, type Music, type Product } from "./schema.ts";
 import { SHOTS, type ShotId } from "./shots.ts";
-import { readableOn, rgba, inkOn } from "./color.ts";
+import { readableOn, rgba, inkOn, luminance, mix } from "./color.ts";
+import type { Scene } from "./plan.ts";
+import { STYLES, styleMotion } from "./styles.ts";
 
 export type Format = "landscape" | "portrait" | "square";
 export const FORMATS: Record<Format, { width: number; height: number; label: string }> = {
@@ -24,12 +26,14 @@ export interface AssetMap {
 
 export interface RenderInput {
   product: Product;
-  shots: ShotId[];
+  scenes: Scene[];
   format: Format;
   assets: AssetMap;
   fps: number;
-  /** Extra CSS, e.g. @font-face rules for CJK text. */
-  fontCss?: string;
+  /** @font-face rules and the families they define, from prepareFonts(). */
+  fonts?: { css: string; families: string[] };
+  /** Background music, already copied (and looped if needed) into the project. */
+  music?: Pick<Music, "volume" | "start" | "fadeIn" | "fadeOut"> & { src: string };
 }
 
 export function esc(s: string): string {
@@ -45,12 +49,16 @@ export function esc(s: string): string {
  * A text box that shrinks its font (from max to min px) until the text fits in `lines` lines.
  * The box height is fixed at lines × lineHeight × max, so a smaller font fits more lines.
  */
-function fit(tag: string, cls: string, text: string, max: number, min: number, lines: number, lh = 1.1): string {
+/** Line-height multiplier for the current build: Arabic script needs taller lines than Latin. */
+let lineScale = 1;
+
+function fit(tag: string, cls: string, text: string, max: number, min: number, lines: number, lhBase = 1.1): string {
+  const lh = +(lhBase * lineScale).toFixed(3);
   const h = Math.ceil(lines * lh * max + 0.12 * max);
   return `<${tag} class="fit ${cls}" data-fit-max="${max}" data-fit-min="${min}" style="font-size:${max}px;line-height:${lh};max-height:${h}px">${esc(text)}</${tag}>`;
 }
 
-interface Scene {
+interface Built {
   html: string;
   /** GSAP calls; `T` is the scene start in seconds, `D` its duration, `S` its CSS id selector. */
   motion: string[];
@@ -70,7 +78,7 @@ function heroFrame(a: AssetMap, cls: string, alt: string): string {
 
 // ---------------------------------------------------------------- shots
 
-function intro(p: Product, a: AssetMap, f: Format): Scene {
+function intro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const L = f !== "portrait";
   const html = `
     ${logoBlock(p, a, "brand-logo")}
@@ -85,7 +93,7 @@ function intro(p: Product, a: AssetMap, f: Format): Scene {
     `tl.fromTo(S+" .halo",{opacity:0.5,scale:0.8},{opacity:1,scale:1,duration:1.2,ease:"power3.out"},T)`,
     `tl.fromTo(S+" .floor",{opacity:0,scaleX:0.4},{opacity:1,scaleX:1,duration:1,ease:"power3.out"},T+0.3)`,
     `tl.fromTo(S+" .intro-hero .product-img",{opacity:1,y:${L ? 50 : 70},scale:0.95},{opacity:1,y:0,scale:1,duration:1.1,ease:"power3.out"},T)`,
-    `tl.to(S+" .intro-hero .product-img",{scale:1.035,duration:D-1.1,ease:"none"},T+1.1)`,
+    `tl.to(S+" .intro-hero .product-img",{scale:1.035,duration:D-1.6,ease:"none"},T+1.6)`,
     `tl.fromTo(S+" .brand-logo",{opacity:0,y:-16},{opacity:1,y:0,duration:0.6,ease:"power2.out"},T+0.25)`,
     `tl.fromTo(S+" .eyebrow",{opacity:0,y:18},{opacity:1,y:0,duration:0.6,ease:"power2.out"},T+0.4)`,
     `tl.fromTo(S+" .title",{opacity:0.45,y:24},{opacity:1,y:0,duration:0.8,ease:"power3.out"},T)`,
@@ -95,7 +103,7 @@ function intro(p: Product, a: AssetMap, f: Format): Scene {
   return { html, motion };
 }
 
-function detail(p: Product, a: AssetMap, f: Format): Scene {
+function detail(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const L = f !== "portrait";
   const n = Math.min(a.details.length, 2);
   const caption = (i: number, max: number, lines: number) => {
@@ -130,7 +138,7 @@ function detail(p: Product, a: AssetMap, f: Format): Scene {
   return { html, motion };
 }
 
-function specs(p: Product, a: AssetMap, f: Format): Scene {
+function specs(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const L = f !== "portrait";
   const rows = p.specs
     .map(
@@ -151,11 +159,12 @@ function specs(p: Product, a: AssetMap, f: Format): Scene {
     `tl.fromTo(S+" .specs-panel .eyebrow, "+S+" .specs-panel .head-name",{opacity:0,y:24},{opacity:1,y:0,duration:0.6,stagger:0.1,ease:"power2.out"},T+0.3)`,
     `tl.fromTo(S+" .spec-row .rule",{scaleX:0},{scaleX:1,duration:0.6,stagger:0.12,ease:"power2.inOut"},T+0.6)`,
     `tl.fromTo(S+" .spec-label, "+S+" .spec-value",{opacity:0,y:16},{opacity:1,y:0,duration:0.5,stagger:0.06,ease:"power2.out"},T+0.7)`,
+    `tl.to(S+" .specs-hero .product-img",{scale:1.04,duration:D-1.6,ease:"none"},T+1.6)`,
   ];
   return { html, motion };
 }
 
-function features(p: Product, a: AssetMap, f: Format): Scene {
+function features(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const L = f !== "portrait";
   const n = p.features.length;
   const max = by(f, n <= 2 ? 48 : 42, n <= 2 ? 42 : n === 3 ? 36 : 32, n <= 2 ? 40 : 34);
@@ -176,11 +185,13 @@ function features(p: Product, a: AssetMap, f: Format): Scene {
     `tl.fromTo(S+" .feature-card",{opacity:0,${L ? "y:50" : "x:-60"},scale:0.97},{opacity:1,${L ? "y:0" : "x:0"},scale:1,duration:0.8,stagger:0.22,ease:"power3.out"},T+0.35)`,
     `tl.fromTo(S+" .features-hero .product-img",{opacity:0,y:80},{opacity:1,y:0,duration:1,ease:"power3.out"},T+0.2)`,
     `tl.fromTo(S+" .badge",{opacity:0,scale:0.7},{opacity:1,scale:1,duration:0.5,stagger:0.22,ease:"back.out(2)"},T+0.5)`,
+    `tl.to(S+" .feature-grid",{scale:1.015,duration:D-2,ease:"none"},T+2)`,
+    `tl.to(S+" .features-hero .product-img",{scale:1.04,duration:D-1.6,ease:"none"},T+1.6)`,
   ];
   return { html, motion };
 }
 
-function outro(p: Product, a: AssetMap, f: Format): Scene {
+function outro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const L = f !== "portrait";
   const html = `
     <div class="outro-bg"></div>
@@ -198,14 +209,15 @@ function outro(p: Product, a: AssetMap, f: Format): Scene {
     `tl.fromTo(S+" .outro-name",{opacity:0,y:24},{opacity:1,y:0,duration:0.6,ease:"power2.out"},T+0.5)`,
     `tl.fromTo(S+" .cta",{opacity:0,y:24},{opacity:1,y:0,duration:0.6,ease:"power2.out"},T+0.6)`,
     `tl.fromTo(S+" .cta-detail",{opacity:0},{opacity:1,duration:0.5},T+0.7)`,
+    `tl.to(S+" .outro-copy",{scale:1.02,duration:D-1.6,ease:"none"},T+1.6)`,
   ];
   return { html, motion };
 }
 
-function gallery(p: Product, a: AssetMap, f: Format): Scene {
+function gallery(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const imgs = a.gallery.slice(0, 4);
   const n = imgs.length;
-  const D = SHOTS.gallery.duration;
+  const D = sc.duration;
   const seg = (D - 0.5) / n;
   const html = `
     <header class="scene-head">
@@ -224,34 +236,58 @@ function gallery(p: Product, a: AssetMap, f: Format): Scene {
   ];
   imgs.forEach((_, i) => {
     const at = 0.15 + i * seg;
-    motion.push(`tl.fromTo(S+" .g${i + 1}",{opacity:0,x:${f === "portrait" ? 0 : 90},y:${f === "portrait" ? 60 : 0},scale:0.96},{opacity:1,x:0,y:0,scale:1,duration:0.6,ease:"power3.out"},T+${at.toFixed(3)})`);
-    motion.push(`tl.fromTo(S+" .d${i + 1}",{scale:1,opacity:0.35},{scale:1.4,opacity:1,duration:0.3},T+${at.toFixed(3)})`);
+    motion.push(`tl.fromTo(S+" .g${i + 1}",{opacity:0,x:${f === "portrait" ? 0 : 90},y:${f === "portrait" ? 60 : 0},scale:0.96},{opacity:1,x:0,y:0,scale:1,duration:0.6,ease:"power3.out"},T+${at.toFixed(3)}) /*keep-time*/`);
+    motion.push(`tl.fromTo(S+" .d${i + 1}",{scale:1,opacity:0.35},{scale:1.4,opacity:1,duration:0.3},T+${at.toFixed(3)}) /*keep-time*/`);
     if (i < n - 1) {
-      motion.push(`tl.to(S+" .g${i + 1}",{opacity:0,x:${f === "portrait" ? 0 : -90},y:${f === "portrait" ? -60 : 0},duration:0.4,ease:"power2.in"},T+${(at + seg - 0.35).toFixed(3)})`);
-      motion.push(`tl.to(S+" .d${i + 1}",{scale:1,opacity:0.35,duration:0.3},T+${(at + seg - 0.35).toFixed(3)})`);
+      motion.push(`tl.to(S+" .g${i + 1}",{opacity:0,x:${f === "portrait" ? 0 : -90},y:${f === "portrait" ? -60 : 0},duration:0.4,ease:"power2.in"},T+${(at + seg - 0.35).toFixed(3)}) /*keep-time*/`);
+      motion.push(`tl.to(S+" .d${i + 1}",{scale:1,opacity:0.35,duration:0.3},T+${(at + seg - 0.35).toFixed(3)}) /*keep-time*/`);
     }
   });
   return { html, motion };
 }
 
-const BUILDERS: Record<ShotId, (p: Product, a: AssetMap, f: Format) => Scene> = {
+/** One selling point at a time, large, beside the product. Added for longer videos. */
+function spotlight(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  const i = sc.index ?? 0;
+  const n = p.features.length;
+  const html = `
+    ${heroFrame(a, "spot-hero", p.name)}
+    <div class="spot-copy">
+      <div class="eyebrow">${esc(p.labels.features)}</div>
+      <div class="spot-num">${pad2(i)}<span class="spot-of"> / ${pad2(n - 1)}</span></div>
+      ${fit("p", "spot-text", p.features[i] ?? "", by(f, 64, 58, 50), 32, by(f, 4, 4, 3), 1.16)}
+    </div>`;
+  const motion = [
+    `tl.fromTo(S+" .halo",{opacity:0,scale:0.75},{opacity:1,scale:1,duration:1,ease:"power3.out"},T)`,
+    `tl.fromTo(S+" .floor",{opacity:0},{opacity:1,duration:0.8},T+0.2)`,
+    `tl.fromTo(S+" .spot-hero .product-img",{opacity:0,${f === "portrait" ? "y:70" : "x:80"},scale:0.95},{opacity:1,${f === "portrait" ? "y:0" : "x:0"},scale:1,duration:1,ease:"power3.out"},T)`,
+    `tl.to(S+" .spot-hero .product-img",{scale:1.04,duration:D-1.6,ease:"none"},T+1.6)`,
+    `tl.fromTo(S+" .spot-copy .eyebrow",{opacity:0,y:18},{opacity:1,y:0,duration:0.6,ease:"power2.out"},T+0.15)`,
+    `tl.fromTo(S+" .spot-num",{opacity:0,y:30},{opacity:1,y:0,duration:0.7,ease:"back.out(1.6)"},T+0.3)`,
+    `tl.fromTo(S+" .spot-text",{opacity:0,y:30},{opacity:1,y:0,duration:0.8,ease:"power3.out"},T+0.5)`,
+  ];
+  return { html, motion };
+}
+
+const BUILDERS: Record<ShotId | "spotlight", (p: Product, a: AssetMap, f: Format, sc: Scene) => Built> = {
   intro,
   gallery,
   detail,
   specs,
   features,
+  spotlight,
   outro,
 };
 
 // ---------------------------------------------------------------- styles
 
-function baseCss(p: Product, f: Format): string {
+function baseCss(p: Product, f: Format, families: string[]): string {
   const c = p.brand.colors;
   const { width, height } = FORMATS[f];
+  const dark = luminance(c.background) < 0.2;
+  const shadow = dark ? "#000000" : c.text;
+  const stack = [...families.map((x) => `"${x}"`), '"Helvetica Neue"', "Arial", "sans-serif"].join(", ");
   return `
-      @font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/inter-latin-400-normal.woff2") format("woff2"); }
-      @font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/inter-latin-600-normal.woff2") format("woff2"); }
-      @font-face { font-family: "Inter"; font-weight: 800; src: url("fonts/inter-latin-800-normal.woff2") format("woff2"); }
       /* Brand palette: edit these to restyle the whole video. */
       :root {
         --primary: ${c.primary};
@@ -263,13 +299,14 @@ function baseCss(p: Product, f: Format): string {
         --accent-ink: ${inkOn(c.accent, c.text, c.background)};
         --muted: ${rgba(c.text, 0.62)};
         --line: ${rgba(c.text, 0.14)};
-        --halo: ${rgba(c.primary, 0.1)};
-        --card: #FFFFFF;
+        --halo: ${rgba(dark ? c.accent : c.primary, dark ? 0.12 : 0.1)};
+        --glow: ${rgba(c.accent, 0.3)};
+        --card: ${dark ? mix(c.background, "#FFFFFF", 0.07) : "#FFFFFF"};
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: ${width}px; height: ${height}px; overflow: hidden; background: var(--bg); }
       #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; background: var(--bg);
-        color: var(--text); font-family: "Inter", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif; }
+        color: var(--text); font-family: ${stack}; }
       .scene { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
       .stage { position: absolute; inset: 0; }
       .fit { overflow: hidden; overflow-wrap: break-word; flex: none; padding-bottom: 0.1em; text-wrap: pretty; }
@@ -279,7 +316,7 @@ function baseCss(p: Product, f: Format): string {
       .halo { position: absolute; left: 50%; top: 50%; width: min(84cqw, 84cqh); height: min(84cqw, 84cqh);
         margin-left: calc(min(84cqw, 84cqh) / -2); margin-top: calc(min(84cqw, 84cqh) / -2); border-radius: 50%; background: var(--halo); }
       .floor { position: absolute; left: 22%; right: 22%; bottom: 3%; height: 6%; border-radius: 50%;
-        background: radial-gradient(closest-side, ${rgba(c.text, 0.22)}, ${rgba(c.text, 0)}); }
+        background: radial-gradient(closest-side, ${rgba(shadow, dark ? 0.5 : 0.22)}, ${rgba(shadow, 0)}); }
       .eyebrow { display: inline-block; align-self: flex-start; padding: 10px 20px; border-radius: 999px; background: var(--accent);
         color: var(--on-accent); font-size: 28px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
       .title, .head-name, .outro-name { font-weight: 800; letter-spacing: -0.02em; }
@@ -287,9 +324,9 @@ function baseCss(p: Product, f: Format): string {
       .bar { width: 120px; height: 8px; border-radius: 4px; background: var(--accent); transform-origin: left center; }
       .brand-logo { position: absolute; display: flex; align-items: center; }
       .brand-logo img { max-height: 72px; max-width: 300px; object-fit: contain; }
-      .logo-text { font-weight: 800; font-size: 34px; letter-spacing: -0.01em; color: var(--primary); }
+      .logo-text { font-weight: 800; font-size: 34px; letter-spacing: -0.01em; color: ${inkOn(c.primary, c.text, c.background)}; }
       .scene-head { position: absolute; display: flex; flex-direction: column; gap: 18px; }
-      .detail-card { background: var(--card); border-radius: 28px; overflow: hidden; box-shadow: 0 30px 60px ${rgba(c.text, 0.1)}; }
+      .detail-card { background: var(--card); border-radius: 28px; overflow: hidden; box-shadow: 0 30px 60px ${rgba(shadow, dark ? 0.4 : 0.1)}; }
       .detail-card .product-img { padding: 36px; }
       figcaption { display: flex; gap: 20px; align-items: baseline; }
       .num { color: var(--accent-ink); font-weight: 800; font-size: 30px; flex: none; }
@@ -301,22 +338,28 @@ function baseCss(p: Product, f: Format): string {
       .spec-label { color: var(--muted); font-weight: 600; letter-spacing: 0.01em; }
       .spec-value { font-weight: 600; }
       .feature-grid { position: absolute; display: grid; gap: 36px; }
-      .feature-card { position: relative; background: var(--card); border-radius: 26px; padding: 44px 48px 44px 140px;
-        display: flex; align-items: center; box-shadow: 0 24px 50px ${rgba(c.text, 0.08)}; border-left: 10px solid var(--primary); }
-      .badge { position: absolute; left: 40px; top: 50%; margin-top: -36px; width: 72px; height: 72px; border-radius: 50%;
+      .feature-card { position: relative; background: var(--card); border-radius: 26px; padding-block: 44px; padding-inline: 140px 48px;
+        display: flex; align-items: center; box-shadow: 0 24px 50px ${rgba(shadow, dark ? 0.35 : 0.08)}; border-inline-start: 10px solid var(--primary); }
+      .badge { position: absolute; inset-inline-start: 40px; top: 50%; margin-top: -36px; width: 72px; height: 72px; border-radius: 50%;
         background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 28px; display: flex; align-items: center; justify-content: center; }
       .feature-text { font-weight: 600; flex: 1 1 0; min-width: 0; }
       .outro-bg { position: absolute; inset: 0; background: var(--primary); transform-origin: center bottom; }
       .outro-copy { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 34px; color: var(--on-primary); }
       .outro-logo { background: #FFFFFF; border-radius: 24px; padding: 28px 44px; display: flex; align-items: center; justify-content: center; }
       .outro-logo img { max-height: 110px; max-width: 440px; object-fit: contain; display: block; }
-      .outro-logo.logo-text { font-size: 48px; color: var(--primary); }
+      .outro-logo.logo-text { font-size: 48px; color: ${inkOn(c.primary, "#111111", "#FFFFFF")}; }
       .cta { background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 18px 44px; max-width: 100%; }
       .cta-headline { font-weight: 800; }
       .cta-detail { opacity: 0.86; font-weight: 400; }
       .gallery-frame .gallery-img { position: absolute; inset: 0; }
       .gallery-dots { position: absolute; display: flex; gap: 18px; }
       .gallery-dots .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--primary); opacity: 0.35; }
+      .spot-copy { position: absolute; display: flex; flex-direction: column; gap: 26px; }
+      .spot-num { font-size: 96px; line-height: 1; font-weight: 800; color: var(--accent-ink); letter-spacing: -0.02em; }
+      .spot-of { font-size: 40px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+      .spot-text { font-weight: 600; }
+${dark ? `      .brand-logo:not(.logo-text) { background: #FFFFFF; padding: 10px 18px; border-radius: 10px; }\n` : ""}      [dir="rtl"] .bar, [dir="rtl"] .spec-row .rule { transform-origin: right center; }
+      :lang(ar) .scene * { letter-spacing: 0 !important; }
       :lang(zh) .eyebrow, :lang(zh) .spec-label { letter-spacing: 0.02em; }
       :lang(zh) .fit { line-break: strict; word-break: keep-all; overflow-wrap: anywhere; }
 `;
@@ -350,6 +393,8 @@ function landscapeCss(): string {
       .outro-copy { left: 160px; top: 0; width: 1600px; height: 1080px; justify-content: center; }
       .gallery-frame { left: 360px; top: 250px; width: 1200px; height: 730px; }
       .gallery-dots { left: 120px; bottom: 90px; }
+      .spot-hero { left: 1000px; top: 100px; width: 840px; height: 880px; }
+      .spot-copy { left: 120px; top: 0; width: 820px; height: 1080px; justify-content: center; }
 `;
 }
 
@@ -372,12 +417,15 @@ function squareCss(): string {
       .specs-panel { left: 420px; top: 0; height: 1080px; width: 610px; justify-content: center; gap: 16px; }
       .spec-row { grid-template-columns: 220px 1fr; padding: 14px 0; gap: 18px; }
       .feature-grid { left: 70px; top: 250px; width: 940px; height: 770px; align-content: center; gap: 20px; grid-template-columns: 1fr; }
-      .feature-card { min-height: 130px; padding: 26px 28px 26px 104px; border-left-width: 8px; }
-      .badge { left: 22px; width: 64px; height: 64px; margin-top: -32px; }
+      .feature-card { min-height: 130px; padding-block: 26px; padding-inline: 104px 28px; border-inline-start-width: 8px; }
+      .badge { inset-inline-start: 22px; width: 64px; height: 64px; margin-top: -32px; }
       .outro-copy { left: 80px; top: 0; width: 920px; height: 1080px; justify-content: center; gap: 28px; }
       .outro-logo img { max-height: 90px; max-width: 420px; }
       .gallery-frame { left: 90px; top: 250px; width: 900px; height: 720px; }
       .gallery-dots { left: 70px; bottom: 50px; }
+      .spot-copy { left: 70px; top: 70px; width: 940px; height: 440px; justify-content: center; gap: 18px; }
+      .spot-num { font-size: 80px; }
+      .spot-hero { left: 220px; top: 500px; width: 640px; height: 560px; }
 `;
 }
 
@@ -399,8 +447,8 @@ function portraitCss(): string {
       .specs-panel .spec-list { width: 660px; margin-top: 8px; }
       .spec-row { grid-template-columns: 250px 1fr; padding: 16px 0; gap: 20px; }
       .feature-grid { left: 120px; top: 490px; width: 660px; grid-template-columns: 1fr; gap: 16px; }
-      .feature-card { min-height: 130px; padding: 22px 26px 22px 108px; border-left-width: 8px; }
-      .badge { left: 24px; width: 66px; height: 66px; margin-top: -33px; font-size: 28px; }
+      .feature-card { min-height: 130px; padding-block: 22px; padding-inline: 108px 26px; border-inline-start-width: 8px; }
+      .badge { inset-inline-start: 24px; width: 66px; height: 66px; margin-top: -33px; font-size: 28px; }
       .features-hero { left: 240px; top: 1270px; width: 700px; height: 580px; }
       .features-hero .halo, .features-hero .floor { display: none; }
       .outro-hero .halo { background: rgba(255, 255, 255, 0.1); }
@@ -410,6 +458,9 @@ function portraitCss(): string {
       .outro-logo img { max-height: 90px; max-width: 520px; }
       .gallery-frame { left: 90px; top: 560px; width: 900px; height: 1200px; }
       .gallery-dots { left: 120px; top: 500px; }
+      [dir="rtl"] .detail-captions { margin-right: auto; }
+      .spot-copy { left: 120px; top: 300px; width: 768px; height: 540px; justify-content: flex-start; }
+      .spot-hero { left: 140px; top: 900px; width: 800px; height: 900px; }
 `;
 }
 
@@ -444,26 +495,36 @@ export interface Composition {
   duration: number;
 }
 
+/** Mirror horizontal positions for right-to-left text (16:9 and 1:1 only; 9:16 keeps its safe-area layout). */
+function mirror(css: string): string {
+  return css.replace(/(?<![-\w])(left|right):/g, (_, side: string) => (side === "left" ? "right:" : "left:"));
+}
+
 export function buildComposition(input: RenderInput): Composition {
-  const { product: p, shots, format: f, assets: a, fps } = input;
+  const { product: p, scenes, format: f, assets: a, fps } = input;
   const { width, height } = FORMATS[f];
+  const style = STYLES[p.style];
+  const rtl = RTL_LANGUAGES.includes(p.language);
+  lineScale = p.language === "ar" ? 1.22 : 1;
   const files: Record<string, string> = {};
   const mounts: string[] = [];
   let t = 0;
-  shots.forEach((id, i) => {
-    const d = SHOTS[id].duration;
-    const scene = BUILDERS[id](p, a, f);
+  scenes.forEach((sc, i) => {
+    const id = sc.id;
+    const d = sc.duration;
+    const scene = BUILDERS[sc.shot](p, a, f, sc);
     const file = `compositions/${pad2(i)}-${id}.html`;
     const S = `[data-composition-id="${id}"]`;
     // Tweens go through fromTo()/to() below, which skip targets this product does not have.
-    const motion = scene.motion.map((m) => `        ${m.replace(/^tl\.(fromTo|to)\(/, "$1(")};`);
-    if (i < shots.length - 1) {
+    const motion = scene.motion.map((m) => `        ${styleMotion(m, style, rtl).replace(/^tl\.(fromTo|to)\(/, "$1(")};`);
+    if (i < scenes.length - 1) {
       motion.push(`        to(S+" .stage",{opacity:0,y:-20,duration:0.35,ease:"power2.in"},T+D-0.38);`);
     }
-    files[file] = `<!-- ${SHOTS[id].title}. Times below are relative to the start of this scene. -->
+    const title = sc.shot === "spotlight" ? `Selling-point spotlight ${(sc.index ?? 0) + 1}` : SHOTS[sc.shot].title;
+    files[file] = `<!-- ${title}. Times below are relative to the start of this scene. -->
 <template id="${id}-template">
   <div data-composition-id="${id}" data-width="${width}" data-height="${height}" data-duration="${d}">
-    <div class="scene shot-${id}">
+    <div class="scene shot-${sc.shot}">
       <div class="stage">${scene.html}
       </div>
     </div>
@@ -484,24 +545,32 @@ ${motion.join("\n")}
 </template>
 `;
     mounts.push(
-      `      <div id="scene-${i + 1}" class="scene-mount" data-composition-id="${id}" data-composition-src="${file}" data-start="${t}" data-duration="${d}" data-track-index="0" data-width="${width}" data-height="${height}"></div>`,
+      `      <div id="scene-${i + 1}" class="scene-mount" data-composition-id="${id}" data-composition-src="${file}" data-start="${+t.toFixed(3)}" data-duration="${d}" data-track-index="0" data-width="${width}" data-height="${height}"></div>`,
     );
     t += d;
   });
   const duration = Math.round(t * 1000) / 1000;
+  const m = input.music;
+  if (m) {
+    mounts.push(
+      `      <audio id="music" src="${esc(m.src)}" data-start="0" data-duration="${duration}" data-media-start="${m.start}" data-volume="${m.volume}" data-fade-in="${Math.min(m.fadeIn, duration / 2)}" data-fade-out="${Math.min(m.fadeOut, duration / 2)}" data-track-index="1"></audio>`,
+    );
+  }
+  const families = input.fonts?.families ?? [];
+  const layout = by(f, landscapeCss(), portraitCss(), squareCss());
   files["index.html"] = `<!doctype html>
 <!-- Generated by Open Product Motion. Edit freely: colors live in :root below, each scene is a file in compositions/. -->
-<html lang="${p.language}">
+<html lang="${p.language}" dir="${rtl ? "rtl" : "ltr"}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=${width}, height=${height}" />
     <title>${esc(p.name)} (${FORMATS[f].label})</title>
     <script src="vendor/gsap.min.js"></script>
-    <style>${input.fontCss ? baseCss(p, f) : baseCss(p, f).replace('"Noto Sans SC", ', "")}${by(f, landscapeCss(), portraitCss(), squareCss())}${input.fontCss ?? ""}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
+    <style>${input.fonts?.css ?? ""}${baseCss(p, f, families)}${rtl && f !== "portrait" ? mirror(layout) : layout}${style.css}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
     </style>
   </head>
   <body>
-    <div id="root" class="fmt-${f}" data-composition-id="main" data-start="0" data-duration="${duration}" data-width="${width}" data-height="${height}" data-fps="${fps}">
+    <div id="root" class="fmt-${f} style-${p.style}" data-composition-id="main" data-start="0" data-duration="${duration}" data-width="${width}" data-height="${height}" data-fps="${fps}">
 ${mounts.join("\n")}
     </div>
     <script>

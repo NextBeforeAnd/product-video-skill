@@ -8,6 +8,7 @@ import { loadProduct } from "../../src/schema.ts";
 import { generateProject } from "../../src/project.ts";
 import { selectShots } from "../../src/shots.ts";
 import { buildComposition, esc } from "../../src/template.ts";
+import { planScenes } from "../../src/plan.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const load = (rel: string) => {
@@ -44,13 +45,13 @@ test("full example: 6 shots, 24.5 s, three sizes", () => {
 
 test("landscape and portrait are laid out separately, not cropped from one another", () => {
   const p = load("examples/tidewren-bottle/product.json");
-  const shots = selectShots(p).shots.filter((s) => s !== "gallery");
+  const { scenes } = planScenes({ shots: selectShots(p).shots.filter((s) => s !== "gallery"), featureCount: p.features.length });
   const assets = { hero: "assets/hero.png", logo: "assets/logo.png", details: ["assets/detail-1.png", "assets/detail-2.png"], gallery: [] };
-  const l = buildComposition({ product: p, shots, format: "landscape", assets, fps: 30 }).files;
-  const pt = buildComposition({ product: p, shots, format: "portrait", assets, fps: 30 }).files;
+  const l = buildComposition({ product: p, scenes, format: "landscape", assets, fps: 30 }).files;
+  const pt = buildComposition({ product: p, scenes, format: "portrait", assets, fps: 30 }).files;
   assert.match(l["index.html"]!, /16:9 layout/);
   assert.match(pt["index.html"]!, /9:16 layout/);
-  const sq = buildComposition({ product: p, shots, format: "square", assets, fps: 30 }).files;
+  const sq = buildComposition({ product: p, scenes, format: "square", assets, fps: 30 }).files;
   assert.match(sq["index.html"]!, /1:1 layout/);
   assert.match(sq["index.html"]!, /data-width="1080" data-height="1080"/);
   // portrait keeps detail captions in the safe area above the cards
@@ -111,7 +112,7 @@ test("Chinese example: only JSON differs, CJK font subsets are bundled, labels a
   const dir = tmp();
   generateProject(p, { outDir: dir, format: "portrait" });
   const html = allHtml(dir);
-  assert.match(html, /<html lang="zh-CN">/);
+  assert.match(html, /<html lang="zh-CN" dir="ltr">/);
   assert.match(html, /产品卖点/);
   assert.match(html, /font-family: "Noto Sans SC"/);
   const fonts = readdirSync(path.join(dir, "fonts"));

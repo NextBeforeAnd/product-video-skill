@@ -1,6 +1,6 @@
 {
   "name": "product-video-skill",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turn product photos, specs, a logo and brand colors into an editable product video project and a local MP4.",
   "license": "Apache-2.0",
   "type": "module",
@@ -44,6 +44,7 @@
   ],
   "dependencies": {
     "@fontsource/inter": "5.3.1",
+    "@fontsource/noto-sans-arabic": "5.3.1",
     "@fontsource/noto-sans-sc": "5.3.2",
     "gsap": "3.15.0",
     "hyperframes": "0.10.33",

@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schema/product.schema.json",
+  "language": "ar",
+  "style": "industrial",
+  "name": "مصباح مكتب LED آرك 12",
+  "sku": "BQ-ARC12-GR",
+  "tagline": "إضاءة هادئة ومتساوية لساعات العمل الطويلة",
+  "brand": {
+    "name": "Brightquill",
+    "logo": "../brightquill-lamp/assets/logo.png"
+  },
+  "images": {
+    "hero": "../brightquill-lamp/assets/hero.png",
+    "details": [
+      { "src": "../brightquill-lamp/assets/detail-head.png", "caption": "شريط LED عريض يوزّع الضوء بالتساوي" }
+    ]
+  },
+  "features": [
+    "ذراع بثلاثة مفاصل يُطوى بشكل مسطّح",
+    "قرص لمس للتعتيم بخمس درجات",
+    "يعمل عبر منفذ USB-C"
+  ],
+  "specs": [
+    { "label": "القدرة", "value": "12 واط" },
+    { "label": "حرارة اللون", "value": "3000–5000 كلفن" },
+    { "label": "مصدر الطاقة", "value": "USB-C، 5 فولت / 3 أمبير" }
+  ],
+  "cta": {
+    "headline": "اطلب أسعار الجملة"
+  }
+}

@@ -174,10 +174,16 @@
     "language": {
       "enum": [
         "en",
-        "zh-CN"
+        "zh-CN",
+        "es",
+        "fr",
+        "de",
+        "pt",
+        "ru",
+        "ar"
       ],
       "default": "en",
-      "description": "Language of the video text. zh-CN uses Chinese section titles and the Noto Sans SC font."
+      "description": "Language of the video text: section titles and fonts follow it. ar (Arabic) is laid out right to left. zh-CN uses Noto Sans SC, ar uses Noto Sans Arabic, the rest use Inter."
     },
     "labels": {
       "type": "object",
@@ -205,6 +211,68 @@
         }
       },
       "additionalProperties": false
+    },
+    "style": {
+      "enum": [
+        "classic",
+        "minimal",
+        "industrial",
+        "premium"
+      ],
+      "default": "classic",
+      "description": "Look and motion preset. Its palette is used for every brand color you do not set."
+    },
+    "duration": {
+      "type": "number",
+      "minimum": 8,
+      "maximum": 120,
+      "description": "Target length in seconds, e.g. 15, 30 or 60. Shots are dropped (short) or one spotlight scene per feature is added (long), then every scene is stretched or shortened to match. Omit for the default length of each shot."
+    },
+    "music": {
+      "description": "Background music you supply (local file). Fades in and out, and is looped with ffmpeg if shorter than the video.",
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "Path to .mp3, .m4a, .aac, .wav or .ogg"
+        },
+        {
+          "type": "object",
+          "required": [
+            "src"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "src": {
+              "type": "string",
+              "description": "Path to .mp3, .m4a, .aac, .wav or .ogg"
+            },
+            "volume": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2,
+              "default": 0.8
+            },
+            "start": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0,
+              "description": "Seconds into the file to start from"
+            },
+            "fadeIn": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "default": 1
+            },
+            "fadeOut": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "default": 2
+            }
+          }
+        }
+      ]
     }
   },
   "$defs": {

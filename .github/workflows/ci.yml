@@ -33,3 +33,41 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: npm run test:render
+
+  # Real renders on macOS and Windows runners: a smoke subset of the render tests plus one
+  # end-to-end `opm make`. The MP4s are kept as a workflow artifact for a look by eye.
+  render-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: npm ci
+      - name: Download the renderer's browser
+        run: npx hyperframes browser ensure
+        env:
+          HYPERFRAMES_NO_TELEMETRY: "1"
+      - name: Doctor
+        run: node dist/cli.js doctor
+      - name: Render smoke tests
+        run: node --test --test-concurrency=1 --test-name-pattern="smoke|brightquill-lamp-ar|tidewren-bottle-zh/product.json square" tests/render/render.test.ts
+      - name: End-to-end make
+        run: node dist/cli.js make examples/brightquill-lamp/product.json --format square --duration 15 --quality draft --out opm-out/ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render-${{ matrix.os }}
+          path: opm-out/**/*.mp4
+          if-no-files-found: ignore

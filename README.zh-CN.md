@@ -6,7 +6,10 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 
 - **输入：** 一个 `product.json` 和一个图片文件夹。
 - **输出：** 可编辑的 [HyperFrames](https://github.com/heygen-com/hyperframes) 工程（普通的 HTML、CSS 和 GSAP），以及 1080p MP4，支持横版 16:9、竖版 9:16 和方形 1:1。
-- **语言：** 视频文字支持英文和简体中文。
+- **语言：** 英文、简体中文、西班牙文、法文、德文、葡萄牙文、俄文和阿拉伯文（从右到左排版）。
+- **时长和风格：** 默认按每个镜头的标准时长，也可以指定 15、30、60 秒等目标时长。四种风格预设（`classic` 经典、`minimal` 简约、`industrial` 工业、`premium` 高端），各有自己的配色和动效节奏。
+- **背景音乐：** 可选，用你自己提供的音乐文件，自动淡入淡出并对齐视频时长。
+- **批量生成：** 一条命令处理一整个文件夹的产品。
 - **本地运行。** 不需要账号、订阅或 AI API Key。直接使用你的真实产品图，不会重新生成产品。
 
 | 16:9 | 9:16 |
@@ -86,11 +89,14 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 其他字段：
 
-- `"language": "zh-CN"`：镜头标题自动用中文，并用 Noto Sans SC 渲染中文。默认是 `"en"`。只会把用到的字对应的字体文件复制进工程。
+- `"language"`：`en`（默认）、`zh-CN`、`es`、`fr`、`de`、`pt`、`ru` 或 `ar`。它决定固定的镜头标题和字体。只会把用到的字对应的字体文件复制进工程：拉丁字母和西里尔字母用 Inter，中文用 Noto Sans SC，阿拉伯文用 Noto Sans Arabic。阿拉伯文从右到左排版：横版和方形版整体镜像；竖版保持原来的位置（保证文字在社媒安全区内），文字右对齐。产品文字需要你用对应语言自己填写，工具不做翻译。
+- `"style"`：`classic`（默认）、`minimal`、`industrial` 或 `premium`，见[风格](#风格)。
+- `"duration"`：目标时长（秒），8 到 120，见[时长](#时长)。
+- `"music"`：背景音乐，例如 `{"src": "assets/music.mp3", "volume": 0.8, "fadeIn": 1, "fadeOut": 2, "start": 0}`，或直接写 `"assets/music.mp3"`，见[背景音乐](#背景音乐)。
 - `"labels"`：替换固定标题，例如 `{"features": "客户为什么选它", "gallery": "多种颜色"}`。可用的键：`sku`、`gallery`、`closeUp`、`specs`、`features`。
 - `images.gallery`：2 到 4 张不同角度的产品图，用于多角度展示镜头。完整字段见 [`schema/product.schema.json`](schema/product.schema.json)，VS Code 等编辑器可以用它自动补全。
 
-视频文字用英文时 `language` 不用填；做中文视频时设为 `"zh-CN"`，产品名、卖点和规格直接用中文填写。
+视频文字用英文时 `language` 不用填；做中文视频时设为 `"zh-CN"`，产品名、卖点和规格直接用中文填写。其他语言同理。
 
 ## 镜头
 
@@ -109,13 +115,39 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 文字过长时会自动缩小字号，但不会小于手机上仍可阅读的大小（1080p 下 28 px）。
 
+### 时长
+
+不填 `duration` 时，每个镜头用上表的时长。在 `product.json` 里写 `"duration": 30`（或命令行加 `--duration 30`），视频就是这个长度：
+
+- **目标较短时**按这个顺序去掉镜头，直到剩下的放得下：多角度展示、细节特写、规格、卖点。开场和结尾始终保留。如果你用 `shots` 自己指定了镜头，就不会去掉任何一个。
+- **目标较长时**在卖点卡片后面为每条卖点加一个"卖点特写"镜头：产品图旁边放一条大号、带编号的卖点。
+- 之后每个镜头在各自的上下限内拉长或缩短，使总时长正好等于目标。如果素材不够（例如只有两个镜头的产品要 60 秒），视频会做到素材允许的最长，`generate` 会提示。
+
+以完整样例为例：`--duration 15` 得到开场、规格、卖点、结尾；`--duration 60` 得到六个镜头外加四个卖点特写。
+
+### 风格
+
+| 风格 | 外观 | 动效 |
+| --- | --- | --- |
+| `classic` 经典 | 暖色中性背景，白色卡片带柔和阴影，胶囊标签 | 活泼 |
+| `minimal` 简约 | 接近纯白，细线边框代替阴影，纯文字标签 | 更慢，位移更小 |
+| `industrial` 工业 | 深灰钢色配安全黄，直角，蓝图网格，斜纹装饰条 | 更快，位移更大 |
+| `premium` 高端 | 深炭黑配金色，描边标签和编号，宽字距 | 缓慢顺滑 |
+
+风格的配色只用于你没设置的品牌色，所以 `"style": "industrial"` 加上你自己的 `brand.colors.accent` 会保留你的强调色。切换风格只需改一行 JSON，或用 `--style`。深色风格配透明背景的 PNG 产品图效果最好。
+
+### 背景音乐
+
+使用你自己有权使用的音乐文件（`.mp3`、`.m4a`、`.aac`、`.wav` 或 `.ogg`）。从文件的第 `start` 秒开始播放，音量为 `volume`（0 到 2，默认 0.8），开头用 `fadeIn` 秒淡入（默认 1），在视频结尾前用 `fadeOut` 秒淡出（默认 2）。音乐比视频短时，会用 FFmpeg 循环补满；比视频长时，在视频结束处截断。不做配音。
+
 ## 命令
 
 ```
 node dist/cli.js validate <product.json>
-node dist/cli.js generate <product.json> [--out DIR] [--format 画幅] [--shots a,b,c] [--force]
+node dist/cli.js generate <product.json> [--out DIR] [--format 画幅] [--shots a,b,c] [--duration 秒数] [--style 风格] [--force]
 node dist/cli.js render <工程目录> [-o FILE.mp4] [--quality draft|standard|high]
-node dist/cli.js make <product.json> [--out DIR] [--format 画幅] [--shots a,b,c] [--quality standard] [--force] [--skip-check]
+node dist/cli.js make <product.json> [generate 的选项] [--quality standard] [--skip-check]
+node dist/cli.js batch <文件夹> [--out DIR] [generate 的选项] [--quality standard] [--skip-check] [--generate-only]
 node dist/cli.js check <工程目录> [--json]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
@@ -123,6 +155,8 @@ node dist/cli.js doctor
 ```
 
 `画幅` 可以是 `landscape`、`portrait`、`square`、`both`（横版和竖版，默认）、`all`，或逗号分隔的列表，例如 `portrait,square`。
+
+`batch` 对 `<文件夹>/<名称>/product.json` 逐个执行 `make`，输出到 `<out>/<名称>/`。某个产品出错时会记录下来并跳过，其余产品照常处理。最后写出 `batch-report.json` 和 `batch-report.md`（每个产品的结果、时长、文件和提示），只要有产品失败就以退出码 1 结束。`--duration` 和 `--style` 对所有产品生效；不加则用各自 `product.json` 里的设置。
 
 只要有文字在最小字号下仍放不下，或 HyperFrames 的布局、语法、运行或对比度检查报错，`check` 就以退出码 1 结束。手动改完工程后可以用它检查。
 
@@ -136,9 +170,9 @@ node dist/cli.js doctor
 
 - `index.html`：品牌色（`:root` 里的 CSS 变量）、布局 CSS、镜头顺序和时间。
 - `compositions/01-intro.html`、`02-gallery.html` 等：每个镜头一个文件，包含文字和 GSAP 动画。
-- `assets/`：你的图片副本。`fonts/`：Inter 字体，有中文时还有 Noto Sans SC 的子集。`vendor/gsap.min.js`：GSAP。
+- `assets/`：你的图片和音乐副本。`fonts/`：文字需要的 Inter、Noto Sans SC 或 Noto Sans Arabic 字体子集。`vendor/gsap.min.js`：GSAP。
 
-如果手动加入原文里没有的汉字，这些字可能会用系统字体显示。改 `product.json` 后重新运行 `generate --force`，就会带上对应的字体子集。
+如果手动加入原文里没有的文字系统（例如在英文视频里加中文或阿拉伯文），这些字可能会用系统字体显示。改 `product.json` 后重新运行 `generate --force`，就会带上对应的字体子集。
 
 修改后预览和重新渲染：
 
@@ -168,13 +202,14 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 ## 样例
 
-两款产品和品牌都是虚构的，所有图和数据都是为本仓库制作的。
+所有产品和品牌都是虚构的，所有图、数据和音乐都是为本仓库制作的。
 
-- [`examples/tidewren-bottle`](examples/tidewren-bottle)：所有字段都填写，六个镜头齐全。
+- [`examples/tidewren-bottle`](examples/tidewren-bottle)：所有字段都填写，六个镜头齐全，带背景音乐（`assets/music.m4a`，由 `scripts/make-demo-music.mjs` 用代码合成的 16 秒循环）。
 - [`examples/brightquill-lamp`](examples/brightquill-lamp)：只换了 `product.json` 和图片做出的另一款产品。它没有多角度图，只有一张特写、三条卖点、没有副标题，"Certification" 规格为空，因此不会出现在视频里。
 - [`examples/tidewren-bottle-zh`](examples/tidewren-bottle-zh)：水壶的中文版。只新增了 `product.json`，图片直接用英文样例的。
+- [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar)：台灯的阿拉伯文版，从右到左排版，使用 `industrial` 风格且不设品牌色。
 
-`npm run examples` 会把三个样例都渲染成三种画幅。`scripts/rasterize-art.mjs` 可以从 `examples/*/art/` 里的 SVG 重新生成样例 PNG。
+`npm run examples` 会把四个样例都渲染成三种画幅，另外渲染 15 秒和 60 秒版本，以及每种风格各一条。`scripts/rasterize-art.mjs` 可以从 `examples/*/art/` 里的 SVG 重新生成样例 PNG。
 
 ## 测试
 
@@ -183,7 +218,7 @@ npm test             # 单元测试：校验、缺失字段、错误路径、图
 npm run test:render  # 端到端：HyperFrames 布局检查、在 Chrome 里测量文字是否放得下、真实渲染 MP4（几分钟）
 ```
 
-渲染测试覆盖样例和三种极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；以及只有产品名、一张图、两条卖点和一行规格的产品。适用的画幅都会测。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
+渲染测试覆盖样例和这些极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；`premium` 风格的长文字西班牙文产品；`minimal` 风格的俄文产品；只有产品名、一张图、两条卖点和一行规格的产品；每种风格的 60 秒版本；以及 15 秒和 30 秒版本。适用的画幅都会测；另有一条带循环背景音乐的阿拉伯文渲染，检查音轨和淡入淡出。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
 
 ## 平台情况
 
@@ -195,11 +230,11 @@ npm run test:render  # 端到端：HyperFrames 布局检查、在 Chrome 里测�
 
 ## 限制
 
-- 视频文字只支持英文和简体中文，暂不支持繁体中文、日文、韩文和从右到左书写的文字。
-- 没有音频：视频是静音的，没有音乐和配音。
-- 一种视觉风格、六个镜头。布局会根据文字量调整，但不是自由排版。
+- 语言：只支持上面列出的八种，暂不支持繁体中文、日文、韩文、希伯来文、印地文和泰文。工具不翻译产品文字。
+- 阿拉伯文排版通过了自动布局测试，并人工看过样例画面，但没有请母语读者审阅。
+- 只有背景音乐：没有配音和音效，音乐也不会对齐镜头切换的节拍。
+- 四种风格预设、七种镜头。布局会根据文字量调整，但不是自由排版。
 - 输出为 1080p（1920x1080、1080x1920、1080x1080），30 fps。
-- 字体为 Inter（拉丁字母）和 Noto Sans SC（中文）。
 - 暂不做：在线服务、账号系统、在线剪辑器、配音、模板商城。
 
 ## 许可证
@@ -210,4 +245,5 @@ npm run test:render  # 端到端：HyperFrames 布局检查、在 Chrome 里测�
 - [GSAP](https://gsap.com)（GreenSock Standard "No Charge" License）负责动画；它从 npm 安装，并复制到每个生成的工程里。
 - [Inter](https://github.com/rsms/inter)，作者 The Inter Project Authors（SIL Open Font License 1.1），通过 npm 的 `@fontsource/inter` 安装。
 - [Noto Sans SC](https://github.com/notofonts/noto-cjk)，作者 Google（SIL Open Font License 1.1），通过 npm 的 `@fontsource/noto-sans-sc` 安装。
+- [Noto Sans Arabic](https://github.com/notofonts/arabic)，作者 Google（SIL Open Font License 1.1），通过 npm 的 `@fontsource/noto-sans-arabic` 安装。
 - [Puppeteer](https://github.com/puppeteer/puppeteer)（Apache-2.0）在 `check` 时用 Chrome 测量文字。

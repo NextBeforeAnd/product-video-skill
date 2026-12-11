@@ -36,7 +36,7 @@ test("bad image paths give explicit errors naming the field and the path", () =>
   assert.match(byPath["images.hero"]!, /looked for .*does-not-exist\.png/);
   assert.match(byPath["brand.logo"]!, /file not found/);
   assert.match(byPath["images.details[0]"]!, /is a URL/);
-  assert.match(byPath["images.details[1]"]!, /unsupported extension/);
+  assert.match(byPath["images.details[1]"]!, /unsupported image extension/);
 });
 
 test("a file with an image extension but other content is rejected", () => {
@@ -108,7 +108,7 @@ test("language sets default labels; labels can be overridden", () => {
   assert.equal(en.product!.labels.features, "Why buyers choose it");
   assert.equal(en.product!.labels.specs, "Specifications");
   assert.ok(en.warnings.some((w) => w.path === "labels.bogus"));
-  assert.equal(validateProduct({ name: "X", language: "fr", images: { hero: "assets/hero.png" } }, heroDir).ok, false);
+  assert.equal(validateProduct({ name: "X", language: "ja", images: { hero: "assets/hero.png" } }, heroDir).ok, false);
 });
 
 test("gallery needs at least two images", () => {

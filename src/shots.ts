@@ -72,5 +72,5 @@ export function selectShots(p: ProductLike, requested?: readonly ShotId[]): { sh
 }
 
 export function totalDuration(shots: readonly ShotId[]): number {
-  return shots.reduce((sum, id) => sum + SHOTS[id].duration, 0);
+  return Math.round(shots.reduce((sum, id) => sum + SHOTS[id].duration, 0) * 10) / 10;
 }
