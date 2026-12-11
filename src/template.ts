@@ -134,7 +134,7 @@ function specs(p: Product, a: AssetMap, f: Format): Scene {
   const L = f !== "portrait";
   const rows = p.specs
     .map(
-      (s) => `<div class="spec-row"><div class="rule"></div>${fit("div", "spec-label", s.label, 28, 28, 2, 1.2)}${fit("div", "spec-value", s.value, by(f, 38, 36, 32), 28, 2, 1.18)}</div>`,
+      (s) => `<div class="spec-row"><div class="rule"></div>${fit("div", "spec-label", s.label, 28, 28, 2, 1.2)}${fit("div", "spec-value", s.value, by(f, 38, 36, 32), 28, by(f, 2, 2, 3), 1.18)}</div>`,
     )
     .join("");
   const html = `
@@ -298,7 +298,7 @@ function baseCss(p: Product, f: Format): string {
       .spec-list { display: flex; flex-direction: column; margin-top: 18px; }
       .spec-row { position: relative; display: grid; gap: 24px; align-items: center; padding: 22px 0; }
       .spec-row .rule { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--line); transform-origin: left center; }
-      .spec-label { color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+      .spec-label { color: var(--muted); font-weight: 600; letter-spacing: 0.01em; }
       .spec-value { font-weight: 600; }
       .feature-grid { position: absolute; display: grid; gap: 36px; }
       .feature-card { position: relative; background: var(--card); border-radius: 26px; padding: 44px 48px 44px 140px;
@@ -368,9 +368,9 @@ function squareCss(): string {
       .detail-grid.count-2 { grid-template-columns: 1fr 1fr; }
       .detail-grid.count-2 .detail-card { height: 560px; }
       .detail-grid.count-2 .detail-card .product-img { padding: 24px; }
-      .specs-hero { left: 20px; top: 220px; width: 440px; height: 700px; }
-      .specs-panel { left: 470px; top: 0; height: 1080px; width: 550px; justify-content: center; gap: 16px; }
-      .spec-row { grid-template-columns: 190px 1fr; padding: 14px 0; gap: 18px; }
+      .specs-hero { left: 10px; top: 240px; width: 400px; height: 660px; }
+      .specs-panel { left: 420px; top: 0; height: 1080px; width: 610px; justify-content: center; gap: 16px; }
+      .spec-row { grid-template-columns: 220px 1fr; padding: 14px 0; gap: 18px; }
       .feature-grid { left: 70px; top: 250px; width: 940px; height: 770px; align-content: center; gap: 20px; grid-template-columns: 1fr; }
       .feature-card { min-height: 130px; padding: 26px 28px 26px 104px; border-left-width: 8px; }
       .badge { left: 22px; width: 64px; height: 64px; margin-top: -32px; }

@@ -1,0 +1,30 @@
+---
+name: product-video
+description: Make a product video (16:9, 9:16 or 1:1 MP4) from product photos, specs, a logo and brand colors with this repository's CLI. Use when asked to turn product material into a video, fill in product.json, or render the examples.
+---
+
+# Product video from product material
+
+Work from the repository root. Build once with `npm install` (it also compiles `dist/`).
+
+1. Collect the material: photos, logo, spec sheet, selling points, brand colors.
+2. Write `product.json` next to the images (start from `node dist/cli.js init <dir>/product.json`,
+   field reference in `schema/product.schema.json`).
+   - Copy facts only from the material. If a size, material, MOQ, certification, price or
+     contact detail is not given, leave the field out. Never estimate.
+   - Use the real photos as they are. Do not generate or edit product images.
+   - Main photo in `images.hero`; 2-4 other angles in `images.gallery`; close-ups with a short
+     caption in `images.details`.
+   - English by default; for Chinese video text set `"language": "zh-CN"`.
+3. `node dist/cli.js validate <dir>/product.json` and fix every error. Read the warnings
+   (low-resolution photos, dropped empty specs) and tell the user about them.
+4. `node dist/cli.js make <dir>/product.json --out <out> --format all`
+   (`--format both` for 16:9 + 9:16, or a comma list). Pick shots with `--shots` only if the
+   user asks; by default every shot with data is used.
+5. If the built-in check reports text that does not fit, shorten that text in `product.json`
+   and run `make` again with `--force`. Do not change templates or font sizes.
+6. Report the MP4 paths, their length, which shots were used, and which fields were left out.
+
+The editable projects are in `<out>/<format>/`; after hand edits run
+`node dist/cli.js check <out>/<format>` and `node dist/cli.js render <out>/<format>`.
+More detail and ready-made prompts: `docs/agents.md`.
