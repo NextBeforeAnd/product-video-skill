@@ -222,9 +222,11 @@ The render tests cover the examples and these stress cases: an 89-character Engl
 
 | Platform | Status |
 | --- | --- |
-| Linux (Ubuntu 24.04, Node 22, FFmpeg 6.1, Chrome) | Verified: unit tests, render tests and the demo videos were run here, and CI runs both test suites on Ubuntu. |
-| macOS | Not verified by hand. CI runs the unit tests on macOS; rendering on macOS has not been tested. |
-| Windows | Not verified by hand. CI runs the unit tests on Windows; rendering on Windows has not been tested. |
+| Linux (Ubuntu 24.04, Node 22, FFmpeg 6.1, Chrome) | Verified: unit tests, all render tests and the demo videos were run here, and CI runs both test suites on Ubuntu. |
+| macOS (GitHub Actions `macos-latest`, macOS 26 on Apple silicon) | Rendering verified on the CI runner: unit tests, a render smoke subset (Chinese and Arabic layout checks, text-fit measurement, an Arabic render with music) and an end-to-end `make` pass on every push. Not tried by hand on a Mac. |
+| Windows (GitHub Actions `windows-latest`, Windows Server 2025) | Same as macOS: unit tests, the render smoke subset and an end-to-end `make` pass on the CI runner. Not tried by hand on a Windows PC. |
+
+The CI runs keep their MP4s as a workflow artifact for 90 days.
 
 ## Limits
 
