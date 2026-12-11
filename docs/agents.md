@@ -11,7 +11,10 @@ Rendering happens on your machine.
   Do not estimate it.
 - Use the real product photos. Do not generate or edit product images.
 - Keep text inside the limits in `schema/product.schema.json` (`opm validate` reports anything over).
-- Write the video text in English (v0.1 renders English only).
+- Write the video text in English, or set `"language": "zh-CN"` and write it in Simplified Chinese.
+  Do not translate facts loosely: keep numbers and units exactly as given.
+- Put 2-4 photos of the product from different angles in `images.gallery` if there are any,
+  and close-up photos in `images.details`.
 - Run `opm validate` and fix every error before `opm make`.
 
 ## Claude Code
@@ -32,7 +35,7 @@ Fix any validation errors and tell me which fields you left out and why."
 ```text
 codex "Follow docs/agents.md. Build product.json for the product in ./input (photos + specs.txt),
 copying only facts present in ./input. Use shots intro,specs,features,outro unless there are
-close-up photos. Run 'node dist/cli.js validate input/product.json', fix errors, then
+close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.json', fix errors, then
 'node dist/cli.js make input/product.json --format portrait --out out/kettle'."
 ```
 
@@ -44,9 +47,12 @@ close-up photos. Run 'node dist/cli.js validate input/product.json', fix errors,
 | `node dist/cli.js shots input/product.json` | Shows which shots the data can fill |
 | `node dist/cli.js validate input/product.json` | Checks fields and every image path; exit code 1 on errors |
 | `node dist/cli.js generate input/product.json --out out/x` | Writes editable projects (`out/x/landscape`, `out/x/portrait`) |
-| `node dist/cli.js check out/x/landscape` | HyperFrames layout, overflow and contrast check |
+| `node dist/cli.js check out/x/landscape` | Layout, text-fit, safe-area and contrast check; exit code 1 on problems |
 | `node dist/cli.js render out/x/landscape` | Renders `out/x/landscape.mp4` |
-| `node dist/cli.js make input/product.json --out out/x` | validate + generate + render |
+| `node dist/cli.js make input/product.json --out out/x --format all` | validate + generate + check + render (16:9, 9:16, 1:1) |
+
+If `check` (or the check inside `make`) reports text that does not fit, shorten that field in
+`product.json` and run again. Do not shrink the fonts or edit the templates.
 
 Pick shots with `--shots intro,features,outro` or a `"shots"` array in `product.json`.
 Asking for a shot whose data is missing (for example `detail` without `images.details`) is an error.

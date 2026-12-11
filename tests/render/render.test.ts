@@ -33,6 +33,7 @@ const cases: [string, Format][] = [
   ["tests/fixtures/minimal/product.json", "landscape"],
   ["tests/fixtures/minimal/product.json", "portrait"],
   ["examples/tidewren-bottle/product.json", "square"],
+  ["examples/brightquill-lamp/product.json", "square"],
   ["tests/fixtures/long-name/product.json", "square"],
   ["examples/tidewren-bottle-zh/product.json", "landscape"],
   ["examples/tidewren-bottle-zh/product.json", "portrait"],

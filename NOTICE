@@ -23,6 +23,18 @@ Inter typeface (npm: @fontsource/inter 5.3.1)
   Latin WOFF2 files used are copied into each generated project together with
   the license text (fonts/LICENSE-Inter.txt). Not included in this repository.
 
+Noto Sans SC typeface (npm: @fontsource/noto-sans-sc 5.3.2)
+  Copyright Google Inc. (as stated in the package's LICENSE file).
+  SIL Open Font License 1.1.
+  Installed from npm as a dependency; for videos with Chinese text, the subset
+  files that cover the characters used are copied into the generated project
+  together with the license text (fonts/LICENSE-NotoSansSC.txt). Not included
+  in this repository.
+
+Puppeteer (npm: puppeteer-core 25.19.0)
+  Measures text boxes in Chrome for `opm check`. Apache License 2.0.
+  https://github.com/puppeteer/puppeteer
+
 Example assets
 --------------
 Everything under examples/ (product drawings, logos, product data) was created
