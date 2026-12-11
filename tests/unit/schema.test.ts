@@ -119,3 +119,14 @@ test("gallery needs at least two images", () => {
   assert.equal(bad.ok, false);
   assert.match(bad.errors[0]!.message, /file not found/);
 });
+
+test("image sizes are read from PNG, JPEG and WebP headers; small images warn", async () => {
+  const { imageSize } = await import("../../src/schema.ts");
+  const dir = path.join(root, "tests/fixtures/images");
+  for (const f of ["small.png", "small.jpg", "small.webp"]) {
+    assert.deepEqual(imageSize(path.join(dir, f)), { width: 64, height: 48 }, f);
+  }
+  const r = validateProduct({ name: "X", images: { hero: "small.jpg" } }, dir);
+  assert.equal(r.ok, true);
+  assert.ok(r.warnings.some((w) => w.path === "images.hero" && /64x48px/.test(w.message)));
+});

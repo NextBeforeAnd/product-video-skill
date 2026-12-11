@@ -190,7 +190,51 @@ function detectImageType(abs: string): string | undefined {
   return undefined;
 }
 
-function resolveImage(ctx: Ctx, raw: unknown, p: string): ResolvedImage | undefined {
+/** Pixel size of a PNG, JPEG or WebP file, read from its header. Undefined for SVG or unknown layouts. */
+export function imageSize(abs: string): { width: number; height: number } | undefined {
+  const b = readFileSync(abs);
+  if (b[0] === 0x89 && b.toString("ascii", 1, 4) === "PNG") return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) {
+        i++;
+        continue;
+      }
+      const marker = b[i + 1]!;
+      const len = b.readUInt16BE(i + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
+      }
+      i += 2 + len;
+    }
+    return undefined;
+  }
+  if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") {
+    const chunk = b.toString("ascii", 12, 16);
+    if (chunk === "VP8 ") return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+    if (chunk === "VP8L") {
+      const bits = b.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    if (chunk === "VP8X") return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
+  }
+  return undefined;
+}
+
+/** Smallest sensible size (shorter side, px) per image role before the video looks soft at 1080p. */
+const MIN_SIDE: Record<string, number> = { hero: 800, gallery: 800, details: 600, logo: 120 };
+
+function checkSize(ctx: Ctx, img: ResolvedImage, p: string, role: keyof typeof MIN_SIDE) {
+  const size = imageSize(img.absPath);
+  if (!size) return;
+  const side = Math.min(size.width, size.height);
+  if (side < MIN_SIDE[role]!) {
+    ctx.warn(p, `"${img.input}" is ${size.width}x${size.height}px; at least ${MIN_SIDE[role]}px on the shorter side looks sharp at 1080p`);
+  }
+}
+
+function resolveImage(ctx: Ctx, raw: unknown, p: string, role?: keyof typeof MIN_SIDE): ResolvedImage | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (typeof raw !== "string") {
     ctx.err(p, `must be a file path string, got ${typeof raw}`);
@@ -220,7 +264,9 @@ function resolveImage(ctx: Ctx, raw: unknown, p: string): ResolvedImage | undefi
     ctx.err(p, `"${input}" does not look like a PNG, JPEG, WebP or SVG image (${absPath})`);
     return undefined;
   }
-  return { input, absPath };
+  const img = { input, absPath };
+  if (role) checkSize(ctx, img, p, role);
+  return img;
 }
 
 function parseColors(ctx: Ctx, raw: unknown): BrandColors {
@@ -282,7 +328,7 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
     ctx.err("brand", "must be an object");
   } else {
     brandName = optString(ctx, brand, "name", "brand.name", LIMITS.brandName);
-    logo = resolveImage(ctx, brand.logo, "brand.logo");
+    logo = resolveImage(ctx, brand.logo, "brand.logo", "logo");
     colors = parseColors(ctx, brand.colors);
     const ratio = contrast(colors.text, colors.background);
     if (ratio < 4.5) {
@@ -298,7 +344,7 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
   if (!isObject(images)) {
     ctx.err("images", "is required, with at least images.hero (path to the main product photo)");
   } else {
-    hero = resolveImage(ctx, images.hero, "images.hero");
+    hero = resolveImage(ctx, images.hero, "images.hero", "hero");
     if (images.hero === undefined || images.hero === null || images.hero === "") {
       ctx.err("images.hero", "is required (path to the main product photo)");
     }
@@ -310,7 +356,7 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
         if (g.length > LIMITS.gallery) ctx.err("images.gallery", `has ${g.length} items; at most ${LIMITS.gallery} are shown`);
         if (g.length === 1) ctx.warn("images.gallery", "has one image; the gallery shot needs at least 2 and is skipped");
         g.forEach((item, i) => {
-          const img = resolveImage(ctx, item, `images.gallery[${i}]`);
+          const img = resolveImage(ctx, item, `images.gallery[${i}]`, "gallery");
           if (img && g.length > 1) gallery.push(img);
         });
       }
@@ -326,10 +372,10 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
         d.forEach((item, i) => {
           const p = `images.details[${i}]`;
           if (typeof item === "string") {
-            const img = resolveImage(ctx, item, p);
+            const img = resolveImage(ctx, item, p, "details");
             if (img) details.push(img);
           } else if (isObject(item)) {
-            const img = resolveImage(ctx, item.src, `${p}.src`);
+            const img = resolveImage(ctx, item.src, `${p}.src`, "details");
             if (item.src === undefined) ctx.err(`${p}.src`, "is required");
             const caption = optString(ctx, item, "caption", `${p}.caption`, LIMITS.detailCaption);
             if (img) details.push(caption ? { ...img, caption } : img);

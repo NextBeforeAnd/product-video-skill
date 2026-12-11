@@ -6,8 +6,9 @@ import { fileURLToPath } from "node:url";
 import { loadProduct, formatIssues, type Product } from "./schema.ts";
 import { SHOTS, SHOT_IDS, shotAvailability, type ShotId } from "./shots.ts";
 import { generateProject, OpmError, HYPERFRAMES_VERSION, type GeneratedProject } from "./project.ts";
-import { renderProject, probeVideo, runHyperframes, type Quality } from "./render.ts";
+import { renderProject, probeVideo, runHyperframes, checkProject, type Quality, type CheckReport } from "./render.ts";
 import type { Format } from "./template.ts";
+import { measureFit } from "./fit.ts";
 
 const VERSION: string = JSON.parse(
   readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8"),
@@ -19,8 +20,8 @@ Usage:
   opm validate <product.json>
   opm generate <product.json> [--out DIR] [--format landscape|portrait|square|both|all] [--shots a,b,c] [--force]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
-  opm make <product.json> [--out DIR] [--format both] [--shots a,b,c] [--quality standard] [--force]
-  opm check <project-dir>
+  opm make <product.json> [--out DIR] [--format both] [--shots a,b,c] [--quality standard] [--force] [--skip-check]
+  opm check <project-dir> [--json]
   opm doctor
   opm shots [product.json]
   opm init [product.json]
@@ -29,8 +30,8 @@ Commands:
   validate   Check product.json and every image path. Exit code 1 on errors.
   generate   Write editable HyperFrames project folder(s). Several formats write DIR/<format> each.
   render     Render a generated project folder to MP4 (default: <project-dir>.mp4).
-  make       validate + generate + render in one step.
-  check      Run HyperFrames' layout and contrast check on a generated project.
+  make       validate + generate + check + render in one step.
+  check      Layout, text overflow, safe-area and contrast check of a generated project. Exit code 1 on errors.
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
@@ -136,6 +137,8 @@ async function main(argv: string[]) {
       shots: { type: "string" },
       quality: { type: "string", short: "q" },
       force: { type: "boolean" },
+      json: { type: "boolean" },
+      "skip-check": { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -169,6 +172,11 @@ async function main(argv: string[]) {
     case "make": {
       const p = loadOrExit(arg);
       const projects = generateAll(p, arg!, values);
+      if (!values["skip-check"]) {
+        for (const g of projects) {
+          if (!(await fullCheck(g.dir))) fail(`layout check failed for ${g.dir}; fix the text or pass --skip-check to render anyway`);
+        }
+      }
       for (const g of projects) {
         const file = await renderProject(g.dir, { output: `${g.dir}.mp4`, quality: parseQuality(values.quality) });
         report(file);
@@ -177,7 +185,8 @@ async function main(argv: string[]) {
     }
     case "check": {
       if (!arg) fail("missing <project-dir> argument");
-      await runHyperframes(["check", path.resolve(arg)], { cwd: path.resolve(arg) });
+      const ok = await fullCheck(path.resolve(arg), Boolean(values.json));
+      if (!ok) process.exit(1);
       return;
     }
     case "doctor": {
@@ -204,6 +213,50 @@ async function main(argv: string[]) {
     default:
       fail(`unknown command "${cmd}". Run "opm --help".`);
   }
+}
+
+const GATED = ["lint", "runtime", "layout", "contrast"] as const;
+
+/** Print a short summary of a HyperFrames check. Errors in lint/runtime/layout/contrast fail it. */
+function printCheck(dir: string, r: CheckReport, quiet = false): boolean {
+  let ok = true;
+  const lines: string[] = [];
+  for (const name of [...GATED, "craft"] as const) {
+    const s = r[name];
+    if (!s) continue;
+    const gated = (GATED as readonly string[]).includes(name);
+    if (gated && s.errorCount > 0) ok = false;
+    lines.push(`  ${s.errorCount > 0 && gated ? "✗" : s.warningCount > 0 ? "!" : "✓"} ${name.padEnd(9)} ${s.errorCount} error(s), ${s.warningCount} warning(s)`);
+    for (const f of s.findings.filter((x) => x.severity === "error" || (gated && x.severity === "warning")).slice(0, 5)) {
+      const where = [f.selector, f.text ? `"${String(f.text).slice(0, 60)}"` : ""].filter(Boolean).join(" ");
+      lines.push(`      ${f.severity} ${f.code ?? ""}: ${f.message ?? ""}${where ? ` (${where})` : ""}`);
+    }
+  }
+  if (!quiet) process.stderr.write(`check ${dir}\n${lines.join("\n")}\n`);
+  return ok;
+}
+
+/** HyperFrames' check plus a text-fit measurement in Chrome. */
+async function fullCheck(dir: string, json = false): Promise<boolean> {
+  const report = await checkProject(dir);
+  let fit: Awaited<ReturnType<typeof measureFit>> = [];
+  let fitError: string | undefined;
+  try {
+    fit = await measureFit(dir);
+  } catch (e) {
+    fitError = (e as Error).message;
+  }
+  const bad = fit.filter((f) => !f.ok);
+  if (json) console.log(JSON.stringify({ ...report, textFit: { ok: bad.length === 0 && !fitError, overflow: bad, error: fitError } }, null, 2));
+  let ok = printCheck(dir, report, json);
+  if (!json) {
+    if (fitError) process.stderr.write(`  ! text fit  not measured: ${fitError}\n`);
+    else process.stderr.write(`  ${bad.length ? "✗" : "✓"} text fit  ${fit.length - bad.length}/${fit.length} text boxes fit\n`);
+    for (const b of bad) process.stderr.write(`      ${b.scene}: "${b.text.slice(0, 70)}" does not fit even at ${b.size}px; shorten it\n`);
+  }
+  if (bad.length) ok = false;
+  if (!json) process.stderr.write(ok ? "✓ check passed\n" : "✗ check failed\n");
+  return ok;
 }
 
 function report(file: string) {
