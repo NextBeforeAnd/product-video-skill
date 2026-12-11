@@ -1,0 +1,60 @@
+{
+  "name": "product-video-skill",
+  "version": "0.1.0",
+  "description": "Turn product photos, specs, a logo and brand colors into an editable product video project and a local MP4.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "opm": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "schema",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/unit/*.test.ts",
+    "test:render": "npm run build && node --test --test-concurrency=1 tests/render/*.test.ts",
+    "examples": "npm run build && node scripts/render-examples.mjs"
+  },
+  "keywords": [
+    "product-video",
+    "motion-graphics",
+    "ecommerce",
+    "video",
+    "cli",
+    "hyperframes"
+  ],
+  "dependencies": {
+    "@fontsource/inter": "5.3.1",
+    "gsap": "3.15.0",
+    "hyperframes": "0.10.33"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3",
+    "puppeteer-core": "25.19.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NextBeforeAnd/product-video-skill.git"
+  },
+  "homepage": "https://github.com/NextBeforeAnd/product-video-skill"
+}

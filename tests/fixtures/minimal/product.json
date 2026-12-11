@@ -1,0 +1,10 @@
+{
+  "name": "Trailflask 750 Insulated Steel Bottle",
+  "images": { "hero": "../../../examples/tidewren-bottle/assets/hero.png" },
+  "features": ["Double-wall vacuum insulation", "Powder-coated grip finish"],
+  "specs": [
+    { "label": "Capacity", "value": "750 ml" },
+    { "label": "Certification", "value": "" },
+    { "label": "MOQ" }
+  ]
+}

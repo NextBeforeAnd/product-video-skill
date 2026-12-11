@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="240" viewBox="0 0 900 240">
+  <g transform="translate(20 20)">
+    <circle cx="100" cy="100" r="100" fill="#0F4C5C"/>
+    <path d="M40 120 C70 70 120 60 160 90 C130 90 110 100 100 130 Z" fill="#F4F1EA"/>
+    <circle cx="138" cy="86" r="8" fill="#E36414"/>
+    <path d="M45 140 C80 155 120 155 160 140" stroke="#E36414" stroke-width="10" fill="none" stroke-linecap="round"/>
+  </g>
+  <text x="250" y="152" font-family="Inter" font-weight="800" font-size="112" letter-spacing="-2" fill="#0F4C5C">Tidewren</text>
+</svg>

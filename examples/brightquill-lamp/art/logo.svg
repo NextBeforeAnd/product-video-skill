@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="240" viewBox="0 0 980 240">
+  <g transform="translate(20 20)">
+    <rect x="0" y="0" width="200" height="200" rx="44" fill="#2B2D42"/>
+    <path d="M60 150 L140 50" stroke="#F2B705" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="140" cy="50" r="18" fill="#F2B705"/>
+    <path d="M50 160 L150 160" stroke="#EEF0F2" stroke-width="12" stroke-linecap="round"/>
+  </g>
+  <text x="250" y="152" font-family="Inter" font-weight="800" font-size="104" letter-spacing="-2" fill="#2B2D42">Brightquill</text>
+</svg>

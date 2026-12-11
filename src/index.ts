@@ -1,0 +1,10 @@
+export { loadProduct, validateProduct, formatIssues, LIMITS, DEFAULT_COLORS, IMAGE_EXTENSIONS } from "./schema.ts";
+export type { Product, ValidationResult, Issue, BrandColors, Spec } from "./schema.ts";
+export { SHOTS, SHOT_IDS, selectShots, shotAvailability, totalDuration } from "./shots.ts";
+export type { ShotId, ShotInfo } from "./shots.ts";
+export { buildComposition, FORMATS } from "./template.ts";
+export type { Format } from "./template.ts";
+export { generateProject, HYPERFRAMES_VERSION, OpmError } from "./project.ts";
+export type { GenerateOptions, GeneratedProject } from "./project.ts";
+export { renderProject, probeVideo, hyperframesBin, checkProject } from "./render.ts";
+export type { RenderOptions, VideoInfo, Quality, CheckReport, CheckSection } from "./render.ts";

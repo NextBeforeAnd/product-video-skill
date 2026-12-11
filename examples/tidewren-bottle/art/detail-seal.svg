@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
+  <defs>
+    <radialGradient id="steel" cx="0.4" cy="0.35" r="0.8">
+      <stop offset="0" stop-color="#F2F5F7"/><stop offset="0.5" stop-color="#AEB6BC"/><stop offset="1" stop-color="#5B6369"/>
+    </radialGradient>
+    <linearGradient id="gasket" x1="0" x2="1"><stop offset="0" stop-color="#C4520E"/><stop offset="0.4" stop-color="#F59A54"/><stop offset="1" stop-color="#B5480B"/></linearGradient>
+  </defs>
+  <ellipse cx="800" cy="640" rx="620" ry="380" fill="#3B4247"/>
+  <ellipse cx="800" cy="610" rx="620" ry="380" fill="url(#steel)"/>
+  <ellipse cx="800" cy="610" rx="470" ry="285" fill="none" stroke="url(#gasket)" stroke-width="58"/>
+  <ellipse cx="800" cy="610" rx="400" ry="240" fill="#8E979D"/>
+  <g fill="none" stroke="#5B6369" stroke-width="10" stroke-opacity="0.6">
+    <ellipse cx="800" cy="610" rx="360" ry="214"/><ellipse cx="800" cy="610" rx="320" ry="190"/><ellipse cx="800" cy="610" rx="280" ry="166"/>
+  </g>
+  <ellipse cx="800" cy="610" rx="230" ry="136" fill="#C9D0D5"/>
+  <ellipse cx="740" cy="570" rx="120" ry="50" fill="#FFFFFF" fill-opacity="0.45"/>
+</svg>

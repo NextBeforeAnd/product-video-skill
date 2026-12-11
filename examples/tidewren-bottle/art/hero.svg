@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+  <defs>
+    <linearGradient id="body" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#08303A"/>
+      <stop offset="0.22" stop-color="#14606F"/>
+      <stop offset="0.38" stop-color="#2A8293"/>
+      <stop offset="0.55" stop-color="#14606F"/>
+      <stop offset="1" stop-color="#062630"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#6E767C"/>
+      <stop offset="0.25" stop-color="#E9EDF0"/>
+      <stop offset="0.45" stop-color="#B9C0C6"/>
+      <stop offset="0.7" stop-color="#8C949B"/>
+      <stop offset="1" stop-color="#50585E"/>
+    </linearGradient>
+    <linearGradient id="loop" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#F08A3E"/>
+      <stop offset="1" stop-color="#C4520E"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- loop handle -->
+  <path d="M705 250 C705 110 895 110 895 250" fill="none" stroke="url(#loop)" stroke-width="34" stroke-linecap="round"/>
+  <!-- cap -->
+  <rect x="660" y="215" width="280" height="150" rx="34" fill="url(#steel)"/>
+  <g stroke="#5F676D" stroke-opacity="0.35" stroke-width="6">
+    <line x1="700" y1="232" x2="700" y2="350"/><line x1="740" y1="232" x2="740" y2="350"/>
+    <line x1="780" y1="232" x2="780" y2="350"/><line x1="820" y1="232" x2="820" y2="350"/>
+    <line x1="860" y1="232" x2="860" y2="350"/><line x1="900" y1="232" x2="900" y2="350"/>
+  </g>
+  <rect x="672" y="362" width="256" height="26" rx="6" fill="#3B4247"/>
+  <!-- body -->
+  <path d="M690 388 L910 388 C930 470 1010 500 1018 600 L1018 1380 C1018 1440 980 1470 920 1470 L680 1470 C620 1470 582 1440 582 1380 L582 600 C590 500 670 470 690 388 Z" fill="url(#body)"/>
+  <!-- steel base band -->
+  <path d="M582 1390 L1018 1390 L1018 1400 C1018 1450 980 1470 920 1470 L680 1470 C620 1470 582 1450 582 1400 Z" fill="url(#steel)"/>
+  <!-- highlight -->
+  <rect x="660" y="560" width="54" height="780" rx="27" fill="url(#shine)"/>
+  <!-- wordmark -->
+  <g transform="translate(800 980)" fill="#F4F1EA">
+    <path d="M-26 -120 L0 -170 L26 -120 L12 -120 L0 -144 L-12 -120 Z"/>
+    <text x="0" y="-60" text-anchor="middle" font-family="Inter" font-weight="800" font-size="44" letter-spacing="8">TIDEWREN</text>
+    <text x="0" y="-14" text-anchor="middle" font-family="Inter" font-weight="400" font-size="26" letter-spacing="6" fill-opacity="0.75">TRAILFLASK 750</text>
+  </g>
+</svg>

@@ -1,0 +1,35 @@
+{
+  "$schema": "../../schema/product.schema.json",
+  "name": "Arc 12 LED Desk Lamp",
+  "sku": "BQ-ARC12-GR",
+  "brand": {
+    "name": "Brightquill",
+    "logo": "assets/logo.png",
+    "colors": {
+      "primary": "#2B2D42",
+      "accent": "#F2B705",
+      "background": "#EEF0F2",
+      "text": "#1B1D2A"
+    }
+  },
+  "images": {
+    "hero": "assets/hero.png",
+    "details": [
+      { "src": "assets/detail-head.png", "caption": "Wide LED bar spreads light evenly" }
+    ]
+  },
+  "features": [
+    "Three-joint arm folds flat",
+    "Touch dial dims in 5 steps",
+    "USB-C powered"
+  ],
+  "specs": [
+    { "label": "Power", "value": "12 W" },
+    { "label": "Color temperature", "value": "3000–5000 K" },
+    { "label": "Input", "value": "USB-C, 5 V / 3 A" },
+    { "label": "Certification", "value": "" }
+  ],
+  "cta": {
+    "headline": "Ask for wholesale pricing"
+  }
+}
