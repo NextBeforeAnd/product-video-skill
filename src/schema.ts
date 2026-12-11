@@ -15,6 +15,7 @@ export const LIMITS = {
   specValue: 48,
   specs: 6,
   details: 2,
+  gallery: 4,
   detailCaption: 70,
   ctaHeadline: 60,
   ctaDetail: 80,
@@ -40,6 +41,34 @@ export interface DetailImage extends ResolvedImage {
   caption?: string;
 }
 
+export type Language = "en" | "zh-CN";
+export const LANGUAGES: Language[] = ["en", "zh-CN"];
+
+export interface Labels {
+  sku: string;
+  closeUp: string;
+  specs: string;
+  features: string;
+  gallery: string;
+}
+
+export const DEFAULT_LABELS: Record<Language, Labels> = {
+  en: { sku: "SKU", closeUp: "Close-up", specs: "Specifications", features: "Key features", gallery: "Every angle" },
+  "zh-CN": { sku: "型号", closeUp: "细节特写", specs: "规格参数", features: "产品卖点", gallery: "多角度展示" },
+};
+
+const LABEL_MAX = 24;
+
+/**
+ * On-screen width of a string in "Latin character" units: CJK and other full-width
+ * characters count as 2, so the same limit holds for English and Chinese text.
+ */
+export function textWidth(s: string): number {
+  let w = 0;
+  for (const ch of s) w += /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/u.test(ch) ? 2 : 1;
+  return w;
+}
+
 export interface Spec {
   label: string;
   value: string;
@@ -56,11 +85,14 @@ export interface Product {
     colors: BrandColors;
   };
   hero: ResolvedImage;
+  gallery: ResolvedImage[];
   details: DetailImage[];
   features: string[];
   specs: Spec[];
   cta?: { headline: string; detail?: string };
   shots?: ShotId[];
+  language: Language;
+  labels: Labels;
   /** Directory that relative paths were resolved against. */
   baseDir: string;
 }
@@ -97,6 +129,8 @@ const KNOWN_TOP = new Set([
   "specs",
   "cta",
   "shots",
+  "language",
+  "labels",
 ]);
 
 class Ctx {
@@ -128,8 +162,14 @@ function optString(ctx: Ctx, obj: Record<string, unknown>, key: string, p: strin
   }
   const s = v.replace(/\s+/g, " ").trim();
   if (s === "") return undefined;
-  if (s.length > max) {
-    ctx.err(p, `is ${s.length} characters; the limit is ${max} so it fits on screen. Shorten it.`);
+  const w = textWidth(s);
+  if (w > max) {
+    ctx.err(
+      p,
+      w === s.length
+        ? `is ${s.length} characters; the limit is ${max} so it fits on screen. Shorten it.`
+        : `is too long to fit on screen (${w} width units, Chinese characters count as 2; the limit is ${max}). Shorten it.`,
+    );
   }
   return s;
 }
@@ -253,6 +293,7 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
   // images
   let hero: ResolvedImage | undefined;
   const details: DetailImage[] = [];
+  const gallery: ResolvedImage[] = [];
   const images = raw.images;
   if (!isObject(images)) {
     ctx.err("images", "is required, with at least images.hero (path to the main product photo)");
@@ -260,6 +301,19 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
     hero = resolveImage(ctx, images.hero, "images.hero");
     if (images.hero === undefined || images.hero === null || images.hero === "") {
       ctx.err("images.hero", "is required (path to the main product photo)");
+    }
+    const g = images.gallery;
+    if (g !== undefined && g !== null) {
+      if (!Array.isArray(g)) {
+        ctx.err("images.gallery", "must be an array of image paths");
+      } else {
+        if (g.length > LIMITS.gallery) ctx.err("images.gallery", `has ${g.length} items; at most ${LIMITS.gallery} are shown`);
+        if (g.length === 1) ctx.warn("images.gallery", "has one image; the gallery shot needs at least 2 and is skipped");
+        g.forEach((item, i) => {
+          const img = resolveImage(ctx, item, `images.gallery[${i}]`);
+          if (img && g.length > 1) gallery.push(img);
+        });
+      }
     }
     const d = images.details;
     if (d !== undefined && d !== null) {
@@ -347,6 +401,28 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
     }
   }
 
+  // language and labels
+  let language: Language = "en";
+  if (raw.language !== undefined && raw.language !== null) {
+    if (typeof raw.language === "string" && (LANGUAGES as string[]).includes(raw.language)) language = raw.language as Language;
+    else ctx.err("language", `must be one of ${LANGUAGES.join(", ")}, got ${JSON.stringify(raw.language)}`);
+  }
+  const labels: Labels = { ...DEFAULT_LABELS[language] };
+  if (raw.labels !== undefined && raw.labels !== null) {
+    if (!isObject(raw.labels)) {
+      ctx.err("labels", "must be an object, e.g. {\"features\": \"Why buyers choose it\"}");
+    } else {
+      for (const key of Object.keys(raw.labels)) {
+        if (!(key in labels)) {
+          ctx.warn(`labels.${key}`, `unknown label, ignored. Known: ${Object.keys(labels).join(", ")}`);
+          continue;
+        }
+        const v = optString(ctx, raw.labels, key, `labels.${key}`, LABEL_MAX);
+        if (v) labels[key as keyof Labels] = v;
+      }
+    }
+  }
+
   // shots
   let shots: ShotId[] | undefined;
   if (raw.shots !== undefined && raw.shots !== null) {
@@ -373,9 +449,12 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
     name,
     brand: { colors },
     hero,
+    gallery,
     details,
     features,
     specs,
+    language,
+    labels,
     baseDir: ctx.baseDir,
   };
   if (sku) product.sku = sku;

@@ -1,0 +1,39 @@
+{
+  "language": "zh-CN",
+  "name": "Trailflask 750 双层真空保温不锈钢户外运动水壶（带提环与防漏硅胶密封圈）",
+  "sku": "TW-TF750-TL-XL-2026-EXPORT",
+  "tagline": "双层真空结构配合宽口设计，适合户外运动、通勤和办公室长时间使用",
+  "brand": {
+    "name": "Tidewren",
+    "logo": "../../../examples/tidewren-bottle/assets/logo.png",
+    "colors": { "primary": "#0F4C5C", "accent": "#E36414", "background": "#F4F1EA", "text": "#13212B" }
+  },
+  "images": {
+    "hero": "../../../examples/tidewren-bottle/assets/hero.png",
+    "gallery": [
+      "../../../examples/tidewren-bottle/assets/hero.png",
+      "../../../examples/tidewren-bottle/assets/angle-back.png",
+      "../../../examples/tidewren-bottle/assets/angle-open.png",
+      "../../../examples/tidewren-bottle/assets/hero.png"
+    ],
+    "details": [
+      { "src": "../../../examples/tidewren-bottle/assets/detail-cap.png", "caption": "加粗不锈钢瓶盖配粉末喷涂提环，可挂在背包扣上" },
+      { "src": "../../../examples/tidewren-bottle/assets/detail-seal.png", "caption": "食品级硅胶密封圈，放进包里倒置也不漏水" }
+    ]
+  },
+  "features": [
+    "双层真空保温，冷饮可保持一整个工作日不变温",
+    "粉末喷涂表面，耐刮擦、防指纹、手出汗也不打滑",
+    "宽口设计可放入标准冰块、清洁刷和茶滤网",
+    "支持定制 Logo 印刷和礼盒包装，适合批发订单"
+  ],
+  "specs": [
+    { "label": "容量", "value": "750 毫升（装至瓶肩位置）" },
+    { "label": "材质", "value": "18/8 不锈钢瓶身，PP 与硅胶瓶盖" },
+    { "label": "尺寸", "value": "Ø 78 × 265 mm（不含提环）" },
+    { "label": "包装", "value": "单个牛皮纸盒，每箱 24 个" },
+    { "label": "重量", "value": "390 克" },
+    { "label": "交期", "value": "确认图稿后 25 天" }
+  ],
+  "cta": { "headline": "免费索取样品和批发价格表", "detail": "请告诉我们订单数量和目的港，我们会尽快报价" }
+}

@@ -87,3 +87,35 @@ test("unknown shot ids are rejected", () => {
   assert.equal(r.ok, false);
   assert.match(r.errors[0]!.message, /unknown shot "spin"/);
 });
+
+test("Chinese text counts double width against the limits", async () => {
+  const { textWidth } = await import("../../src/schema.ts");
+  assert.equal(textWidth("Bottle"), 6);
+  assert.equal(textWidth("保温水壶"), 8);
+  const r = validateProduct({ name: "保".repeat(46), images: { hero: "assets/hero.png" } }, heroDir);
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0]!.message, /Chinese characters count as 2/);
+  assert.equal(validateProduct({ name: "保".repeat(45), images: { hero: "assets/hero.png" } }, heroDir).ok, true);
+});
+
+test("language sets default labels; labels can be overridden", () => {
+  const zh = validateProduct({ name: "水壶", language: "zh-CN", images: { hero: "assets/hero.png" } }, heroDir);
+  assert.equal(zh.product!.labels.features, "产品卖点");
+  const en = validateProduct(
+    { name: "X", images: { hero: "assets/hero.png" }, labels: { features: "Why buyers choose it", bogus: "x" } },
+    heroDir,
+  );
+  assert.equal(en.product!.labels.features, "Why buyers choose it");
+  assert.equal(en.product!.labels.specs, "Specifications");
+  assert.ok(en.warnings.some((w) => w.path === "labels.bogus"));
+  assert.equal(validateProduct({ name: "X", language: "fr", images: { hero: "assets/hero.png" } }, heroDir).ok, false);
+});
+
+test("gallery needs at least two images", () => {
+  const one = validateProduct({ name: "X", images: { hero: "assets/hero.png", gallery: ["assets/hero.png"] } }, heroDir);
+  assert.equal(one.product!.gallery.length, 0);
+  assert.ok(one.warnings.some((w) => w.path === "images.gallery"));
+  const bad = validateProduct({ name: "X", images: { hero: "assets/hero.png", gallery: ["assets/hero.png", "assets/nope.png"] } }, heroDir);
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors[0]!.message, /file not found/);
+});

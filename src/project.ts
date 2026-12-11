@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Product } from "./schema.ts";
 import { selectShots, type ShotId } from "./shots.ts";
 import { buildComposition, FORMATS, type AssetMap, type Format } from "./template.ts";
+import { prepareCjkFonts, screenText } from "./fonts.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -55,6 +56,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
   const assets: AssetMap = {
     hero: copyAsset(product.hero.absPath, path.join(dir, "assets"), "hero"),
     details: product.details.map((d, i) => copyAsset(d.absPath, path.join(dir, "assets"), `detail-${i + 1}`)),
+    gallery: product.gallery.map((g, i) => copyAsset(g.absPath, path.join(dir, "assets"), `gallery-${i + 1}`)),
   };
   if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
 
@@ -66,7 +68,8 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
   copyFileSync(pkgFile("gsap", "dist/gsap.min.js"), path.join(dir, "vendor", "gsap.min.js"));
 
   const fps = opts.fps ?? 30;
-  const { files, duration } = buildComposition({ product, shots, format: opts.format, assets, fps });
+  const fontCss = prepareCjkFonts(screenText(product), dir);
+  const { files, duration } = buildComposition({ product, shots, format: opts.format, assets, fps, fontCss });
   for (const [rel, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), content);

@@ -63,6 +63,14 @@ const cases: [string, Format][] = [
   ["tests/fixtures/long-name/product.json", "portrait"],
   ["tests/fixtures/minimal/product.json", "landscape"],
   ["tests/fixtures/minimal/product.json", "portrait"],
+  ["examples/tidewren-bottle/product.json", "square"],
+  ["tests/fixtures/long-name/product.json", "square"],
+  ["examples/tidewren-bottle-zh/product.json", "landscape"],
+  ["examples/tidewren-bottle-zh/product.json", "portrait"],
+  ["examples/tidewren-bottle-zh/product.json", "square"],
+  ["tests/fixtures/long-zh/product.json", "landscape"],
+  ["tests/fixtures/long-zh/product.json", "portrait"],
+  ["tests/fixtures/long-zh/product.json", "square"],
 ];
 
 for (const [rel, format] of cases) {
@@ -91,6 +99,15 @@ test("render: long name, landscape and portrait, real MP4s", async () => {
     assert.equal(v.height, g.height);
     assert.ok(Math.abs(v.duration - 20) < 0.1, `duration ${v.duration}`);
   }
+});
+
+test("render: Chinese square video", async () => {
+  const g = gen("examples/tidewren-bottle-zh/product.json", "square");
+  const out = await renderProject(g.dir, { output: `${g.dir}.mp4`, quality: "draft", quiet: true });
+  const v = probeVideo(out);
+  assert.equal(v.width, 1080);
+  assert.equal(v.height, 1080);
+  assert.ok(Math.abs(v.duration - 24.5) < 0.1, `duration ${v.duration}`);
 });
 
 test("render: minimal product drops empty shots and is shorter", async () => {

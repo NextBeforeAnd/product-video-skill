@@ -2,17 +2,24 @@ import type { Product } from "./schema.ts";
 import { SHOTS, type ShotId } from "./shots.ts";
 import { readableOn, rgba, inkOn } from "./color.ts";
 
-export type Format = "landscape" | "portrait";
+export type Format = "landscape" | "portrait" | "square";
 export const FORMATS: Record<Format, { width: number; height: number; label: string }> = {
   landscape: { width: 1920, height: 1080, label: "16:9" },
   portrait: { width: 1080, height: 1920, label: "9:16" },
+  square: { width: 1080, height: 1080, label: "1:1" },
 };
+
+/** Pick a value per format: [16:9, 9:16, 1:1]. */
+function by<T>(f: Format, landscape: T, portrait: T, square: T): T {
+  return f === "landscape" ? landscape : f === "portrait" ? portrait : square;
+}
 
 /** Asset file names inside the generated project, relative to its root. */
 export interface AssetMap {
   hero: string;
   logo?: string;
   details: string[];
+  gallery: string[];
 }
 
 export interface RenderInput {
@@ -21,6 +28,8 @@ export interface RenderInput {
   format: Format;
   assets: AssetMap;
   fps: number;
+  /** Extra CSS, e.g. @font-face rules for CJK text. */
+  fontCss?: string;
 }
 
 export function esc(s: string): string {
@@ -62,14 +71,14 @@ function heroFrame(a: AssetMap, cls: string, alt: string): string {
 // ---------------------------------------------------------------- shots
 
 function intro(p: Product, a: AssetMap, f: Format): Scene {
-  const L = f === "landscape";
+  const L = f !== "portrait";
   const html = `
     ${logoBlock(p, a, "brand-logo")}
     ${heroFrame(a, "intro-hero", p.name)}
     <div class="intro-copy">
-      ${p.sku ? `<div class="eyebrow">SKU ${esc(p.sku)}</div>` : ""}
-      ${fit("h1", "title", p.name, L ? 88 : 80, 44, 3, 1.12)}
-      ${p.tagline ? fit("p", "tagline", p.tagline, L ? 38 : 36, 28, 2, 1.25) : ""}
+      ${p.sku ? `<div class="eyebrow">${esc(p.labels.sku)} ${esc(p.sku)}</div>` : ""}
+      ${fit("h1", "title", p.name, by(f, 88, 80, 58), 40, 3, 1.12)}
+      ${p.tagline ? fit("p", "tagline", p.tagline, by(f, 38, 36, 32), 28, 2, 1.25) : ""}
       <div class="bar"></div>
     </div>`;
   const motion = [
@@ -87,11 +96,12 @@ function intro(p: Product, a: AssetMap, f: Format): Scene {
 }
 
 function detail(p: Product, a: AssetMap, f: Format): Scene {
-  const L = f === "landscape";
+  const L = f !== "portrait";
   const n = Math.min(a.details.length, 2);
   const caption = (i: number, max: number, lines: number) => {
+    const min = Math.min(30, max);
     const c = p.details[i]?.caption;
-    return c ? `<figcaption><span class="num">${pad2(i)}</span>${fit("span", "caption", c, max, 30, lines, 1.2)}</figcaption>` : "";
+    return c ? `<figcaption><span class="num">${pad2(i)}</span>${fit("span", "caption", c, max, Math.max(28, min - 2), lines, 1.2)}</figcaption>` : "";
   };
   const card = (src: string, i: number) =>
     `<div class="detail-card"><img class="product-img" src="${esc(src)}" alt="${esc(p.details[i]?.caption ?? p.name + " detail")}" /></div>`;
@@ -100,14 +110,14 @@ function detail(p: Product, a: AssetMap, f: Format): Scene {
   // so captions form a numbered list above the cards.
   const body = L
     ? `<div class="detail-grid count-${n}">${srcs
-        .map((src, i) => `<figure class="detail-item">${card(src, i)}${caption(i, n === 1 ? 46 : 38, n === 1 ? 4 : 2)}</figure>`)
+        .map((src, i) => `<figure class="detail-item">${card(src, i)}${caption(i, n === 1 ? by(f, 46, 38, 34) : by(f, 38, 38, 30), n === 1 ? by(f, 4, 2, 2) : by(f, 2, 2, 3))}</figure>`)
         .join("")}</div>`
     : `<div class="detail-body"><div class="detail-captions">${srcs.map((_, i) => caption(i, 38, 2)).join("")}</div>
     <div class="detail-grid count-${n}">${srcs.map((src, i) => card(src, i)).join("")}</div></div>`;
   const html = `
     <header class="scene-head">
-      <div class="eyebrow">Close-up</div>
-      ${fit("h2", "head-name", p.name, 40, 28, 2, 1.15)}
+      <div class="eyebrow">${esc(p.labels.closeUp)}</div>
+      ${fit("h2", "head-name", p.name, by(f, 40, 40, 34), 28, 2, 1.15)}
     </header>
     ${body}`;
   const motion = [
@@ -121,17 +131,17 @@ function detail(p: Product, a: AssetMap, f: Format): Scene {
 }
 
 function specs(p: Product, a: AssetMap, f: Format): Scene {
-  const L = f === "landscape";
+  const L = f !== "portrait";
   const rows = p.specs
     .map(
-      (s) => `<div class="spec-row"><div class="rule"></div>${fit("div", "spec-label", s.label, 28, 28, 2, 1.2)}${fit("div", "spec-value", s.value, L ? 38 : 36, 28, 2, 1.18)}</div>`,
+      (s) => `<div class="spec-row"><div class="rule"></div>${fit("div", "spec-label", s.label, 28, 28, 2, 1.2)}${fit("div", "spec-value", s.value, by(f, 38, 36, 32), 28, 2, 1.18)}</div>`,
     )
     .join("");
   const html = `
     ${heroFrame(a, "specs-hero", p.name)}
     <div class="specs-panel">
-      <div class="eyebrow">Specifications</div>
-      ${fit("h2", "head-name", p.name, L ? 52 : 48, 32, 2, 1.14)}
+      <div class="eyebrow">${esc(p.labels.specs)}</div>
+      ${fit("h2", "head-name", p.name, by(f, 52, 48, 38), 30, by(f, 2, 2, 3), 1.14)}
       <div class="spec-list rows-${p.specs.length}">${rows}</div>
     </div>`;
   const motion = [
@@ -146,18 +156,18 @@ function specs(p: Product, a: AssetMap, f: Format): Scene {
 }
 
 function features(p: Product, a: AssetMap, f: Format): Scene {
-  const L = f === "landscape";
+  const L = f !== "portrait";
   const n = p.features.length;
-  const max = L ? (n <= 2 ? 48 : 42) : n <= 2 ? 42 : n === 3 ? 36 : 32;
+  const max = by(f, n <= 2 ? 48 : 42, n <= 2 ? 42 : n === 3 ? 36 : 32, n <= 2 ? 40 : 34);
   const cards = p.features
     .map(
-      (t, i) => `<div class="feature-card"><div class="badge">${pad2(i)}</div>${fit("p", "feature-text", t, max, L ? 30 : 28, 3, 1.18)}</div>`,
+      (t, i) => `<div class="feature-card"><div class="badge">${pad2(i)}</div>${fit("p", "feature-text", t, max, by(f, 30, 28, 28), 3, 1.18)}</div>`,
     )
     .join("");
   const html = `
     <header class="scene-head">
-      <div class="eyebrow">Key features</div>
-      ${fit("h2", "head-name", p.name, 40, 28, 2, 1.15)}
+      <div class="eyebrow">${esc(p.labels.features)}</div>
+      ${fit("h2", "head-name", p.name, by(f, 40, 40, 34), 28, 2, 1.15)}
     </header>
     <div class="feature-grid count-${n}">${cards}</div>
     ${L ? "" : heroFrame(a, "features-hero", p.name)}`;
@@ -171,15 +181,15 @@ function features(p: Product, a: AssetMap, f: Format): Scene {
 }
 
 function outro(p: Product, a: AssetMap, f: Format): Scene {
-  const L = f === "landscape";
+  const L = f !== "portrait";
   const html = `
     <div class="outro-bg"></div>
     ${L ? "" : `<div class="hero-frame outro-hero"><div class="halo"></div><img class="product-img" src="${esc(a.hero)}" alt="${esc(p.name)}" /></div>`}
     <div class="outro-copy">
       ${logoBlock(p, a, "outro-logo")}
-      ${fit("h2", "outro-name", p.name, L ? 50 : 44, 30, 2, 1.15)}
-      ${p.cta ? `<div class="cta">${fit("div", "cta-headline", p.cta.headline, L ? 40 : 36, 28, 2, 1.2)}</div>` : ""}
-      ${p.cta?.detail ? fit("div", "cta-detail", p.cta.detail, L ? 34 : 30, 28, 2, 1.25) : ""}
+      ${fit("h2", "outro-name", p.name, by(f, 50, 44, 44), 30, 2, 1.15)}
+      ${p.cta ? `<div class="cta">${fit("div", "cta-headline", p.cta.headline, by(f, 40, 36, 36), 28, 2, 1.2)}</div>` : ""}
+      ${p.cta?.detail ? fit("div", "cta-detail", p.cta.detail, by(f, 34, 30, 30), 28, 2, 1.25) : ""}
     </div>`;
   const motion = [
     `tl.fromTo(S+" .outro-bg",{scaleY:0},{scaleY:1,duration:0.6,ease:"power3.inOut"},T)`,
@@ -192,8 +202,41 @@ function outro(p: Product, a: AssetMap, f: Format): Scene {
   return { html, motion };
 }
 
+function gallery(p: Product, a: AssetMap, f: Format): Scene {
+  const imgs = a.gallery.slice(0, 4);
+  const n = imgs.length;
+  const D = SHOTS.gallery.duration;
+  const seg = (D - 0.5) / n;
+  const html = `
+    <header class="scene-head">
+      <div class="eyebrow">${esc(p.labels.gallery)}</div>
+      ${fit("h2", "head-name", p.name, by(f, 40, 40, 34), 28, 2, 1.15)}
+    </header>
+    <div class="gallery-frame">
+      <div class="halo"></div><div class="floor"></div>
+      ${imgs.map((src, i) => `<img class="product-img gallery-img g${i + 1}" src="${esc(src)}" alt="${esc(p.name)} view ${i + 1}" />`).join("\n      ")}
+    </div>
+    <div class="gallery-dots">${imgs.map((_, i) => `<span class="dot d${i + 1}"></span>`).join("")}</div>`;
+  const motion = [
+    `tl.fromTo(S+" .scene-head > *",{opacity:0,y:20},{opacity:1,y:0,duration:0.6,stagger:0.1,ease:"power2.out"},T+0.1)`,
+    `tl.fromTo(S+" .gallery-frame .halo",{opacity:0,scale:0.7},{opacity:1,scale:1,duration:1,ease:"power3.out"},T)`,
+    `tl.set(S+" .gallery-img",{opacity:0},T)`,
+  ];
+  imgs.forEach((_, i) => {
+    const at = 0.15 + i * seg;
+    motion.push(`tl.fromTo(S+" .g${i + 1}",{opacity:0,x:${f === "portrait" ? 0 : 90},y:${f === "portrait" ? 60 : 0},scale:0.96},{opacity:1,x:0,y:0,scale:1,duration:0.6,ease:"power3.out"},T+${at.toFixed(3)})`);
+    motion.push(`tl.fromTo(S+" .d${i + 1}",{scale:1,opacity:0.35},{scale:1.4,opacity:1,duration:0.3},T+${at.toFixed(3)})`);
+    if (i < n - 1) {
+      motion.push(`tl.to(S+" .g${i + 1}",{opacity:0,x:${f === "portrait" ? 0 : -90},y:${f === "portrait" ? -60 : 0},duration:0.4,ease:"power2.in"},T+${(at + seg - 0.35).toFixed(3)})`);
+      motion.push(`tl.to(S+" .d${i + 1}",{scale:1,opacity:0.35,duration:0.3},T+${(at + seg - 0.35).toFixed(3)})`);
+    }
+  });
+  return { html, motion };
+}
+
 const BUILDERS: Record<ShotId, (p: Product, a: AssetMap, f: Format) => Scene> = {
   intro,
+  gallery,
   detail,
   specs,
   features,
@@ -226,14 +269,15 @@ function baseCss(p: Product, f: Format): string {
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: ${width}px; height: ${height}px; overflow: hidden; background: var(--bg); }
       #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; background: var(--bg);
-        color: var(--text); font-family: "Inter", "Helvetica Neue", Arial, sans-serif; }
+        color: var(--text); font-family: "Inter", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif; }
       .scene { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
       .stage { position: absolute; inset: 0; }
-      .fit { overflow: hidden; overflow-wrap: break-word; flex: none; padding-bottom: 0.1em; }
+      .fit { overflow: hidden; overflow-wrap: break-word; flex: none; padding-bottom: 0.1em; text-wrap: pretty; }
       .product-img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
-      .hero-frame { position: absolute; }
+      .hero-frame, .gallery-frame { position: absolute; container-type: size; }
       .hero-frame .product-img { position: relative; }
-      .halo { position: absolute; left: 8%; top: 8%; width: 84%; height: 84%; border-radius: 50%; background: var(--halo); }
+      .halo { position: absolute; left: 50%; top: 50%; width: min(84cqw, 84cqh); height: min(84cqw, 84cqh);
+        margin-left: calc(min(84cqw, 84cqh) / -2); margin-top: calc(min(84cqw, 84cqh) / -2); border-radius: 50%; background: var(--halo); }
       .floor { position: absolute; left: 22%; right: 22%; bottom: 3%; height: 6%; border-radius: 50%;
         background: radial-gradient(closest-side, ${rgba(c.text, 0.22)}, ${rgba(c.text, 0)}); }
       .eyebrow { display: inline-block; align-self: flex-start; padding: 10px 20px; border-radius: 999px; background: var(--accent);
@@ -270,6 +314,11 @@ function baseCss(p: Product, f: Format): string {
       .cta { background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 18px 44px; max-width: 100%; }
       .cta-headline { font-weight: 800; }
       .cta-detail { opacity: 0.86; font-weight: 400; }
+      .gallery-frame .gallery-img { position: absolute; inset: 0; }
+      .gallery-dots { position: absolute; display: flex; gap: 18px; }
+      .gallery-dots .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--primary); opacity: 0.35; }
+      :lang(zh) .eyebrow, :lang(zh) .spec-label { letter-spacing: 0.02em; }
+      :lang(zh) .fit { line-break: strict; word-break: keep-all; overflow-wrap: anywhere; }
 `;
 }
 
@@ -299,6 +348,36 @@ function landscapeCss(): string {
       .feature-grid.count-3 .feature-card:last-child { grid-column: 1 / span 2; }
       .feature-card { min-height: 220px; }
       .outro-copy { left: 160px; top: 0; width: 1600px; height: 1080px; justify-content: center; }
+      .gallery-frame { left: 360px; top: 250px; width: 1200px; height: 730px; }
+      .gallery-dots { left: 120px; bottom: 90px; }
+`;
+}
+
+function squareCss(): string {
+  return `
+      /* 1:1 layout */
+      .brand-logo { left: 70px; top: 60px; height: 70px; }
+      .brand-logo img { max-height: 60px; max-width: 260px; }
+      .intro-copy { position: absolute; left: 70px; top: 150px; width: 940px; height: 400px; display: flex; flex-direction: column; justify-content: flex-start; gap: 18px; }
+      .intro-hero { left: 190px; top: 470px; width: 700px; height: 590px; }
+      .scene-head { left: 70px; top: 60px; width: 940px; gap: 14px; }
+      .detail-grid { position: absolute; left: 70px; top: 250px; width: 940px; height: 770px; display: grid; gap: 30px; transform-origin: center center; }
+      .detail-grid.count-1 { grid-template-columns: 1fr; }
+      .detail-grid .detail-item { display: flex; flex-direction: column; gap: 22px; }
+      .detail-grid.count-1 .detail-card { height: 600px; }
+      .detail-grid.count-2 { grid-template-columns: 1fr 1fr; }
+      .detail-grid.count-2 .detail-card { height: 560px; }
+      .detail-grid.count-2 .detail-card .product-img { padding: 24px; }
+      .specs-hero { left: 20px; top: 220px; width: 440px; height: 700px; }
+      .specs-panel { left: 470px; top: 0; height: 1080px; width: 550px; justify-content: center; gap: 16px; }
+      .spec-row { grid-template-columns: 190px 1fr; padding: 14px 0; gap: 18px; }
+      .feature-grid { left: 70px; top: 250px; width: 940px; height: 770px; align-content: center; gap: 20px; grid-template-columns: 1fr; }
+      .feature-card { min-height: 130px; padding: 26px 28px 26px 104px; border-left-width: 8px; }
+      .badge { left: 22px; width: 64px; height: 64px; margin-top: -32px; }
+      .outro-copy { left: 80px; top: 0; width: 920px; height: 1080px; justify-content: center; gap: 28px; }
+      .outro-logo img { max-height: 90px; max-width: 420px; }
+      .gallery-frame { left: 90px; top: 250px; width: 900px; height: 720px; }
+      .gallery-dots { left: 70px; bottom: 50px; }
 `;
 }
 
@@ -329,6 +408,8 @@ function portraitCss(): string {
       .outro-copy { left: 192px; top: 288px; width: 696px; height: 552px; justify-content: center; gap: 22px; }
       .outro-logo { padding: 22px 36px; }
       .outro-logo img { max-height: 90px; max-width: 520px; }
+      .gallery-frame { left: 90px; top: 560px; width: 900px; height: 1200px; }
+      .gallery-dots { left: 120px; top: 500px; }
 `;
 }
 
@@ -410,13 +491,13 @@ ${motion.join("\n")}
   const duration = Math.round(t * 1000) / 1000;
   files["index.html"] = `<!doctype html>
 <!-- Generated by Open Product Motion. Edit freely: colors live in :root below, each scene is a file in compositions/. -->
-<html lang="en">
+<html lang="${p.language}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=${width}, height=${height}" />
     <title>${esc(p.name)} (${FORMATS[f].label})</title>
     <script src="vendor/gsap.min.js"></script>
-    <style>${baseCss(p, f)}${f === "landscape" ? landscapeCss() : portraitCss()}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
+    <style>${input.fontCss ? baseCss(p, f) : baseCss(p, f).replace('"Noto Sans SC", ', "")}${by(f, landscapeCss(), portraitCss(), squareCss())}${input.fontCss ?? ""}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
     </style>
   </head>
   <body>

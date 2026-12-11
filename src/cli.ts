@@ -17,7 +17,7 @@ const HELP = `Open Product Motion ${VERSION}: product data in, editable video pr
 
 Usage:
   opm validate <product.json>
-  opm generate <product.json> [--out DIR] [--format landscape|portrait|both] [--shots a,b,c] [--force]
+  opm generate <product.json> [--out DIR] [--format landscape|portrait|square|both|all] [--shots a,b,c] [--force]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
   opm make <product.json> [--out DIR] [--format both] [--shots a,b,c] [--quality standard] [--force]
   opm check <project-dir>
@@ -27,7 +27,7 @@ Usage:
 
 Commands:
   validate   Check product.json and every image path. Exit code 1 on errors.
-  generate   Write editable HyperFrames project folder(s). "both" writes DIR/landscape and DIR/portrait.
+  generate   Write editable HyperFrames project folder(s). Several formats write DIR/<format> each.
   render     Render a generated project folder to MP4 (default: <project-dir>.mp4).
   make       validate + generate + render in one step.
   check      Run HyperFrames' layout and contrast check on a generated project.
@@ -76,12 +76,23 @@ function loadOrExit(file: string | undefined): Product {
 }
 
 function parseFormats(v: string | undefined): Format[] {
-  const f = v ?? "both";
-  if (f === "both") return ["landscape", "portrait"];
-  if (f === "landscape" || f === "portrait") return [f];
-  if (f === "16:9") return ["landscape"];
-  if (f === "9:16") return ["portrait"];
-  fail(`--format must be landscape, portrait or both (got "${f}")`);
+  const alias: Record<string, Format[]> = {
+    both: ["landscape", "portrait"],
+    all: ["landscape", "portrait", "square"],
+    landscape: ["landscape"],
+    "16:9": ["landscape"],
+    portrait: ["portrait"],
+    "9:16": ["portrait"],
+    square: ["square"],
+    "1:1": ["square"],
+  };
+  const out: Format[] = [];
+  for (const part of (v ?? "both").split(",").map((x) => x.trim()).filter(Boolean)) {
+    const fs = alias[part];
+    if (!fs) fail(`--format must be landscape, portrait, square, both, all or a comma list (got "${part}")`);
+    for (const f of fs) if (!out.includes(f)) out.push(f);
+  }
+  return out;
 }
 
 function parseShots(v: string | undefined): ShotId[] | undefined {

@@ -21,32 +21,38 @@ const allHtml = (dir: string) =>
     .map((f) => readFileSync(path.join(dir, f), "utf8"))
     .join("\n");
 
-test("full example: 5 shots, 20 s, landscape and portrait sizes", () => {
+test("full example: 6 shots, 24.5 s, three sizes", () => {
   const p = load("examples/tidewren-bottle/product.json");
-  for (const [format, w, h] of [["landscape", 1920, 1080], ["portrait", 1080, 1920]] as const) {
+  for (const [format, w, h] of [["landscape", 1920, 1080], ["portrait", 1080, 1920], ["square", 1080, 1080]] as const) {
     const dir = tmp();
     const g = generateProject(p, { outDir: dir, format, force: true });
-    assert.deepEqual(g.shots, ["intro", "detail", "specs", "features", "outro"]);
-    assert.equal(g.duration, 20);
+    assert.deepEqual(g.shots, ["intro", "gallery", "detail", "specs", "features", "outro"]);
+    assert.equal(g.duration, 24.5);
     const index = readFileSync(path.join(dir, "index.html"), "utf8");
     assert.match(index, new RegExp(`data-width="${w}" data-height="${h}"`));
-    assert.match(index, /data-duration="20"/);
+    assert.match(index, /data-duration="24.5"/);
+    assert.ok(existsSync(path.join(dir, "assets/gallery-3.png")));
+    // English-only text needs no CJK font files
+    assert.ok(!readdirSync(path.join(dir, "fonts")).some((f) => f.startsWith("noto-sans-sc")));
     for (const f of ["vendor/gsap.min.js", "fonts/inter-latin-800-normal.woff2", "fonts/LICENSE-Inter.txt", "assets/hero.png", "assets/logo.png", "assets/detail-1.png", "assets/detail-2.png"]) {
       assert.ok(existsSync(path.join(dir, f)), `${f} missing`);
     }
-    assert.equal(readdirSync(path.join(dir, "compositions")).length, 5);
+    assert.equal(readdirSync(path.join(dir, "compositions")).length, 6);
     rmSync(dir, { recursive: true });
   }
 });
 
 test("landscape and portrait are laid out separately, not cropped from one another", () => {
   const p = load("examples/tidewren-bottle/product.json");
-  const shots = selectShots(p).shots;
-  const assets = { hero: "assets/hero.png", logo: "assets/logo.png", details: ["assets/detail-1.png", "assets/detail-2.png"] };
+  const shots = selectShots(p).shots.filter((s) => s !== "gallery");
+  const assets = { hero: "assets/hero.png", logo: "assets/logo.png", details: ["assets/detail-1.png", "assets/detail-2.png"], gallery: [] };
   const l = buildComposition({ product: p, shots, format: "landscape", assets, fps: 30 }).files;
   const pt = buildComposition({ product: p, shots, format: "portrait", assets, fps: 30 }).files;
   assert.match(l["index.html"]!, /16:9 layout/);
   assert.match(pt["index.html"]!, /9:16 layout/);
+  const sq = buildComposition({ product: p, shots, format: "square", assets, fps: 30 }).files;
+  assert.match(sq["index.html"]!, /1:1 layout/);
+  assert.match(sq["index.html"]!, /data-width="1080" data-height="1080"/);
   // portrait keeps detail captions in the safe area above the cards
   assert.match(pt["compositions/02-detail.html"]!, /detail-captions/);
   assert.doesNotMatch(l["compositions/02-detail.html"]!, /detail-captions/);
@@ -98,4 +104,19 @@ test("refuses to overwrite a non-empty project without force", () => {
 
 test("user text is HTML-escaped", () => {
   assert.equal(esc(`<b>"Tom" & 'Jerry'</b>`), "&lt;b&gt;&quot;Tom&quot; &amp; &#39;Jerry&#39;&lt;/b&gt;");
+});
+
+test("Chinese example: only JSON differs, CJK font subsets are bundled, labels are Chinese", () => {
+  const p = load("examples/tidewren-bottle-zh/product.json");
+  const dir = tmp();
+  generateProject(p, { outDir: dir, format: "portrait" });
+  const html = allHtml(dir);
+  assert.match(html, /<html lang="zh-CN">/);
+  assert.match(html, /产品卖点/);
+  assert.match(html, /font-family: "Noto Sans SC"/);
+  const fonts = readdirSync(path.join(dir, "fonts"));
+  assert.ok(fonts.includes("LICENSE-NotoSansSC.txt"));
+  const subsets = fonts.filter((f) => f.startsWith("noto-sans-sc"));
+  assert.ok(subsets.length > 0 && subsets.length < 120, `${subsets.length} subset files`);
+  rmSync(dir, { recursive: true });
 });

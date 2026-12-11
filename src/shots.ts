@@ -1,4 +1,4 @@
-export const SHOT_IDS = ["intro", "detail", "specs", "features", "outro"] as const;
+export const SHOT_IDS = ["intro", "gallery", "detail", "specs", "features", "outro"] as const;
 export type ShotId = (typeof SHOT_IDS)[number];
 
 export interface ShotInfo {
@@ -10,6 +10,7 @@ export interface ShotInfo {
 
 export const SHOTS: Record<ShotId, ShotInfo> = {
   intro: { id: "intro", title: "Product opener", duration: 3.5, needs: "name, images.hero" },
+  gallery: { id: "gallery", title: "Multi-angle gallery", duration: 4.5, needs: "images.gallery (2-4)" },
   detail: { id: "detail", title: "Detail close-up", duration: 4, needs: "images.details (1-2)" },
   specs: { id: "specs", title: "Spec card", duration: 4.5, needs: "specs (1-6)" },
   features: { id: "features", title: "Selling-point card", duration: 4.5, needs: "features (1-4)" },
@@ -23,6 +24,7 @@ export interface ShotAvailability {
 }
 
 interface ProductLike {
+  gallery: unknown[];
   details: unknown[];
   specs: unknown[];
   features: unknown[];
@@ -31,6 +33,10 @@ interface ProductLike {
 export function shotAvailability(p: ProductLike): ShotAvailability[] {
   return SHOT_IDS.map((id) => {
     switch (id) {
+      case "gallery":
+        return p.gallery.length > 0
+          ? { id, available: true }
+          : { id, available: false, reason: "no images.gallery" };
       case "detail":
         return p.details.length > 0
           ? { id, available: true }
