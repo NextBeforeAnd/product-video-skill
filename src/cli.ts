@@ -31,9 +31,9 @@ Usage:
   opm validate <product.json>
   opm generate <product.json> [--out DIR] [--format landscape|portrait|square|feed|both|all] [--preset NAME] [--shots a,b,c]
                [--duration 15|30|60] [--style classic|minimal|industrial|premium] [--force]
-               [--lang en,zh-CN|all] [--fps 30|60]
+               [--lang en,zh-CN|all] [--versions all|main|NAME,NAME] [--fps 30|60]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
-               [--fps 30|60] [--resolution 1080p|1440p|4k] [--export gif,webm]
+               [--fps 30|60] [--resolution 1080p|1440p|4k] [--export gif,webm] [--skip-qc]
   opm make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
   opm import <products.csv|.xlsx|Shopify or WooCommerce export> [--out DIR] [--brand brand.json] [--offline] [--force]
   opm batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--changed-only] [--skip-check] [--generate-only]
@@ -50,7 +50,8 @@ Usage:
 Commands:
   validate   Check product.json and every image path. Exit code 1 on errors.
   generate   Write editable HyperFrames project folder(s). Several formats write DIR/<format> each.
-  render     Render a generated project folder to MP4 (default: <project-dir>.mp4).
+  render     Render a generated project folder to MP4 (default: <project-dir>.mp4), with a cover,
+             subtitles (.srt, .vtt), post text (-post.txt) and the quality check.
   make       validate + generate + check + render in one step.
   import     Turn a product table (one product per row), or a Shopify or WooCommerce product export,
              into a folder per product with a product.json. Shop photos are downloaded (--offline: not).
@@ -63,9 +64,10 @@ Commands:
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
   qc         Check rendered videos: black or frozen picture, a flat first frame, loudness and peaks,
-             and platform length and size limits (--preset). make and batch run it after each render.
+             and platform length and size limits (--preset). make, render and batch run it after each render.
   view       Read-only page of the videos, covers, scene timelines, preview frames and batch report in a
-             folder (default opm-out): writes opm-view.html there and serves it on 127.0.0.1.
+             folder (default opm-out), with 2-4 videos side by side to compare versions:
+             writes opm-view.html there and serves it on 127.0.0.1.
   mcp        Run as an MCP server over stdio, so AI tools can make videos on this machine.
 
 Shots: ${SHOT_IDS.join(", ")}
@@ -77,6 +79,8 @@ Presets: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.note})`).join("\n 
 --duration: ${MIN_DURATION}-${MAX_DURATION} seconds; shots are dropped or added and stretched to fit.
 Render options: --quality draft|standard|high, --resolution 1080p|1440p|4k (4:5: 1440x1800 or 2160x2700), --export gif,webm
 --lang: languages from product.json "translations" (all = every one); one project per language.
+--versions: versions from product.json "versions" (default all: the product as written, "main", plus each).
+batch --changed-only: skip products whose product.json, files and options did not change since the last run.
 Renders with hyperframes@${HYPERFRAMES_VERSION} on this machine. No account or API key needed.`;
 
 const STARTER = {
@@ -308,6 +312,24 @@ function checkOptions(values: Record<string, unknown>) {
   parseOnly(values.only);
 }
 
+/** Next to a rendered MP4: subtitles and post text from the project, then the check after render. */
+function afterRender(projectDir: string, file: string, values: Record<string, unknown>, log: (s: string) => void = console.log): { files: string[]; qc?: QcResult } {
+  const files: string[] = [];
+  const base = file.replace(/\.mp4$/i, "");
+  for (const [from, to] of [["captions.srt", `${base}.srt`], ["captions.vtt", `${base}.vtt`], ["post.txt", `${base}-post.txt`]] as const) {
+    if (existsSync(path.join(projectDir, from))) {
+      copyFileSync(path.join(projectDir, from), to);
+      files.push(to);
+    }
+  }
+  if (files.length) log(`✓ ${base}.srt, .vtt and -post.txt (subtitles and post text)`);
+  if (values["skip-qc"]) return { files };
+  const platforms = String(values.preset ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const qc = qcVideo(file, platforms);
+  for (const l of qcLines(qc)) log(`  ${l}`);
+  return { files, qc };
+}
+
 function generateAll(items: Loaded[], productFile: string, values: Record<string, unknown>, outDir?: string, log: (s: string) => void = console.log): GeneratedProject[] {
   const formats = parseFormats(values.format as string | undefined, values.preset as string | undefined);
   const out = outDir ?? (values.out as string | undefined) ?? defaultOut(productFile);
@@ -379,19 +401,9 @@ async function makeOne(productFile: string, values: Record<string, unknown>, o: 
     report(file, log);
     files.push(file);
     files.push(writeCover(g.dir, file, log));
-    for (const [from, to] of [["captions.srt", `${g.dir}.srt`], ["captions.vtt", `${g.dir}.vtt`], ["post.txt", `${g.dir}-post.txt`]] as const) {
-      if (existsSync(path.join(g.dir, from))) {
-        copyFileSync(path.join(g.dir, from), to);
-        files.push(to);
-      }
-    }
-    log(`✓ ${g.dir}.srt, .vtt and -post.txt (subtitles and post text)`);
-    if (!values["skip-qc"]) {
-      const platforms = String(values.preset ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-      const r = qcVideo(file, platforms);
-      for (const l of qcLines(r)) log(`  ${l}`);
-      qc.push(r);
-    }
+    const after = afterRender(g.dir, file, values, log);
+    files.push(...after.files);
+    if (after.qc) qc.push(after.qc);
     for (const x of parseExports(values.export)) {
       const e = exportVideo(file, x);
       log(`✓ ${e}`);
@@ -603,6 +615,7 @@ async function main(argv: string[]) {
       const file = await renderProject(arg, { output: out, quality: parseQuality(values.quality), fps: parseFps(values.fps), resolution: resolutionFor(values.resolution, format) });
       report(file);
       writeCover(arg, file);
+      afterRender(arg, file, values);
       for (const x of parseExports(values.export)) console.log(`✓ ${exportVideo(file, x)}`);
       return;
     }

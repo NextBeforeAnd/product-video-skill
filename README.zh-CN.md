@@ -14,7 +14,9 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **自己拍的视频和更多镜头：** 可以放入你自己拍的产品短视频，还有多款颜色/型号并排、使用步骤、包装清单、尺寸标注图、促销角标，以及结尾页的二维码。
 - **一份数据，多种语言：** 在 `product.json` 里写好各语言文案，每种语言各出一版视频。支持品牌自己的字体、圆角、阴影和动效节奏。
 - **电商后台导出表：** Shopify 或 WooCommerce 导出的商品表可以直接导入，自动下载商品图。
-- **导出：** 除 MP4 外还可导出 GIF 和 WebM，支持 60 fps、1440p 和 4K，镜头切换可以对齐音乐节拍，批量渲染可以并行，失败的产品可以单独重跑。
+- **导出：** 除 MP4 外还可导出 GIF 和 WebM，支持 60 fps、1440p 和 4K（4:5 也支持），镜头切换可以对齐音乐节拍，批量渲染可以并行，失败的产品可以单独重跑。
+- **自己的品牌和镜头：** 一个可在多个产品间共用的主题文件（配色、动效、转场、CSS），用 HTML 和 CSS 自己写的镜头，片头片尾放自己的 Logo 动画或结束画面。另有客户评价、认证标志、型号对比表和前后对比划变。
+- **拿来就能发：** 每条视频渲染后都会自动检查（黑屏或画面静止、首帧空白、响度、平台时长限制），并附带 SRT 和 WebVTT 字幕，以及含标题、描述和话题标签的发布文案。同一产品可一次出多个版本（例如 15 秒和 30 秒，或两种风格），在预览页上并排对比。
 - **本地运行。** 不需要账号、订阅或 AI API Key。直接使用你的真实产品图，不会重新生成产品。
 
 | 16:9 | 9:16 |
@@ -32,6 +34,10 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 v0.5 新镜头（`examples/tidewren-bottle-plus`）：自己拍的视频、多款并排、尺寸标注、使用步骤、包装清单，以及结尾的二维码：
 
 ![v0.5 新镜头，16:9](docs/images/plus-landscape.jpg)
+
+v0.6 新镜头（`examples/tidewren-bottle-pro`，`Harbor` 主题，评价和认证均为示例占位）：前后对比、型号对比、客户评价、认证标志、用 HTML 写的镜头，以及结尾的 Logo 动画：
+
+![v0.6 新镜头，4:5](docs/images/pro-feed.jpg)
 
 阿拉伯文，从右到左（`examples/brightquill-lamp-ar`）：
 
@@ -123,7 +129,8 @@ node dist/cli.js make my-product/product.json --out out/my-product
 - `"brandKit"`：共用的 `brand.json` 路径，见[品牌设置](#品牌设置)。
 - `"labels"`：替换固定标题，例如 `{"features": "客户为什么选它", "gallery": "多种颜色"}`。可用的键：`sku`、`gallery`、`closeUp`、`specs`、`features`、`variants`、`steps`、`box`、`dimensions`、`scan`。
 - `images.gallery`：2 到 4 张不同角度的产品图，用于多角度展示镜头。
-- `"clips"`、`"variants"`、`"steps"`、`"box"`、`"dimensions"`、`"promo"` 和 `cta.url`：见[更多镜头](#更多镜头)。
+- `"clips"`、`"variants"`、`"steps"`、`"box"`、`"dimensions"`、`"promo"` 和 `cta.url`：见[更多镜头](#更多镜头)。`"reviews"`、`"certs"`、`"compare"` 和 `"beforeAfter"`：见[评价、认证、型号对比、前后对比](#评价认证型号对比前后对比)。
+- `"customScenes"`、`"theme"`、`"bumpers"`、`"versions"`、`"hashtags"` 和 `cta.qrLogo`：见[自定义镜头](#自定义镜头html-和-css)、[主题文件](#主题文件)、[片头片尾](#片头片尾)、[多版本](#多版本)和[渲染之后](#渲染之后质检字幕发布文案)。
 - `brand.fonts` 和 `brand.look`：见[品牌字体和细调](#品牌字体和细调)。`"translations"`：见[多语言](#多语言)。
 - 完整字段见 [`schema/product.schema.json`](schema/product.schema.json)，VS Code 等编辑器可以用它自动补全。
 
@@ -148,8 +155,14 @@ node dist/cli.js make my-product/product.json --out out/my-product
 | `dimensions` 尺寸标注 | 4.5 秒 | 产品图加尺寸线，以及尺寸和重量 | `dimensions` |
 | `steps` 使用步骤 | 5 秒 | 2 到 4 个带编号的步骤，每步可配一张图 | `steps` |
 | `box` 包装清单 | 4 秒 | 产品图旁边的包装内容清单 | `box` |
+| `beforeafter` 前后对比 | 4.5 秒 | 两张照片，从"之前"划到"之后" | `beforeAfter` |
+| `compare` 型号对比 | 5 秒 | 2 或 3 个型号的对比表，可突出其中一列 | `compare` |
+| `reviews` 客户评价 | 5.5 秒 | 最多 3 条客户评价和星级 | `reviews` |
+| `certs` 认证标志 | 4 秒 | 最多 6 个认证或检测标志 | `certs` |
+| `custom` 自定义镜头 | 每个 2-10 秒 | 你用 HTML 和 CSS 写的镜头 | `customScenes` |
+| `brand-in`、`brand-out` 片头片尾 | 1-6 秒 | 开场前和结尾后的 Logo 动画或结束画面 | `bumpers` |
 
-镜头顺序：intro、clips、gallery、variants、detail、dimensions、specs、features、steps、box、outro。原有六个镜头全有时视频为 24.5 秒，不含多角度展示时为 20 秒。没有数据的镜头会自动跳过（没有多角度图、特写图和规格时是 11.5 秒）。可以用 `--shots intro,features,outro` 或 `product.json` 里的 `"shots"` 数组指定镜头和顺序。
+镜头顺序：brand-in、intro、clips、gallery、beforeafter、variants、detail、dimensions、compare、specs、features、reviews、certs、steps、box、custom、outro、brand-out（写了 `"after"` 的自定义镜头会紧跟在那个镜头后面）。原有六个镜头全有时视频为 24.5 秒，不含多角度展示时为 20 秒。没有数据的镜头会自动跳过（没有多角度图、特写图和规格时是 11.5 秒）。可以用 `--shots intro,features,outro` 或 `product.json` 里的 `"shots"` 数组指定镜头和顺序。
 
 横版、竖版和方形版各自单独编排，不是互相裁切。竖版里所有文字都放在 TikTok、Instagram Reels 和 YouTube Shorts 按钮不会遮挡的区域内，产品图放在文字下方。产品图始终完整缩放显示（`object-fit: contain`），不会为了铺满而裁切。
 
@@ -159,7 +172,7 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 不填 `duration` 时，每个镜头用上表的时长。在 `product.json` 里写 `"duration": 30`（或命令行加 `--duration 30`），视频就是这个长度：
 
-- **目标较短时**按这个顺序去掉镜头，直到剩下的放得下：多角度展示、包装清单、尺寸标注、使用步骤、多款可选、细节特写、视频片段、规格、卖点。开场和结尾始终保留。如果你用 `shots` 自己指定了镜头，就不会去掉任何一个。
+- **目标较短时**按这个顺序去掉镜头，直到剩下的放得下：多角度展示、包装清单、认证标志、尺寸标注、型号对比、使用步骤、多款可选、前后对比、客户评价、细节特写、自定义镜头、视频片段、规格、卖点。开场、结尾和片头片尾始终保留，片头片尾和自定义镜头的时长不变。如果你用 `shots` 自己指定了镜头，就不会去掉任何一个。
 - **目标较长时**在卖点卡片后面为每条卖点加一个"卖点特写"镜头：产品图旁边放一条大号、带编号的卖点。
 - 之后每个镜头在各自的上下限内拉长或缩短，使总时长正好等于目标。如果素材不够（例如只有两个镜头的产品要 60 秒），视频会做到素材允许的最长，`generate` 会提示。
 
@@ -205,7 +218,99 @@ node dist/cli.js make my-product/product.json --out out/my-product
 - **`box`**：最多 8 项，可配一张图（默认用主图）。
 - **`dimensions`**：必须有 `width` 和/或 `height`，可选 `depth`、`weight`，带单位的文字。尺寸图会从图片的透明或纯色背景测出产品的边缘，沿边缘画尺寸线，所以请用正面平视图（`image`，默认用主图）。工具不做任何换算，数值按你写的原样显示。竖版的数值列在上方安全区内，尺寸线上不标文字。
 - **`promo`**：一个简短角标（`text` 最多 16 个字符，`detail` 最多 40 个），出现在开场和结尾。只写你确实提供的优惠。
-- **`cta.url`**：网址、`mailto:` 或 `tel:` 链接，会在结尾页生成二维码（本地生成，不经过任何服务），并配一行对应语言的"扫码了解更多"（`labels.scan`）。发布前请用手机扫一下渲染好的视频。
+- **`cta.url`**：网址、`mailto:` 或 `tel:` 链接，会在结尾页生成二维码（本地生成，不经过任何服务），并配一行对应语言的"扫码了解更多"（`labels.scan`）。写 `"qrLogo": true` 时，二维码中间放品牌 Logo，二维码改用最高纠错等级。发布前请用手机扫一下渲染好的视频。
+
+### 评价、认证、型号对比、前后对比
+
+```json
+{
+  "reviews": [{ "text": "一整个班下来咖啡还是热的。", "author": "王先生", "rating": 5, "source": "批发客户" }],
+  "certs": [{ "name": "LFGB", "image": "assets/lfgb.svg", "note": "食品接触" }, "不含 BPA"],
+  "compare": {
+    "columns": ["Trailflask 500", "Trailflask 750", "Trailflask 1000"],
+    "rows": [{ "label": "容量", "values": ["500 ml", "750 ml", "1000 ml"] }],
+    "highlight": 1
+  },
+  "beforeAfter": { "before": "assets/blank.png", "after": "assets/printed.png", "caption": "每个水壶都印上你的 Logo" }
+}
+```
+
+- **`reviews`**（最多 3 条）：`text`（最多 140 个字符），可选 `author`、`source` 和 `rating`（1 到 5，可以是半星）。原样显示，`validate` 每次都会提醒：只用真实的、你有权引用的评价。
+- **`certs`**（最多 6 个）：一个名称，或 `{"name", "image", "note"}`。没有图片时画一个简单的勾选印章。只写产品真正拥有的认证，工具无法替你核实。
+- **`compare`**：2 或 3 个 `columns`（型号名），最多 6 行 `rows`，每行每个型号一个值。`highlight` 是要突出的列序号（从 0 开始），通常是视频里的这款产品。
+- **`beforeAfter`**：两张取景相同的照片，加一行可选说明。划变停在中间，两张都看得到；照片保持原比例。
+
+### 自定义镜头（HTML 和 CSS）
+
+内置镜头都不合适时，可以自己写一个：
+
+```json
+"customScenes": [
+  { "id": "warranty", "file": "scenes/warranty.html", "duration": 4, "after": "certs",
+    "text": { "years": "2 年", "headline": "每个水壶都享两年质保" } }
+]
+```
+
+文件是一段 HTML，可以带一个 `<style>`：
+
+```html
+<style>
+  .custom-warranty .years { position: absolute; left: 8%; top: 20%; font-size: 120px; font-weight: 800; color: var(--primary); }
+  .fmt-portrait .custom-warranty .years { left: 120px; top: 300px; }
+</style>
+<div class="years" data-enter="up">{{text.years}}</div>
+<div class="headline" data-enter="fade" data-delay="0.5">{{text.headline}}</div>
+<img class="photo" src="{{hero}}" alt="{{name}}" data-enter="left" />
+```
+
+- **文字：** `{{text.KEY}}` 来自这个镜头的 `text`（翻译里可以替换），`{{name}}`、`{{tagline}}`、`{{sku}}`、`{{brand.name}}`、`{{cta.headline}}`、`{{cta.detail}}`、`{{promo.text}}`、`{{features.1}}`、`{{specs.1.label}}`、`{{specs.1.value}}` 来自产品。图片：`{{hero}}` 和 `{{logo}}`。所有值都会做 HTML 转义。写错的占位符会报错。
+- **文件：** 用相对路径引用的图片、视频和字体（`src`、`poster`、`url(...)`）会复制进工程。引用网上的文件会被提示，因为渲染是离线的。
+- **布局：** 画面是 1920x1080、1080x1920、1080x1080 或 1080x1350。用 `.fmt-landscape`、`.fmt-portrait`、`.fmt-square` 和 `.fmt-feed` 为各画幅单独排版，品牌色用 CSS 变量（`--primary`、`--accent`、`--bg`、`--text`、`--muted`）。竖版文字请放在横向 120 到 780 px、纵向 290 到 1240 px 之间（纵向 840 px 以上可以横向放到 880 px）：这是 TikTok、Instagram Reels 和 YouTube Shorts 的按钮都不会挡住的区域。`check` 会像检查其他镜头一样检查你的镜头里的溢出、对比度和安全区。
+- **动效：** `data-enter="fade|up|down|left|right|scale"`，可加 `data-delay` 和 `data-duration`（秒），让元素入场。更复杂的动效写在 `<script data-opm-motion>` 里，每行一条 GSAP 时间轴语句，例如 `tl.to(S+" .photo",{scale:1.05,duration:D-1},T+1)`（`S` 是本镜头，`T` 是开始时间，`D` 是时长）。不允许其他脚本。
+- `duration` 为 2 到 10 秒（默认 4）；`after` 把镜头放在某个镜头之后；最多 4 个。不写 `after` 时放在结尾之前。
+
+### 主题文件
+
+主题把一个品牌的样子放在一个文件里，多个产品可以共用（`"theme": "themes/harbor.json"`，也可以写在品牌设置里）：
+
+```json
+{
+  "name": "Harbor",
+  "extends": "minimal",
+  "colors": { "primary": "#0B3D4A", "accent": "#E36414", "background": "#EEF2F1", "text": "#0E1B22" },
+  "motion": { "speed": 1.1, "distance": 0.9, "ease": { "power3.out": "expo.out" } },
+  "transition": "slide",
+  "look": { "radius": 8, "shadow": "soft" },
+  "fonts": { "heading": "fonts/Brand-Bold.woff2" },
+  "css": "harbor.css"
+}
+```
+
+- `extends`：基于哪种风格。`colors`、`look` 和 `fonts` 与产品里的同名字段一样；产品自己的 `brand.colors` 优先。
+- `motion.speed` 拉长或缩短所有动画时间（0.5 快到 2 慢），`motion.distance` 调整移动距离（0 到 2），`motion.ease` 替换 GSAP 缓动。
+- `transition`：镜头之间怎么切换：`lift`（默认）、`fade`、`slide`、`zoom` 或 `cut`。
+- `css`：加在内置样式之后的样式表（最多 100 KB，不能用 `@import` 或网上的文件）。用 `.shot-specs` 选镜头，`.fmt-portrait` 选画幅，`.has-theme` 选用了主题的镜头。改完请跑 `check`：CSS 可能把文字挤出框。
+
+主题里的路径相对于主题文件。产品里同时写了 `style` 时，用那个风格代替主题的基础风格，并给出提示。完整示例见 `examples/tidewren-bottle-pro/themes/`。
+
+### 片头片尾
+
+```json
+"bumpers": { "open": "assets/logo-sting.mp4", "close": { "src": "assets/end-card.png", "duration": 2, "fit": "cover" } }
+```
+
+在开场前（`open`）和结尾后（`close`）放一段自己的短视频或图片：Logo 动画、结束画面、法律声明。视频：从 `start` 起最多 6 秒，默认静音，`"sound": true` 时保留声音。图片：默认 2 秒（1 到 6）。`fit` 为 `contain`（完整显示，四周是品牌背景色）或 `cover`（铺满画面，边缘裁掉）。设了目标时长时，片头片尾的时长不变。
+
+### 多版本
+
+```json
+"versions": [
+  { "name": "short", "duration": 15, "shots": ["intro", "features", "outro", "brand-out"] },
+  { "name": "classic", "style": "classic", "theme": null }
+]
+```
+
+每个版本可以改 `style`、`theme`、`duration`、`shots`、`tagline`、`cta`、`promo`、`music`、`labels` 和 `hashtags` 中的几项，其余都和产品一样。`make` 和 `generate` 会做产品原样（`main`）加上每个版本，放在 `<out>/<版本>/`；用 `--versions short`、`--versions main,short` 或 `--versions main` 选择。命令行上的选项（例如 `--duration 30`）优先于版本。版本可以和 `--lang` 组合：`<out>/<版本>/<语言>/`。在预览页上可以并排对比。
 
 ### 品牌字体和细调
 
@@ -248,7 +353,8 @@ node dist/cli.js generate <product.json> [--out DIR] [--format 画幅] [--shots 
 node dist/cli.js render <工程目录> [-o FILE.mp4] [--quality draft|standard|high]
 node dist/cli.js make <product.json> [generate 的选项] [渲染选项] [--only cover|preview] [--skip-check]
 node dist/cli.js import <products.csv|products.xlsx|电商导出表> [--out DIR] [--brand brand.json] [--offline] [--force]
-node dist/cli.js batch <文件夹> [--out DIR] [generate 和渲染选项] [--jobs N] [--retry-failed] [--skip-check] [--generate-only]
+node dist/cli.js batch <文件夹> [--out DIR] [generate 和渲染选项] [--jobs N] [--retry-failed] [--changed-only] [--skip-check] [--generate-only]
+node dist/cli.js qc <video.mp4>... [--preset 平台] [--json]
 node dist/cli.js check <工程目录> [--json]
 node dist/cli.js preview <工程目录> [--out DIR]
 node dist/cli.js cover <工程目录> [-o FILE.png] [--at 秒数]
@@ -271,18 +377,32 @@ node dist/cli.js mcp
 
 尺寸依据各平台截至 2026 年 12 月公布的推荐规格（[汇总](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)）。预设只决定画幅，时长和风格仍按你的设置。
 
-generate 的选项还包括 `--lang`（见[多语言](#多语言)）和 `--fps 24|25|30|50|60`（默认 30）。渲染选项：
+generate 的选项还包括 `--lang`（见[多语言](#多语言)）、`--versions`（见[多版本](#多版本)）和 `--fps 24|25|30|50|60`（默认 30）。渲染选项：
 
 - `--quality draft|standard|high`。
-- `--resolution 1080p|1440p|4k`：16:9、9:16 和 1:1 可以渲染成宽（或高）2560 或 3840 像素。布局不变，由 Chrome 用更高的像素密度绘制，所以文字和图形清晰；产品照片的清晰度取决于你提供的原图。4:5 只支持 1080p。
+- `--resolution 1080p|1440p|4k`：16:9、9:16 和 1:1 可以渲染成宽（或高）2560 或 3840 像素，4:5 可以渲染成 1440x1800 或 2160x2700。布局不变，由 Chrome 用更高的像素密度绘制，所以文字和图形清晰；产品照片和视频片段的清晰度取决于你提供的原文件。
+- `--skip-qc`：跳过渲染后的检查（见下文）。
 - `--export gif,webm`：在 MP4 旁边再输出一个 GIF（12 fps，短边 540 像素，无声，用于不能放视频的地方）和一个 WebM（VP9 视频、Opus 音频）。
 - `--only cover` 或 `--only preview`（用于 `make` 和 `batch`）：检查工程后只输出封面图或预览拼图，不渲染视频。
 
 `make` 和 `render` 会在每个 MP4 旁边生成一张封面图（例如 `landscape-cover.png`）：取自开场镜头后段、产品名和产品图都已出现的一帧，原始分辨率，可用作商品页缩略图和视频封面。`cover` 不用渲染视频就能从工程生成同样的封面，`--at` 可以指定任意时间点。
 
+### 渲染之后：质检、字幕、发布文案
+
+每次渲染后，`make`、`render` 和 `batch` 会用 FFmpeg 检查 MP4 并输出结果：
+
+- 黑屏片段（算错误），以及超过 3.5 秒画面不动（结尾最后一刻可以静止）；
+- 首帧是纯色：在用首帧做缩略图的平台上会显示成空白（请改传封面 PNG）；
+- 响度（EBU R128）：低于 -24 LUFS 或高于 -9 LUFS，或真峰值高于 -1 dBTP；
+- 加 `--preset` 时，检查平台的时长和大小限制：YouTube Shorts 和 Instagram Reels 180 秒，通过 Meta API 发布的 Facebook Reels 90 秒，Instagram 和 Facebook 4 GB（来自各平台规格，据 [Sprout Social](https://sproutsocial.com/insights/social-media-video-specs-guide/) 2026 年 12 月的整理；限制会变，发布前请再确认）。
+
+`opm qc video.mp4 --preset tiktok,instagram` 对任意 MP4 做同样的检查；有错误时退出码为 1。`--json` 输出测量数据。这项检查不看内容（例如产品是否正确），不能代替你自己看一遍视频。
+
+每个 MP4 旁边还有 `名称.srt` 和 `名称.vtt`：屏幕文字的字幕，按镜头对齐时间（给读取字幕的平台，以及静音观看的人），以及 `名称-post.txt`：标题、描述（副标题、卖点、规格、优惠、行动号召）和来自 `product.json` 的 `hashtags`（默认是品牌名）。全部来自 `product.json`，不会替你编写内容。工程文件夹里也有同样的 `captions.srt`、`captions.vtt` 和 `post.txt`。
+
 `preview` 几秒内为每个镜头生成一张静帧和一张总览图（`<工程>-preview/contact-sheet.jpg`），完整渲染前就能先检查文字和图片。
 
-`view` 为输出文件夹（默认 `opm-out`）生成一个只读预览页：每条视频和它的封面、可点击跳转的镜头时间轴、预览帧、GIF 和 WebM 文件、批量报告，并可按画幅和语言筛选。它会在文件夹里写一个 `opm-view.html`（直接双击打开也能看），同时在 `http://127.0.0.1:4173/` 提供这个文件夹，按 Ctrl+C 结束（`--no-serve` 只写文件）。这个服务只接受本机访问，只读文件，只提供文件夹里的视频、图片和页面。页面上没有任何编辑或删除功能。
+`view` 为输出文件夹（默认 `opm-out`）生成一个只读预览页：每条视频和它的封面、可点击跳转的镜头时间轴、预览帧、GIF 和 WebM 文件、字幕（在播放器里显示）、发布文案、带质检结果的批量报告，并可按画幅、语言和版本筛选。在 2 到 4 条视频上勾选"Compare side by side"，就能用同一个播放键和进度条并排播放，例如对比两个版本或两种语言。它会在文件夹里写一个 `opm-view.html`（直接双击打开也能看），同时在 `http://127.0.0.1:4173/` 提供这个文件夹，按 Ctrl+C 结束（`--no-serve` 只写文件）。这个服务只接受本机访问，只读文件，只提供文件夹里的视频、图片、字幕、发布文案和页面。页面上没有任何编辑或删除功能。
 
 ![只读预览页](docs/images/review-page.jpg)
 
@@ -291,6 +411,8 @@ generate 的选项还包括 `--lang`（见[多语言](#多语言)）和 `--fps 2
 `batch` 对 `<文件夹>/<名称>/product.json` 逐个执行 `make`，输出到 `<out>/<名称>/`。某个产品出错时会记录下来并跳过，其余产品照常处理。最后写出 `batch-report.json` 和 `batch-report.md`（每个产品的结果、时长、文件和提示），只要有产品失败就以退出码 1 结束。`--duration` 和 `--style` 对所有产品生效；不加则用各自 `product.json` 里的设置。如果文件夹里有 `brand.json`，它会作为所有没有单独指定品牌设置的产品的品牌设置。
 
 `--jobs 2` 同时渲染两个产品，CPU 在两者之间平分，每完成一个产品输出一行进度。在 4 核机器上渲染四个 9:16 产品（draft 质量），`--jobs 2` 用了 150 秒，逐个渲染用了 283 秒。并行越多占用内存越多（每个 Chrome 进程约 256 MB）。`--retry-failed` 读取 `--out` 里上一次的 `batch-report.json`，只重跑失败的产品（请先修好它们），并更新报告；请使用和第一次相同的选项。
+
+`--changed-only` 会在 `<out>/.opm-state.json` 里记下每个产品用了什么：`product.json`、用到的文件（照片、视频、音乐、字体、主题、镜头文件及其同目录文件，按大小和修改时间）、品牌设置、选项和工具版本。下次加 `--changed-only` 运行时，这些都没变的产品会跳过，在报告里标为"unchanged"；有变化的会重新制作。文件内容变了但大小和修改时间都没变时，它察觉不到。
 
 ### 表格导入
 
@@ -381,7 +503,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` 会在本机通过 stdio 运行一个 [Model Context Protocol](https://modelcontextprotocol.io) 服务，支持 MCP 的 AI 应用就能直接在你的电脑上出片。它不开任何网络服务，每个工具调用的都是上面介绍的 `opm` 命令。
 
-工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`import_products`、`batch_render`、`review_page` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
+工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`、`versions`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`check_video`（渲染后的检查）、`import_products`、`batch_render`（也支持 `changed_only`）、`review_page` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
 
 在读取 `mcpServers` JSON 配置的应用里（例如 Claude Desktop）加入：
 
@@ -424,6 +546,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 - [`examples/tidewren-bottle-zh`](examples/tidewren-bottle-zh)：水壶的中文版。只新增了 `product.json`，图片直接用英文样例的。
 - [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar)：台灯的阿拉伯文版，从右到左排版，使用 `industrial` 风格且不设品牌色。
 - [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus)：用到 v0.5 的所有字段：一段视频片段（`assets/bottle-turn.mp4`，用 FFmpeg 从插画生成）、四种颜色（从插画改色得到）、尺寸标注、使用步骤、包装清单、促销角标、二维码、品牌标题字体（Playfair Display，SIL 开源字体许可，和许可证一起放在 `fonts/`）、更舒缓的动效、对齐节拍的音乐，以及一份中文翻译。
+- [`examples/tidewren-bottle-pro`](examples/tidewren-bottle-pro)：用到 v0.6 的所有字段：前后对比照片、型号对比、两条**示例**评价和三个**示例**认证（明确标注的占位内容，请换成真实的）、一个用 HTML 写的镜头（`scenes/warranty.html`）、结尾 Logo 动画（`assets/logo-sting.mp4`，用 FFmpeg 生成）、带 Logo 的二维码、话题标签、`Harbor` 主题（`themes/`）、两个版本（`short`、`classic`）和一份中文翻译。
 - [`examples/catalog`](examples/catalog)：一家虚构经销商的产品表（`products.csv`）和品牌设置（`brand.json`），用于演示 `import` 和 `batch`。
 
 `npm run examples` 会把四个产品样例渲染成 16:9、9:16、1:1 和 4:5，另外渲染 15 秒和 60 秒版本、每种风格各一条以及产品目录样例，每条都带封面图。`scripts/rasterize-art.mjs` 可以从 `examples/*/art/` 里的 SVG 重新生成样例 PNG。
@@ -435,7 +558,7 @@ npm test             # 单元测试：校验、缺失字段、错误路径、图
 npm run test:render  # 端到端：HyperFrames 布局检查、在 Chrome 里测量文字是否放得下、真实渲染 MP4（几分钟）
 ```
 
-渲染测试覆盖样例和这些极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；`premium` 风格的长文字西班牙文产品；`minimal` 风格的俄文产品；只有产品名、一张图、两条卖点和一行规格的产品；每种风格的 60 秒版本；15 秒和 30 秒版本；长文字的日文、韩文和繁体中文产品；以及白底和灰底拍摄的产品图。适用的画幅（包括 4:5）都会测；另有一条带循环背景音乐的阿拉伯文渲染，检查音轨和淡入淡出；还有一次 `make`，检查 4:5 的 MP4、封面图和 `preview`。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
+渲染测试覆盖样例和这些极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；`premium` 风格的长文字西班牙文产品；`minimal` 风格的俄文产品；只有产品名、一张图、两条卖点和一行规格的产品；每种风格的 60 秒版本；15 秒和 30 秒版本；长文字的日文、韩文和繁体中文产品；以及白底和灰底拍摄的产品图。适用的画幅（包括 4:5）都会测；另有一条带循环背景音乐的阿拉伯文渲染，检查音轨和淡入淡出；还有一次 `make`，检查 4:5 的 MP4、封面图和 `preview`；另一次以 4:5 4K 渲染 v0.6 样例的一个版本，检查片尾画面、渲染后检查以及字幕和文案文件。单元测试覆盖新字段、主题文件、自定义镜头规则、镜头编排、字幕、带 Logo 的二维码（用 jsQR 解码）、对生成的测试视频做渲染后检查，以及 `--changed-only`。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
 
 ## 平台情况
 
@@ -455,10 +578,12 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - 只能识别纯色背景（边缘是同一种颜色）的产品图，不用 AI 抠图。处理产品图需要 FFmpeg；没有 FFmpeg 时按原图使用。
 - Excel 只支持 `.xlsx`（不支持旧的 `.xls`），只读第一个工作表的单元格值。
 - 只有背景音乐：没有配音和音效。节拍对齐只移动镜头切换点，不改变镜头内部的动画。
-- 四种风格预设、十二种镜头。布局会根据文字量调整，但不是自由排版。
+- 四种风格预设、十六种内置镜头。布局会根据文字量调整，但不是自由排版；其他需求可以用 HTML 写自定义镜头。自定义镜头和主题 CSS 可能破坏布局：改完请跑 `check`（`make` 会自动跑）。
+- 客户评价和认证标志按你写的原样显示；工具无法核实评价是否真实、认证是否有效。
+- 渲染后的检查只测量文件（黑屏、静止、响度、限制），不判断内容。平台限制以 2026 年 12 月为准。
 - 视频片段按画幅从中心裁切，不会自动跟踪产品重新构图。片段至少要 1.5 秒。
 - 电商导入只读 Shopify 和 WooCommerce 导出的商品 CSV，不连接它们的 API，也不支持其他平台的导出表（其他平台请用通用列名）。不提供机器翻译。
-- 默认输出 1080p；16:9、9:16 和 1:1 最高可到 4K（4:5 固定 1080x1350），最高 60 fps。
+- 默认输出 1080p；所有画幅最高可到 4K（4:5 为 2160x2700），最高 60 fps。4:5 高于 1080p 时通过缩放页面绘制，渲染比其他画幅慢（约为 4:5 1080p 的两倍时间）。
 - 暂不做：在线服务、账号系统、在线剪辑器、配音、模板商城。
 
 ## 许可证
@@ -474,4 +599,5 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - [fflate](https://github.com/101arrowz/fflate)（MIT）在 `import` 时解压 `.xlsx` 文件。
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，作者 Kazuhiko Arase（MIT），用于生成二维码。QR Code 是 DENSO WAVE INCORPORATED 的注册商标。
 - [Playfair Display](https://github.com/clauseggers/Playfair)，作者 Claus Eggers Sørensen（SIL Open Font License 1.1），只作为示例品牌字体放在 `examples/tidewren-bottle-plus/fonts/`。
+- [jsQR](https://github.com/cozmo/jsQR)（Apache-2.0）只在测试里用于解码二维码，不包含在安装包中。
 - [Puppeteer](https://github.com/puppeteer/puppeteer)（Apache-2.0）在 `check` 时用 Chrome 测量文字。

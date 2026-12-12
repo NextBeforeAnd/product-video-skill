@@ -14,7 +14,9 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Your own footage and more scenes:** short video clips you shot, colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
 - **One file, several languages:** put translations in `product.json` and get one video per language. Your own brand fonts, corner radius, shadows and motion pace.
 - **Shop exports:** a Shopify or WooCommerce product export becomes product folders directly, with the product photos downloaded.
-- **Export:** MP4 plus GIF and WebM, 60 fps, 1440p and 4K, cuts moved onto the beat of your music, and parallel batch rendering with retry of failed products.
+- **Export:** MP4 plus GIF and WebM, 60 fps, 1440p and 4K (4:5 too), cuts moved onto the beat of your music, and parallel batch rendering with retry of failed products.
+- **Your brand, your scenes:** a theme file (colors, motion, transitions, CSS) shared across products, scenes you write in HTML and CSS, and your own logo animation or end card at the start and end. Reviews, certification marks, a model comparison table and a before/after wipe.
+- **Ready to post:** every video is checked after rendering (black or frozen stretches, a blank first frame, loudness, platform length limits) and comes with SRT and WebVTT subtitles and a post text with title, description and hashtags. Several versions of one product (for example 15 s and 30 s, or two styles) in one run, side by side on the review page.
 - **Runs locally.** No account, subscription or AI API key. Your product photos are used as they are; nothing is regenerated.
 
 | 16:9 | 9:16 |
@@ -32,6 +34,10 @@ Style presets (`minimal`, `industrial`, `premium`; same product and photos, no b
 The v0.5 scenes (`examples/tidewren-bottle-plus`): your footage, colors side by side, size drawing, how-to steps, in the box, and a QR code on the closer:
 
 ![v0.5 scenes, 16:9](docs/images/plus-landscape.jpg)
+
+The v0.6 scenes (`examples/tidewren-bottle-pro`, `Harbor` theme, sample reviews and marks): before/after, model comparison, reviews, certification marks, a scene written in HTML, and the closing logo animation:
+
+![v0.6 scenes, 4:5](docs/images/pro-feed.jpg)
 
 Arabic, right to left (`examples/brightquill-lamp-ar`):
 
@@ -123,7 +129,8 @@ More fields:
 - `"brandKit"`: path to a shared `brand.json` (see [Brand kit](#brand-kit)).
 - `"labels"` replaces the fixed titles, for example `{"features": "Why buyers choose it", "gallery": "Colors"}`. Keys: `sku`, `gallery`, `closeUp`, `specs`, `features`, `variants`, `steps`, `box`, `dimensions`, `scan`.
 - `images.gallery`: 2 to 4 photos of the product from different angles for the gallery shot.
-- `"clips"`, `"variants"`, `"steps"`, `"box"`, `"dimensions"`, `"promo"` and `cta.url`: see [More scenes](#more-scenes).
+- `"clips"`, `"variants"`, `"steps"`, `"box"`, `"dimensions"`, `"promo"` and `cta.url`: see [More scenes](#more-scenes). `"reviews"`, `"certs"`, `"compare"` and `"beforeAfter"`: see [Reviews, marks, comparison, before/after](#reviews-marks-comparison-beforeafter).
+- `"customScenes"`, `"theme"`, `"bumpers"`, `"versions"`, `"hashtags"` and `cta.qrLogo`: see [Your own scenes](#your-own-scenes-html-and-css), [Theme file](#theme-file), [Brand bumpers](#brand-bumpers), [Versions](#versions) and [After rendering](#after-rendering-check-subtitles-post-text).
 - `brand.fonts` and `brand.look`: see [Brand fonts and look](#brand-fonts-and-look). `"translations"`: see [Several languages](#several-languages).
 - The full field list is in [`schema/product.schema.json`](schema/product.schema.json), which editors such as VS Code use for autocomplete.
 
@@ -147,8 +154,14 @@ PNG cut-outs with a transparent background look best: they stand on the scene wi
 | `dimensions` | 4.5 s | The product with measure lines and its size and weight | `dimensions` |
 | `steps` | 5 s | 2 to 4 numbered how-to steps, with or without a photo each | `steps` |
 | `box` | 4 s | What comes in the box, as a checklist next to a photo | `box` |
+| `beforeafter` | 4.5 s | Two photos with a wipe from before to after | `beforeAfter` |
+| `compare` | 5 s | 2 or 3 models in a table, one column highlighted | `compare` |
+| `reviews` | 5.5 s | Up to 3 customer quotes with stars | `reviews` |
+| `certs` | 4 s | Up to 6 certification or test marks | `certs` |
+| `custom` | 2-10 s each | Scenes you wrote in HTML and CSS | `customScenes` |
+| `brand-in`, `brand-out` | 1-6 s | Your logo animation or end card, before the opener and after the closer | `bumpers` |
 
-The shots run in this order: intro, clips, gallery, variants, detail, dimensions, specs, features, steps, box, outro. With the six classic shots the video is 24.5 seconds; without the gallery it is 20 seconds. Shots without data are skipped (a product with no gallery, close-ups or specs gives an 11.5 s video). Choose shots and their order with `--shots intro,features,outro` or a `"shots"` array in `product.json`.
+The shots run in this order: brand-in, intro, clips, gallery, beforeafter, variants, detail, dimensions, compare, specs, features, reviews, certs, steps, box, custom, outro, brand-out (a custom scene with `"after"` comes right after that shot instead). With the six classic shots the video is 24.5 seconds; without the gallery it is 20 seconds. Shots without data are skipped (a product with no gallery, close-ups or specs gives an 11.5 s video). Choose shots and their order with `--shots intro,features,outro` or a `"shots"` array in `product.json`.
 
 The 16:9, 9:16 and 1:1 versions each have their own layout. In 9:16 all text stays inside the area that TikTok, Instagram Reels and YouTube Shorts leave clear of their buttons, and the product photo sits below it. Product photos are always scaled to fit (`object-fit: contain`), never cropped to fill.
 
@@ -158,7 +171,7 @@ Long text shrinks to fit its box, down to a minimum size that stays readable on 
 
 Without `duration` each shot keeps the length above. With `"duration": 30` in `product.json` (or `--duration 30` on the command line) the video is that long:
 
-- **Shorter targets** leave out shots, in this order, until the rest fit: gallery, box, dimensions, steps, variants, close-up, clips, specs, selling points. The opener and closer always stay. If you chose the shots yourself with `shots`, none are left out.
+- **Shorter targets** leave out shots, in this order, until the rest fit: gallery, box, certifications, dimensions, comparison, steps, variants, before/after, reviews, close-up, your own scenes, clips, specs, selling points. The opener, the closer and the brand bumpers always stay, and bumpers and your own scenes keep their exact length. If you chose the shots yourself with `shots`, none are left out.
 - **Longer targets** add one spotlight scene per selling point after the selling-point cards: the product next to one large, numbered selling point.
 - Every scene is then stretched or shortened within its own limits so the total matches. If there is not enough material (for example 60 seconds for a product with two shots), the video is as long as the material allows and `generate` says so.
 
@@ -204,7 +217,99 @@ With `"beatSync": true` the tempo and beats of the music are detected with FFmpe
 - **`box`**: up to 8 items, and an optional photo (default: the hero photo).
 - **`dimensions`**: `width` and/or `height` (required), `depth`, `weight`, as text with units. The size drawing measures the product in the photo (from its transparent or plain background) and draws the lines along its edges, so use a straight front view (`image`, default: the hero photo). Nothing is converted or calculated: the values are shown as you write them. In 9:16 the values are listed at the top, inside the safe area, and the lines carry no labels.
 - **`promo`**: a short badge (`text` up to 16 characters, `detail` up to 40) on the opener and the closer. Write only offers you actually make.
-- **`cta.url`**: a web, `mailto:` or `tel:` link turned into a QR code on the closing scene (made locally, no service involved), with a "Scan to learn more" line in the video's language (`labels.scan`). Scan the rendered video with a phone before you publish it.
+- **`cta.url`**: a web, `mailto:` or `tel:` link turned into a QR code on the closing scene (made locally, no service involved), with a "Scan to learn more" line in the video's language (`labels.scan`). With `"qrLogo": true` the brand logo sits in the middle of the code, which then uses the highest error correction level. Scan the rendered video with a phone before you publish it.
+
+### Reviews, marks, comparison, before/after
+
+```json
+{
+  "reviews": [{ "text": "Kept my coffee hot through a full shift.", "author": "M. Ortega", "rating": 5, "source": "Trade buyer" }],
+  "certs": [{ "name": "LFGB", "image": "assets/lfgb.svg", "note": "Food contact" }, "BPA free"],
+  "compare": {
+    "columns": ["Trailflask 500", "Trailflask 750", "Trailflask 1000"],
+    "rows": [{ "label": "Capacity", "values": ["500 ml", "750 ml", "1000 ml"] }],
+    "highlight": 1
+  },
+  "beforeAfter": { "before": "assets/blank.png", "after": "assets/printed.png", "caption": "Your logo, printed on every bottle" }
+}
+```
+
+- **`reviews`** (up to 3): `text` (up to 140 characters), optional `author`, `source` and `rating` (1 to 5, halves allowed). They are shown exactly as written and `validate` always reminds you: use only real reviews that you have permission to quote.
+- **`certs`** (up to 6): a name, or `{"name", "image", "note"}`. Without an image a plain check seal is drawn. Show only marks the product actually holds; the tool cannot check them.
+- **`compare`**: 2 or 3 `columns` (model names) and up to 6 `rows`, each with one value per column. `highlight` is the column number (from 0) to stand out, usually the product in the video.
+- **`beforeAfter`**: two photos with the same framing, and an optional caption. The wipe stops halfway so both stay visible; the photos keep their shape.
+
+### Your own scenes (HTML and CSS)
+
+When no built-in shot fits, write the scene yourself:
+
+```json
+"customScenes": [
+  { "id": "warranty", "file": "scenes/warranty.html", "duration": 4, "after": "certs",
+    "text": { "years": "2 years", "headline": "Two-year warranty on every bottle" } }
+]
+```
+
+The file is an HTML fragment with an optional `<style>`:
+
+```html
+<style>
+  .custom-warranty .years { position: absolute; left: 8%; top: 20%; font-size: 120px; font-weight: 800; color: var(--primary); }
+  .fmt-portrait .custom-warranty .years { left: 120px; top: 300px; }
+</style>
+<div class="years" data-enter="up">{{text.years}}</div>
+<div class="headline" data-enter="fade" data-delay="0.5">{{text.headline}}</div>
+<img class="photo" src="{{hero}}" alt="{{name}}" data-enter="left" />
+```
+
+- **Text:** `{{text.KEY}}` comes from the scene's `text` (translations can replace it), and `{{name}}`, `{{tagline}}`, `{{sku}}`, `{{brand.name}}`, `{{cta.headline}}`, `{{cta.detail}}`, `{{promo.text}}`, `{{features.1}}`, `{{specs.1.label}}`, `{{specs.1.value}}` from the product. Images: `{{hero}}` and `{{logo}}`. Every value is HTML-escaped. An unknown placeholder is an error.
+- **Files:** images, video and fonts referred to by a relative path (`src`, `poster`, `url(...)`) are copied into the project. Links to the internet are flagged, because rendering is offline.
+- **Layout:** the scene is 1920x1080, 1080x1920, 1080x1080 or 1080x1350. Use `.fmt-landscape`, `.fmt-portrait`, `.fmt-square` and `.fmt-feed` to lay it out per format, and the brand colors as CSS variables (`--primary`, `--accent`, `--bg`, `--text`, `--muted`). In 9:16, keep text between 120 and 780 px across and 290 and 1240 px down (up to 880 px across above 840 px down): the area TikTok, Instagram Reels and YouTube Shorts all leave clear of their buttons. `check` reports overflow, contrast and safe-area problems in your scene like in any other.
+- **Motion:** `data-enter="fade|up|down|left|right|scale"` with optional `data-delay` and `data-duration` (seconds) animates an element in. For more, a `<script data-opm-motion>` block holds GSAP timeline lines such as `tl.to(S+" .photo",{scale:1.05,duration:D-1},T+1)` (`S` is the scene, `T` its start, `D` its length). No other scripts are allowed.
+- `duration` is 2 to 10 seconds (default 4); `after` places the scene right after a shot; up to 4 scenes. Without `after` they come before the closer.
+
+### Theme file
+
+A theme holds a brand's look in one file that many products can share (`"theme": "themes/harbor.json"`, or in a brand kit):
+
+```json
+{
+  "name": "Harbor",
+  "extends": "minimal",
+  "colors": { "primary": "#0B3D4A", "accent": "#E36414", "background": "#EEF2F1", "text": "#0E1B22" },
+  "motion": { "speed": 1.1, "distance": 0.9, "ease": { "power3.out": "expo.out" } },
+  "transition": "slide",
+  "look": { "radius": 8, "shadow": "soft" },
+  "fonts": { "heading": "fonts/Brand-Bold.woff2" },
+  "css": "harbor.css"
+}
+```
+
+- `extends`: the style it starts from. `colors`, `look` and `fonts` work like the product's own fields; the product's `brand.colors` still win.
+- `motion.speed` stretches all animation times (0.5 fast to 2 slow), `motion.distance` scales how far things travel (0 to 2), `motion.ease` swaps GSAP eases.
+- `transition`: how one scene leaves for the next: `lift` (default), `fade`, `slide`, `zoom` or `cut`.
+- `css`: a stylesheet added after the built-in one (up to 100 KB, no `@import` or files from the internet). Target shots with `.shot-specs`, formats with `.fmt-portrait` and themed scenes with `.has-theme`. Run `check` after changing it: CSS can push text out of its box.
+
+Paths in a theme are relative to the theme file. Setting `style` in the product as well uses that style instead of the theme's base, with a warning. `examples/tidewren-bottle-pro/themes/` has a complete example.
+
+### Brand bumpers
+
+```json
+"bumpers": { "open": "assets/logo-sting.mp4", "close": { "src": "assets/end-card.png", "duration": 2, "fit": "cover" } }
+```
+
+A short video or image of your own before the opener (`open`) and after the closer (`close`): a logo animation, an end card, a legal line. Video: up to 6 s from `start`, muted unless `"sound": true`. Image: 2 s by default (1 to 6). `fit` is `contain` (the whole frame, on the brand background) or `cover` (fills the frame, edges cropped). Bumpers keep their length when the video has a target length.
+
+### Versions
+
+```json
+"versions": [
+  { "name": "short", "duration": 15, "shots": ["intro", "features", "outro", "brand-out"] },
+  { "name": "classic", "style": "classic", "theme": null }
+]
+```
+
+Each version changes some of `style`, `theme`, `duration`, `shots`, `tagline`, `cta`, `promo`, `music`, `labels` and `hashtags`; everything else comes from the product. `make` and `generate` make the product as written (`main`) plus every version, in `<out>/<version>/`; `--versions short`, `--versions main,short` or `--versions main` choose. Options on the command line (for example `--duration 30`) win over a version. Versions combine with `--lang`: `<out>/<version>/<language>/`. Compare them on the review page.
 
 ### Brand fonts and look
 
@@ -247,7 +352,8 @@ node dist/cli.js generate <product.json> [--out DIR] [--format FORMATS] [--shots
 node dist/cli.js render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
 node dist/cli.js make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
 node dist/cli.js import <products.csv|products.xlsx|shop export> [--out DIR] [--brand brand.json] [--offline] [--force]
-node dist/cli.js batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--skip-check] [--generate-only]
+node dist/cli.js batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--changed-only] [--skip-check] [--generate-only]
+node dist/cli.js qc <video.mp4>... [--preset PRESETS] [--json]
 node dist/cli.js check <project-dir> [--json]
 node dist/cli.js preview <project-dir> [--out DIR]
 node dist/cli.js cover <project-dir> [-o FILE.png] [--at SECONDS]
@@ -270,18 +376,32 @@ node dist/cli.js mcp
 
 Sizes follow the platforms' published recommendations as of December 2026 ([summary](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)). Presets only choose formats; length and style stay as you set them.
 
-Generate options also include `--lang LANGS` (see [Several languages](#several-languages)) and `--fps 24|25|30|50|60` (default 30). Render options:
+Generate options also include `--lang LANGS` (see [Several languages](#several-languages)), `--versions NAMES` (see [Versions](#versions)) and `--fps 24|25|30|50|60` (default 30). Render options:
 
 - `--quality draft|standard|high`.
-- `--resolution 1080p|1440p|4k`: 16:9, 9:16 and 1:1 can be rendered at 2560 or 3840 pixels wide (or tall). The layout is the same; Chrome draws it at a higher pixel density, so text and drawings are sharp, while photos are only as sharp as the files you supply. 4:5 is 1080p only.
+- `--resolution 1080p|1440p|4k`: 16:9, 9:16 and 1:1 can be rendered at 2560 or 3840 pixels wide (or tall), 4:5 at 1440x1800 or 2160x2700. The layout is the same; Chrome draws it at a higher pixel density, so text and drawings are sharp, while photos and footage are only as sharp as the files you supply.
+- `--skip-qc`: skip the check after rendering (see below).
 - `--export gif,webm`: also write a GIF (12 fps, 540 px on the short side, no sound, for places that take no video) and a WebM (VP9 and Opus) next to the MP4.
 - `--only cover` or `--only preview` (with `make` and `batch`): check the projects and write only the cover image or the preview contact sheets, without rendering video.
 
 `make` and `render` also write a cover image next to each MP4 (`landscape-cover.png` and so on): a full-resolution frame from late in the opener, when the name and photo are on screen, for marketplace thumbnails and video covers. `cover` makes the same image from a project without rendering, at any `--at` time.
 
+### After rendering: check, subtitles, post text
+
+After each render, `make`, `render` and `batch` check the MP4 with FFmpeg and print what they find:
+
+- black stretches (an error) and a picture that does not move for more than 3.5 s (the last moment of the closer may hold still);
+- a flat first frame, which shows as an empty thumbnail on platforms that use the first frame (upload the cover PNG instead);
+- loudness (EBU R128): quieter than -24 LUFS or louder than -9 LUFS, or a true peak above -1 dBTP;
+- with `--preset`, the platform's length and size limits: 180 s for YouTube Shorts and Instagram Reels, 90 s for Facebook Reels published through Meta's API, 4 GB for Instagram and Facebook (from the platforms' specs as summarized by [Sprout Social](https://sproutsocial.com/insights/social-media-video-specs-guide/), December 2026; limits change, check before posting).
+
+`opm qc video.mp4 --preset tiktok,instagram` runs the same check on any MP4; it exits with code 1 on an error. `--json` prints the measurements. The check does not look at the content (for example whether the right product is shown) and does not replace watching the video.
+
+Next to each MP4 there are also `NAME.srt` and `NAME.vtt`, subtitles of the text on screen timed to the scenes (for platforms that read captions, and for viewers with sound off), and `NAME-post.txt` with a title, a description (tagline, selling points, specs, offer, call to action) and `hashtags` from `product.json` (default: the brand name). All of it comes from `product.json`; nothing is written for you. The project folder has the same files as `captions.srt`, `captions.vtt` and `post.txt`.
+
 `preview` writes one still per scene and a contact sheet (`<project>-preview/contact-sheet.jpg`) in a few seconds, so you can check text and photos before a full render.
 
-`view` makes a read-only review page of an output folder (default `opm-out`): every video with its cover, a scene timeline you can click to jump to a scene, preview frames, GIF and WebM files, and the batch report, with filters by format and language. It writes `opm-view.html` into the folder, which also works when opened as a file, and serves the folder on `http://127.0.0.1:4173/` until you press Ctrl+C (`--no-serve` only writes the file). The server answers only this computer, only reads files, and only serves videos, images and pages inside the folder. Nothing on the page edits or deletes anything.
+`view` makes a read-only review page of an output folder (default `opm-out`): every video with its cover, a scene timeline you can click to jump to a scene, preview frames, GIF and WebM files, subtitles (shown in the player), post text, and the batch report with the quality check, with filters by format, language and version. Tick "Compare side by side" on 2 to 4 videos to play them next to each other with one play button and one time slider, for example two versions or two languages. It writes `opm-view.html` into the folder, which also works when opened as a file, and serves the folder on `http://127.0.0.1:4173/` until you press Ctrl+C (`--no-serve` only writes the file). The server answers only this computer, only reads files, and only serves videos, images, subtitles, post texts and pages inside the folder. Nothing on the page edits or deletes anything.
 
 ![Review page](docs/images/review-page.jpg)
 
@@ -290,6 +410,8 @@ Generate options also include `--lang LANGS` (see [Several languages](#several-l
 `batch` runs `make` for every `<folder>/<name>/product.json`, writing to `<out>/<name>/`. A product with errors is reported and skipped, and the others still run. At the end it writes `batch-report.json` and `batch-report.md` (result, length, files and notes per product) and exits with code 1 if any product failed. `--duration` and `--style` apply to every product; leave them out to use each `product.json`'s own. If the folder has a `brand.json`, it is the brand kit for every product that does not name its own.
 
 `--jobs 2` renders two products at a time and splits the CPU between them; it prints one progress line per finished product. On a 4-core machine with four products in 9:16, `--jobs 2` took 150 s against 283 s one at a time (draft quality). More jobs need more memory (about 256 MB per Chrome worker). `--retry-failed` reads the earlier `batch-report.json` in `--out`, runs only the products that failed (after you fixed them) and updates the report; give it the same options as the first run.
+
+`--changed-only` remembers in `<out>/.opm-state.json` what each product was made from: its `product.json`, the files it uses (photos, footage, music, fonts, theme, scene files and the files next to them, by size and modification time), the brand kit, the options and the tool version. On the next run with `--changed-only`, products where none of that changed are skipped and listed as "unchanged" in the report; changed products are made again. It does not notice changes inside a file whose size and time stay the same.
 
 ### Spreadsheet import
 
@@ -380,7 +502,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so an AI app that supports MCP servers can make videos on your machine. It starts no network service; each tool runs the same `opm` commands described above.
 
-Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `import_products`, `batch_render`, `review_page` and `doctor`. Long renders send progress notifications when the app asks for them.
+Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`, `versions`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `check_video` (the check after rendering), `import_products`, `batch_render` (also `changed_only`), `review_page` and `doctor`. Long renders send progress notifications when the app asks for them.
 
 Add it to an app that reads an `mcpServers` JSON config (for example Claude Desktop):
 
@@ -423,6 +545,7 @@ All products and brands are fictional, and all their drawings, data and music we
 - [`examples/tidewren-bottle-zh`](examples/tidewren-bottle-zh): the bottle in Chinese. Only `product.json` is new; it uses the English example's images.
 - [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar): the lamp in Arabic, right to left, in the `industrial` style with no brand colors set.
 - [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus): every v0.5 field: a footage clip (`assets/bottle-turn.mp4`, rendered from the drawing with FFmpeg), four colors (recolored from the drawing), a size drawing, steps, box contents, a promo badge, a QR code, a brand heading font (Playfair Display, SIL Open Font License, in `fonts/` with its license), a calmer look, beat-synced music and a Chinese translation.
+- [`examples/tidewren-bottle-pro`](examples/tidewren-bottle-pro): every v0.6 field: before/after photos, a model comparison, two **sample** reviews and three **sample** marks (placeholders, clearly labeled; replace them with real ones), a scene written in HTML (`scenes/warranty.html`), a closing logo animation (`assets/logo-sting.mp4`, made with FFmpeg), a QR code with the logo, hashtags, the `Harbor` theme (`themes/`), two versions (`short`, `classic`) and a Chinese translation.
 - [`examples/catalog`](examples/catalog): a fictional distributor's spreadsheet (`products.csv`) and brand kit (`brand.json`), for `import` and `batch`.
 
 `npm run examples` renders the four product examples in 16:9, 9:16, 1:1 and 4:5, plus 15 s and 60 s versions, one video per style and the catalog, each with a cover image. `scripts/rasterize-art.mjs` rebuilds the example PNGs from the SVG drawings in `examples/*/art/`.
@@ -434,7 +557,7 @@ npm test             # unit tests: validation, missing fields, bad paths, image 
 npm run test:render  # end to end: HyperFrames layout check, text-fit measurement in Chrome, real MP4 renders (minutes)
 ```
 
-The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, 15 and 30 second versions, Japanese, Korean and Traditional Chinese products with long text, and photos on white and grey backdrops. They run in all formats that apply (4:5 included), one Arabic render with looped music checks the audio track and its fades, and one `make` checks the 4:5 MP4, its cover image and `preview`. They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
+The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, 15 and 30 second versions, Japanese, Korean and Traditional Chinese products with long text, and photos on white and grey backdrops. They run in all formats that apply (4:5 included), one Arabic render with looped music checks the audio track and its fades, and one `make` checks the 4:5 MP4, its cover image and `preview`. Another renders a version of the v0.6 example at 4:5 4K and checks the bumper frame, the check after rendering and the subtitle and post files. Unit tests cover the new fields, theme files, custom scene rules, the planner, subtitles, the QR code with a logo (decoded with jsQR), the check after rendering on generated test videos and `--changed-only`. They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
 
 ## Platform status
 
@@ -454,10 +577,12 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 - Photo backgrounds are detected only when they are plain (one even color at the edges); nothing is cut out with AI. Photo handling needs FFmpeg; without it photos are used as they are.
 - Excel: `.xlsx` only (not the old `.xls`), first sheet, cell values only.
 - Music only: no voice-over and no sound effects. Beat sync moves cuts onto the beat but does not change the animation inside a scene.
-- Four style presets with twelve scene types. Layouts adapt to the amount of text but are not free-form.
+- Four style presets with sixteen built-in scene types. Layouts adapt to the amount of text but are not free-form; for anything else write a custom scene in HTML. Custom scenes and theme CSS can break the layout: run `check` (part of `make`) after changing them.
+- Reviews and certification marks are shown as you write them; the tool cannot check that a quote is real or a mark is held.
+- The check after rendering measures the file (black, frozen, loudness, limits); it does not judge the content. Platform limits are as of December 2026.
 - Footage is cropped to the format from the center; there is no reframing that follows the product. Clips must be at least 1.5 seconds long.
 - Shop import reads Shopify and WooCommerce product CSV exports, not their APIs, and not other platforms' exports (use the generic columns for those). Machine translation is not included.
-- Output is 1080p by default, up to 4K for 16:9, 9:16 and 1:1 (4:5 stays 1080x1350), at up to 60 fps.
+- Output is 1080p by default, up to 4K in every format (4:5: 2160x2700), at up to 60 fps. 4:5 above 1080p is drawn by scaling the page, which renders more slowly than the other formats (about twice as long as 4:5 at 1080p).
 - Not planned for now: hosted service, accounts, online editor, voice-over, template marketplace.
 
 ## License
@@ -473,4 +598,5 @@ Source code and example assets: [Apache License 2.0](LICENSE). Third-party softw
 - [fflate](https://github.com/101arrowz/fflate) (MIT) unzips `.xlsx` files for `import`.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT) makes the QR codes. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 - [Playfair Display](https://github.com/clauseggers/Playfair) by Claus Eggers Sørensen (SIL Open Font License 1.1), only in `examples/tidewren-bottle-plus/fonts/` as an example brand font.
+- [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0) decodes QR codes in the tests only; it is not part of the installed package.
 - [Puppeteer](https://github.com/puppeteer/puppeteer) (Apache-2.0) measures text in Chrome for `check`.

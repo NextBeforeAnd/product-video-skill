@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.6.0
+
+- New scenes: `reviews` (up to 3 customer quotes with stars, shown as written, with a reminder to use only
+  real reviews you may quote), `certs` (up to 6 certification or test marks, with or without an image),
+  `compare` (2 or 3 models in a table, one column highlighted) and `beforeafter` (two photos with a wipe).
+- `"customScenes"`: scenes you write in HTML and CSS. Placeholders for the product's text (escaped),
+  `data-enter` entrance animations, optional `<script data-opm-motion>` timeline lines, relative files
+  copied into the project, per-format classes (`.fmt-portrait` and so on), placed with `"after"`. They go
+  through the same layout check as the built-in scenes.
+- `"theme"`: a theme file shared by many products (also in a brand kit): base style, colors, motion
+  speed and distance, eases, scene transition (`lift`, `fade`, `slide`, `zoom`, `cut`), look, fonts and
+  a CSS file.
+- `"bumpers"`: your own logo animation or end card (video or image) before the opener and after the
+  closer. Bumpers keep their length when a target length is set.
+- `"versions"`: several cuts of one product (for example 15 s, or another style) in one run, in
+  `<out>/<version>/`; `--versions` chooses. Combines with `--lang`.
+- After each render, `make`, `render` and `batch` check the MP4 with FFmpeg: black or frozen stretches,
+  a flat first frame, loudness and true peak, and with `--preset` the platform's length and size limits
+  (as of December 2026). `opm qc` runs the check on any MP4; `--skip-qc` skips it. The batch report
+  has a quality column.
+- Post pack next to each MP4: `.srt` and `.vtt` subtitles of the text on screen, timed to the scenes,
+  and `-post.txt` with a title, description and `"hashtags"`, all from `product.json`.
+- `batch --changed-only`: products whose `product.json`, files, brand kit and options did not change
+  since the last run are skipped (`<out>/.opm-state.json`).
+- `cta.qrLogo`: the brand logo in the middle of the QR code, with the highest error correction.
+- 4:5 at 1440x1800 and 2160x2700 (`--resolution 1440p|4k`). 4:5 above 1080p renders slower than the
+  other formats.
+- Review page: tick 2 to 4 videos to play them side by side with one play button and time slider; a
+  version filter; subtitles in the player; links to the SRT, VTT and post text; quality lines in the
+  batch report. The local server also serves `.vtt`, `.srt` and the post text files.
+- MCP: `versions` on make, generate and batch, `skip_qc` on make, render and batch, `changed_only` on `batch_render`, and a
+  `check_video` tool.
+- New example `examples/tidewren-bottle-pro` with every new field. Its reviews and marks are labeled
+  samples to replace.
+
 ## 0.5.1
 
 - Available on npm: `npx -y product-video-skill ...` or `npm install -g product-video-skill`. The README

@@ -29,6 +29,16 @@ Rendering happens on your machine.
   `--lang all`. Do not machine-translate product facts unless the user asks you to, and say so if you do.
 - For a Shopify or WooCommerce export, run `opm import` on the file as it is, then read every generated
   `product.json`: shorten or remove lines that do not suit a short video, and tell the user what you changed.
+- `"reviews"` only with real quotes the user gives and may use, copied word for word; never write a
+  review, a rating or a reviewer name. `"certs"` only for marks the material says the product holds.
+  `"compare"` only with values from the material for each model. `"beforeAfter"` only with two real photos.
+- Custom scenes (`"customScenes"`) and theme files: write them only when the user asks for a scene or
+  look the built-in ones do not cover. Keep 9:16 text in the safe area, put files next to the scene
+  (no links to the internet), and run `opm check` on every format afterwards.
+- `"bumpers"` only with the user's own logo animation or end card. `"hashtags"` only when the user
+  gives them or asks for them. `"versions"` when the user wants several cuts (for example 15 s and 30 s).
+- Read the quality lines `make` prints after each render (black or frozen picture, loudness, platform
+  limits) and pass the warnings on to the user. Subtitles and the post text sit next to each MP4.
 - Run `opm validate` and fix every error before `opm make`.
 
 ## Claude Code
@@ -74,6 +84,10 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js make input/product.json --export gif,webm --fps 60` | GIF and WebM next to a 60 fps MP4 |
 | `node dist/cli.js batch products/ --jobs 2 --out out/` | Two products at a time; `--retry-failed` later reruns only the failures |
 | `node dist/cli.js make input/product.json --only preview` | Checks and contact sheets only, no video |
+| `node dist/cli.js make input/product.json --versions main,short` | The product as written plus its `short` version, in `out/x/main/`, `out/x/short/` |
+| `node dist/cli.js qc out/x/portrait.mp4 --preset tiktok` | The check after rendering, on any MP4; exit code 1 on errors |
+| `node dist/cli.js batch products/ --out out/ --changed-only` | Only the products whose data or files changed since the last batch |
+| `node dist/cli.js make input/product.json --format feed --resolution 4k` | 4:5 at 2160x2700 |
 
 If `check` (or the check inside `make`) reports text that does not fit, shorten that field in
 `product.json` and run again. Do not shrink the fonts or edit the templates.

@@ -24,6 +24,12 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      color or model), `"steps"`, `"box"` (contents list), `"dimensions"` (sizes exactly as written),
      `"promo"` (only an offer the user states), `cta.url` (becomes a QR code), `brand.fonts` and
      `brand.look`. Translations the user gives go under `"translations"`; then use `--lang all`.
+   - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
+     one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
+     `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).
+   - Only if the user asks: `"theme"` (a theme .json shared by products), `"customScenes"` (scenes in
+     HTML/CSS; keep 9:16 text in the safe area, no internet links), `"versions"` (e.g. a 15 s cut),
+     `"hashtags"`, `cta.qrLogo`.
 3. `node dist/cli.js validate <dir>/product.json` and fix every error. Read the warnings
    (low-resolution photos, dropped empty specs) and tell the user about them.
 4. `node dist/cli.js make <dir>/product.json --out <out> --format all`
@@ -32,7 +38,9 @@ Work from the repository root. Build once with `npm install` (it also compiles `
 5. If the built-in check reports text that does not fit, shorten that text in `product.json`
    and run `make` again with `--force`. Do not change templates or font sizes.
 6. Report the MP4 paths, their length, which scenes were used (and any `note:` lines about
-   dropped shots, added spotlights or looped music), and which fields were left out.
+   dropped shots, added spotlights or looped music), which fields were left out, and the quality
+   lines printed after each render (black or frozen picture, loudness, platform limits). Each MP4
+   has `.srt`, `.vtt` and `-post.txt` next to it.
 
 Before a long render, `node dist/cli.js preview <out>/<format>` gives a contact sheet of every
 scene in seconds; look at it. For platforms, `--preset tiktok|reels|shorts|instagram|facebook|listing`
@@ -45,7 +53,8 @@ generated `product.json` before rendering. For a spreadsheet of products, run `n
 `<out>/batch-report.md`; after fixing failures, rerun with `--retry-failed`.
 
 To let the user look through the results, `node dist/cli.js view <out> --no-serve` writes a read-only
-`<out>/opm-view.html` (videos, covers, scene timeline, batch report); give them that path.
+`<out>/opm-view.html` (videos, covers, scene timeline, batch report, side-by-side comparison of
+versions); give them that path. In a batch, `--changed-only` skips products that did not change.
 
 The editable projects are in `<out>/<format>/`; after hand edits run
 `node dist/cli.js check <out>/<format>` and `node dist/cli.js render <out>/<format>`.
