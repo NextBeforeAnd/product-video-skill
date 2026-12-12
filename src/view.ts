@@ -3,6 +3,7 @@
 // the folder (it works when opened as a file) and serves the folder on 127.0.0.1 for the browser.
 // Nothing on the page changes a file: it only plays and links what is there.
 import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readJson } from "./json.ts";
 import http from "node:http";
 import path from "node:path";
 import { OpmError } from "./project.ts";
@@ -99,7 +100,7 @@ export function scanFolder(folder: string): ViewData {
     const it = item(dir);
     it.project = rel(root, dir);
     try {
-      const m = JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8")) as Record<string, unknown>;
+      const m = readJson(path.join(dir, "meta.json")) as Record<string, unknown>;
       if (typeof m.name === "string") it.name = m.name;
       if (typeof m.format === "string") it.format = m.format;
       if (typeof m.style === "string") it.style = m.style;
@@ -149,7 +150,7 @@ export function scanFolder(folder: string): ViewData {
   const report = path.join(root, "batch-report.json");
   if (existsSync(report)) {
     try {
-      const r = JSON.parse(readFileSync(report, "utf8")) as { products?: BatchRow[] };
+      const r = readJson(report) as { products?: BatchRow[] };
       if (Array.isArray(r.products)) batch = r.products;
     } catch {
       // ignore a broken report

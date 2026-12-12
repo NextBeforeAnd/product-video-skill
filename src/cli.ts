@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
+import { readJson } from "./json.ts";
 import { writeFileSync, existsSync, readFileSync, readdirSync, mkdirSync, statSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -505,7 +506,7 @@ async function batch(folder: string, values: Record<string, unknown>): Promise<b
   let previous: BatchRow[] = [];
   if (values["retry-failed"]) {
     if (!existsSync(reportFile)) fail(`--retry-failed: no earlier report at ${reportFile}`);
-    previous = (JSON.parse(readFileSync(reportFile, "utf8")) as { products: BatchRow[] }).products;
+    previous = (readJson(reportFile) as { products: BatchRow[] }).products;
     const done = new Set(previous.filter((r) => r.ok).map((r) => r.folder));
     items = items.filter((n) => !done.has(n));
     console.log(`batch --retry-failed: ${done.size} product(s) already done, ${items.length} to run`);
@@ -1074,7 +1075,7 @@ function template(sub: string | undefined, args: string[], values: Record<string
       if (values.from) {
         const f = path.resolve(String(values.from));
         if (!existsSync(f)) fail(`${f} not found`);
-        from = { file: f, product: JSON.parse(readFileSync(f, "utf8")) as Record<string, unknown> };
+        from = { file: f, product: readJson(f) as Record<string, unknown> };
       }
       const r = catching(() => newTemplate(args[0]!, name, from));
       console.log(`✓ template "${name}" in ${r.dir}${r.copied.length ? ` (${r.copied.length} file(s) copied)` : ""}`);

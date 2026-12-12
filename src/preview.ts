@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readJson } from "./json.ts";
 import { existsSync, readFileSync, renameSync, rmSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { OpmError } from "./project.ts";
@@ -15,7 +16,7 @@ export interface ProjectMeta {
 export function readMeta(projectDir: string): ProjectMeta {
   const file = path.join(path.resolve(projectDir), "meta.json");
   if (!existsSync(file)) throw new OpmError(`${projectDir} has no meta.json. Run "opm generate" first.`);
-  const m = JSON.parse(readFileSync(file, "utf8")) as Partial<ProjectMeta>;
+  const m = readJson(file) as Partial<ProjectMeta>;
   if (!m.scenes || m.coverAt === undefined) throw new OpmError(`${file} was written by an older version. Run "opm generate --force" again.`);
   return m as ProjectMeta;
 }

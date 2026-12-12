@@ -3,6 +3,7 @@
 // takes a subtitle file, and one upload sheet per platform. Nothing is uploaded and nothing is
 // made up: the text comes from post.json, written from product.json when the project was generated.
 import { spawnSync } from "node:child_process";
+import { readJson } from "./json.ts";
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { zipSync } from "fflate";
@@ -240,7 +241,7 @@ export function findRendered(folder: string): Rendered[] {
         const project = abs.replace(/\.mp4$/i, "");
         const meta = path.join(project, "meta.json");
         if (!existsSync(meta)) continue;
-        const m = JSON.parse(readFileSync(meta, "utf8")) as { name: string; format: Format; language?: string; version?: string; coverAt?: number };
+        const m = readJson(meta) as { name: string; format: Format; language?: string; version?: string; coverAt?: number };
         const postFile = path.join(project, "post.json");
         out.push({
           mp4: abs,
@@ -251,7 +252,7 @@ export function findRendered(folder: string): Rendered[] {
           version: m.version ?? "main",
           name: m.name,
           coverAt: m.coverAt ?? 2.5,
-          post: existsSync(postFile) ? (JSON.parse(readFileSync(postFile, "utf8")) as PostData) : undefined,
+          post: existsSync(postFile) ? (readJson(postFile) as PostData) : undefined,
         });
       }
     }

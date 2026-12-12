@@ -5,6 +5,7 @@
 // products, to commit with them) or ~/.opm/templates/<name> (for this computer), with a lock file
 // that records where each came from, its version and a hash of its files.
 import { spawnSync } from "node:child_process";
+import { readJson } from "./json.ts";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -71,7 +72,7 @@ export function readManifest(dir: string): Manifest {
   if (!existsSync(file)) throw new Error(`${dir} has no ${MANIFEST}`);
   let m: unknown;
   try {
-    m = JSON.parse(readFileSync(file, "utf8"));
+    m = readJson(file);
   } catch (e) {
     throw new Error(`${file} is not valid JSON: ${(e as Error).message}`);
   }
@@ -189,7 +190,7 @@ export function readLock(dir: string): Record<string, LockEntry> {
   const f = path.join(dir, LOCK_FILE);
   if (!existsSync(f)) return {};
   try {
-    return JSON.parse(readFileSync(f, "utf8")) as Record<string, LockEntry>;
+    return readJson(f) as Record<string, LockEntry>;
   } catch {
     return {};
   }
@@ -394,7 +395,7 @@ export function newTemplate(dir: string, name: string, from?: { file: string; pr
   };
   /** A JSON file with path fields (fields named in `keys`, nested) copied along and rewritten. */
   const copyJson = (abs: string, sub: string, pathKeys: (k: string, parent: string) => boolean): string => {
-    const j = JSON.parse(readFileSync(abs, "utf8")) as unknown;
+    const j = readJson(abs) as unknown;
     const base = path.dirname(abs);
     const fix = (v: unknown, parent: string): unknown => {
       if (Array.isArray(v)) return v.map((x) => fix(x, parent));

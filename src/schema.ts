@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readJson } from "./json.ts";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import path from "node:path";
 import { isTemplateRef, resolveTemplateRef } from "./templates.ts";
@@ -399,7 +400,7 @@ function applyKit(ctx: Ctx, raw: Record<string, unknown>, kitFile: string, where
   }
   let kit: unknown;
   try {
-    kit = JSON.parse(readFileSync(abs, "utf8"));
+    kit = readJson(abs);
   } catch (e) {
     ctx.err(where, `${abs} is not valid JSON: ${(e as Error).message}`);
     return raw;
@@ -1316,7 +1317,7 @@ export function loadProduct(file: string, overrides?: Record<string, unknown>, o
   }
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(abs, "utf8"));
+    raw = readJson(abs);
   } catch (e) {
     return {
       ok: false,
@@ -1559,7 +1560,7 @@ function parseTheme(ctx: Ctx, raw: unknown): { theme: Theme; colors?: Partial<Br
   if (!file) return undefined;
   let t: unknown;
   try {
-    t = JSON.parse(readFileSync(file.absPath, "utf8"));
+    t = readJson(file.absPath);
   } catch (e) {
     ctx.err("theme", `${file.absPath} is not valid JSON: ${(e as Error).message}`);
     return undefined;

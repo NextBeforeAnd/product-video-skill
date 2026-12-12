@@ -507,3 +507,21 @@ test("templates CLI: add from a git repository, list, check; --global goes to OP
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /harbor\.css/);
 });
+
+test("JSON files saved with a byte order mark (Windows Notepad, PowerShell 5) are read", () => {
+  const d = tmp();
+  const bom = String.fromCharCode(0xfeff);
+  writeFileSync(path.join(d, "shop.json"), bom + JSON.stringify({ platform: "shopify", store: "acme" }));
+  assert.equal(readShopConfig(path.join(d, "shop.json")).config.store, "acme");
+  const p = readFileSync(pro, "utf8");
+  const dir = path.dirname(pro);
+  const copy = path.join(dir, "product.bom-test.json");
+  writeFileSync(copy, bom + p);
+  try {
+    const r = loadProduct(copy);
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
+  } finally {
+    rmSync(copy, { force: true });
+  }
+  rmSync(d, { recursive: true, force: true });
+});

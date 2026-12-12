@@ -3,6 +3,7 @@
 // products that changed in the store, so `opm shop sync` (pull, then batch --changed-only) makes
 // videos again for exactly those. Credentials come from environment variables, never from files.
 import { createHash } from "node:crypto";
+import { readJson } from "./json.ts";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { LIMITS } from "./schema.ts";
@@ -41,7 +42,7 @@ export function readShopConfig(file: string): { config: ShopConfig; dir: string 
   if (!existsSync(abs)) throw new Error(`shop config not found: ${abs}`);
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(abs, "utf8"));
+    raw = readJson(abs);
   } catch (e) {
     throw new Error(`${abs} is not valid JSON: ${(e as Error).message}`);
   }
@@ -370,7 +371,7 @@ export async function pullShop(configFile: string, o: PullOptions = {}): Promise
   let state: ShopState = { platform: c.platform, store: c.store, products: {} };
   if (existsSync(stateFile)) {
     try {
-      const s = JSON.parse(readFileSync(stateFile, "utf8")) as ShopState;
+      const s = readJson(stateFile) as ShopState;
       if (s.platform === c.platform && s.store === c.store) state = s;
     } catch {
       // start over
@@ -404,7 +405,7 @@ export async function pullShop(configFile: string, o: PullOptions = {}): Promise
     let edits: Record<string, unknown> | undefined;
     if (existsSync(editsFile)) {
       try {
-        edits = JSON.parse(readFileSync(editsFile, "utf8")) as Record<string, unknown>;
+        edits = readJson(editsFile) as Record<string, unknown>;
       } catch (e) {
         res.skipped.push({ folder, reason: `product.edits.json is not valid JSON: ${(e as Error).message}` });
         continue;

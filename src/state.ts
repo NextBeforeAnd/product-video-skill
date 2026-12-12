@@ -1,6 +1,7 @@
 // What a product's videos were made from, so `batch --changed-only` can skip products whose
 // product.json, files, brand kit, theme and options have not changed since the last run.
 import { createHash } from "node:crypto";
+import { readJson } from "./json.ts";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -47,7 +48,7 @@ export function readState<Row>(dir: string): SavedState<Row> | undefined {
   const f = path.join(dir, STATE_FILE);
   if (!existsSync(f)) return undefined;
   try {
-    return JSON.parse(readFileSync(f, "utf8")) as SavedState<Row>;
+    return readJson(f) as SavedState<Row>;
   } catch {
     return undefined;
   }

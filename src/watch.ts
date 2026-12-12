@@ -2,6 +2,7 @@
 // are added or changed and the files have stopped changing, make the videos for just those products.
 // Polling, not file system events, so it behaves the same on every system and on network drives.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, rmSync } from "node:fs";
+import { readJson } from "./json.ts";
 import path from "node:path";
 
 export const WATCH_STATE = ".opm-watch.json";
@@ -53,7 +54,7 @@ export interface WatchState {
 export function readWatchState(out: string): WatchState {
   const f = path.join(out, WATCH_STATE);
   try {
-    return JSON.parse(readFileSync(f, "utf8")) as WatchState;
+    return readJson(f) as WatchState;
   } catch {
     return { tables: {} };
   }

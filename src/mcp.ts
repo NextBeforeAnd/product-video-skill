@@ -3,6 +3,7 @@
 // Each tool runs the `opm` command line in a child process, so a long render can be cancelled and a
 // failure never takes the server down. Everything stays local: no network service is started.
 import { spawn } from "node:child_process";
+import { readJson } from "./json.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +17,7 @@ import { PACK_PLATFORMS, PACK_PLATFORM_IDS } from "./pack.ts";
 
 const here = fileURLToPath(import.meta.url);
 const CLI = path.join(path.dirname(here), `cli${path.extname(here)}`);
-const VERSION: string = JSON.parse(readFileSync(path.join(path.dirname(here), "..", "package.json"), "utf8")).version;
+const VERSION: string = (readJson(path.join(path.dirname(here), "..", "package.json")) as { version: string }).version;
 
 export interface RunResult {
   code: number;
