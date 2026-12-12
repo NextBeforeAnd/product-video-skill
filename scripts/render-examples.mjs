@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Render the public examples to opm-out/examples/. Used to make the release demo videos.
 // Each example in 16:9, 9:16, 1:1 and 4:5, the bottle at 15 s and 60 s, the lamp in every style,
-// the v0.5 bottle (footage, variants, steps, box, size drawing, QR) in English and Chinese,
+// the v0.5 bottle (footage, variants, steps, box, size drawing, QR) in English and Chinese, the v0.6
+// bottle (reviews, marks, comparison, before/after, custom scene, theme, bumper) with its versions,
 // and the catalog table imported and batch-rendered with the instagram preset. Every MP4 gets a cover PNG.
 // Extra arguments (for example --quality draft) are passed to every `make`.
 import { spawnSync } from "node:child_process";
@@ -20,6 +21,10 @@ for (const name of ["tidewren-bottle", "brightquill-lamp", "tidewren-bottle-zh",
 }
 // --lang all writes opm-out/examples/tidewren-bottle-plus/<lang>/<format>.
 make("examples/tidewren-bottle-plus/product.json", "opm-out/examples/tidewren-bottle-plus", "--format", "all", "--lang", "all");
+// v0.6: the product as written in every format, its versions in 9:16, and the Chinese 9:16.
+make("examples/tidewren-bottle-pro/product.json", "opm-out/examples/tidewren-bottle-pro", "--format", "all", "--versions", "main");
+make("examples/tidewren-bottle-pro/product.json", "opm-out/examples/tidewren-bottle-pro-versions", "--format", "portrait", "--versions", "short,classic");
+make("examples/tidewren-bottle-pro/product.json", "opm-out/examples/tidewren-bottle-pro-zh", "--format", "portrait,feed", "--versions", "main", "--lang", "zh-CN");
 for (const d of ["15", "60"]) {
   make("examples/tidewren-bottle/product.json", `opm-out/examples/tidewren-bottle-${d}s`, "--format", "landscape,portrait", "--duration", d);
 }

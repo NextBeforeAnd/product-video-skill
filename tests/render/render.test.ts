@@ -258,9 +258,9 @@ test("render smoke: v0.6 version at 4:5 4K, with the closing bumper video, the c
   assert.equal(v.height, 2700);
   for (const ext of [".srt", ".vtt", "-post.txt"]) assert.ok(existsSync(`${out}${ext}`), ext);
   // The bumper is the last 2.5 s: its frame must show the logo, centered, not a blank or a shifted picture.
-  const png = path.join(work, "pro-4k-last.png");
-  spawnSync("ffmpeg", ["-v", "error", "-y", "-sseof", "-0.3", "-i", `${out}.mp4`, "-frames:v", "1", "-vf", "crop=iw/2:ih/2:iw/4:ih/4,signalstats,metadata=print:file=" + png + ".txt", "-f", "null", "-"]);
-  const stats = readFileSync(png + ".txt", "utf8");
+  // signalstats via stderr: a file path inside the filter string breaks on Windows (C:\...).
+  const last = spawnSync("ffmpeg", ["-v", "info", "-hide_banner", "-nostats", "-sseof", "-0.3", "-i", `${out}.mp4`, "-frames:v", "1", "-vf", "crop=iw/2:ih/2:iw/4:ih/4,signalstats,metadata=print", "-f", "null", "-"], { encoding: "utf8" });
+  const stats = last.stderr;
   const ymin = Number(/YMIN=([\d.]+)/.exec(stats)?.[1]);
   assert.ok(ymin < 120, `the middle of the last frame has dark logo pixels (YMIN ${ymin})`);
 });
