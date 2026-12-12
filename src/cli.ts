@@ -882,7 +882,7 @@ async function shopPull(file: string, values: Record<string, unknown>): Promise<
   } catch (e) {
     fail((e as Error).message);
   }
-  const rel = (f: string) => path.relative(process.cwd(), path.join(r.outDir, f)) || f;
+  const rel = (f: string) => path.join(path.basename(r.outDir), f);
   for (const g of r.general) console.log(`  note: ${g}`);
   for (const f of r.added) console.log(`+ ${rel(f)}  (new)`);
   for (const f of r.updated) console.log(`~ ${rel(f)}  (changed in the store)`);

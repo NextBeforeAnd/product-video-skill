@@ -79,7 +79,7 @@ export function scanFolder(folder: string): ViewData {
     }
     for (const e of entries) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory() && depth < MAX_DEPTH && !SKIP_DIRS.has(e.name) && !e.name.startsWith(".") && !e.name.endsWith("-preview")) walk(p, depth + 1);
+      if (e.isDirectory() && depth < MAX_DEPTH && !SKIP_DIRS.has(e.name) && !e.name.startsWith(".") && !e.name.endsWith("-preview") && !existsSync(path.join(p, "pack.json"))) walk(p, depth + 1);
       else if (e.isFile() && e.name.toLowerCase().endsWith(".mp4")) videos.push(p);
     }
   };

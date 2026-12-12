@@ -361,6 +361,10 @@ test("pack: per-platform folders with video, cover at the platform's size, capti
     assert.equal(r.status, 0);
   }
   const r = buildPack(out, { platforms: ["tiktok", "youtube", "facebook", "amazon", "instagram"], zip: true });
+  // One product rendered straight into its folder: items are named after that folder.
+  const single = path.join(dir, "single");
+  cpSync(path.join(out, "bottle"), single, { recursive: true });
+  assert.deepEqual(buildPack(single, { platforms: ["tiktok"] }).items.map((i) => i.item), ["single"]);
   assert.deepEqual(r.missing, [{ platform: "instagram", formats: ["feed", "square"] }]);
   const tk = path.join(out, "pack/tiktok/bottle");
   assert.deepEqual(readdirSync(tk).sort(), ["caption.txt", "cover.jpg", "upload.json", "video.mp4"]);
@@ -421,7 +425,8 @@ test("templates: make one from a product, install from a folder and a zip, use @
     music: { ...raw.music, src: "@harbor/music" },
     theme: "@harbor/harbor",
     customScenes: [{ ...raw.customScenes[0], file: "@harbor/warranty" }],
-    bumpers: { close: { src: "@harbor/close", duration: 2.5 } },
+    // Video bumpers are measured with ffprobe.
+    bumpers: hasFfmpeg ? { close: { src: "@harbor/close", duration: 2.5 } } : undefined,
   };
   const v = validateProduct(product, path.join(proj, "items/bottle"));
   assert.ok(v.ok, JSON.stringify(v.errors));

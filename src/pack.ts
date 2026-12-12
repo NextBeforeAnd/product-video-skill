@@ -354,7 +354,8 @@ export function buildPack(folder: string, opts: PackOptions = {}): PackResult {
     const rows: string[][] = [["item", "product", "language", "version", "format", "video", "cover", "subtitles", "title", "caption", "hashtags", "warnings"]];
     for (const [key, list] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
       const r = [...list].sort((a, b) => pf.formats.indexOf(a.format) - pf.formats.indexOf(b.format))[0]!;
-      const name = (key || r.rel).replace(/\//g, "-");
+      // A single product's output folder holds only <format>.mp4: name it after the folder.
+      const name = (key || path.basename(root)).replace(/\//g, "-");
       const idir = path.join(pdir, name);
       mkdirSync(idir, { recursive: true });
       const warnings: string[] = [];

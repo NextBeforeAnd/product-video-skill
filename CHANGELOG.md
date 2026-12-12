@@ -32,6 +32,7 @@ team templates.
   hash), found from any folder below it, or `~/.opm/templates` with `--global`.
 - Brand kits can hold `customScenes`.
 - Each project also gets `post.json` (the post text as data), used by the pack.
+- The review page (`opm view`) leaves out the distribution pack's copies of the videos.
 - MCP: `distribution_pack`, `shop_pull` and `list_templates` tools, and `pack` on `batch_render`.
 - New examples: `examples/opm-templates/harbor` (a team template), `examples/tidewren-bottle-team` (a
   product that uses it) and `examples/shop` (shop configs).
