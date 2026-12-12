@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Render the public examples to opm-out/examples/. Used to make the release demo videos.
-// Each example in 16:9, 9:16 and 1:1, then the bottle at 15 s and 60 s, and the lamp in every style.
+// Each example in 16:9, 9:16, 1:1 and 4:5, the bottle at 15 s and 60 s, the lamp in every style,
+// and the catalog table imported and batch-rendered with the instagram preset. Every MP4 gets a cover PNG.
 // Extra arguments (for example --quality draft) are passed to every `make`.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -8,14 +9,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const make = (product, out, ...args) => {
-  const r = spawnSync(
-    process.execPath,
-    [path.join(root, "dist/cli.js"), "make", product, "--out", out, "--force", ...args, ...process.argv.slice(2)],
-    { cwd: root, stdio: "inherit" },
-  );
+const opm = (...args) => {
+  const r = spawnSync(process.execPath, [path.join(root, "dist/cli.js"), ...args], { cwd: root, stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
+const make = (product, out, ...args) => opm("make", product, "--out", out, "--force", ...args, ...process.argv.slice(2));
 for (const name of ["tidewren-bottle", "brightquill-lamp", "tidewren-bottle-zh", "brightquill-lamp-ar"]) {
   make(`examples/${name}/product.json`, `opm-out/examples/${name}`, "--format", "all");
 }
@@ -36,3 +34,6 @@ writeFileSync(path.join(demo, "product.json"), JSON.stringify(lamp, null, 2));
 for (const style of ["minimal", "industrial", "premium"]) {
   make(path.join(demo, "product.json"), `opm-out/examples/brightquill-lamp-${style}`, "--format", "landscape", "--style", style);
 }
+// Catalog: one row per product in a CSV, shared brand.json, rendered for Instagram (9:16 and 4:5).
+opm("import", "examples/catalog/products.csv", "--brand", "examples/catalog/brand.json", "--out", "opm-out/examples/catalog-products", "--force");
+opm("batch", "opm-out/examples/catalog-products", "--out", "opm-out/examples/catalog", "--preset", "instagram", "--force", ...process.argv.slice(2));

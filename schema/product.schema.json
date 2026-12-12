@@ -175,6 +175,9 @@
       "enum": [
         "en",
         "zh-CN",
+        "zh-TW",
+        "ja",
+        "ko",
         "es",
         "fr",
         "de",
@@ -183,7 +186,7 @@
         "ar"
       ],
       "default": "en",
-      "description": "Language of the video text: section titles and fonts follow it. ar (Arabic) is laid out right to left. zh-CN uses Noto Sans SC, ar uses Noto Sans Arabic, the rest use Inter."
+      "description": "Language of the video text: section titles and fonts follow it. ar (Arabic) is laid out right to left. zh-CN, zh-TW, ja and ko use Noto Sans SC, TC, JP and KR, ar uses Noto Sans Arabic, the rest use Inter."
     },
     "labels": {
       "type": "object",
@@ -273,6 +276,10 @@
           }
         }
       ]
+    },
+    "brandKit": {
+      "type": "string",
+      "description": "Path to a shared brand.json (brand, style, language, labels, music, duration, cta, shots). Values in this file win over the kit; brand colors merge one by one."
     }
   },
   "$defs": {

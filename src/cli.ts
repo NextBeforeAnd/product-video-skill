@@ -11,6 +11,7 @@ import { renderProject, probeVideo, runHyperframes, checkProject, type Quality, 
 import type { Format } from "./template.ts";
 import { measureFit } from "./fit.ts";
 import { PRESETS } from "./presets.ts";
+import { importTable } from "./import.ts";
 import { coverFromProject, coverFromVideo, previewProject, readMeta } from "./preview.ts";
 
 const VERSION: string = JSON.parse(
@@ -25,6 +26,7 @@ Usage:
                [--duration 15|30|60] [--style classic|minimal|industrial|premium] [--force]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
   opm make <product.json> [generate options] [--quality standard] [--skip-check]
+  opm import <products.csv|.xlsx> [--out DIR] [--brand brand.json] [--force]
   opm batch <folder> [--out DIR] [generate options] [--quality standard] [--skip-check] [--generate-only]
   opm check <project-dir> [--json]
   opm preview <project-dir> [--out DIR]
@@ -38,6 +40,7 @@ Commands:
   generate   Write editable HyperFrames project folder(s). Several formats write DIR/<format> each.
   render     Render a generated project folder to MP4 (default: <project-dir>.mp4).
   make       validate + generate + check + render in one step.
+  import     Turn a product table (one product per row) into a folder per product with a product.json.
   batch      Run make for every <folder>/*/product.json. Keeps going after a failure and writes
              batch-report.json and batch-report.md to the output folder.
   check      Layout, text overflow, safe-area and contrast check of a generated project. Exit code 1 on errors.
@@ -218,7 +221,8 @@ async function batch(folder: string, values: Record<string, unknown>): Promise<b
     console.log(`\n[${n + 1}/${items.length}] ${name}`);
     const row: BatchRow = { folder: name, ok: false, formats: [], files: [], warnings: [] };
     rows.push(row);
-    const r = loadProduct(file, overrides(values));
+    const kit = path.join(root, "brand.json");
+    const r = loadProduct(file, overrides(values), { defaultKit: existsSync(kit) ? kit : undefined });
     row.warnings = r.warnings.map((w) => `${w.path}: ${w.message}`);
     if (!r.ok || !r.product) {
       row.error = r.errors.map((e) => `${e.path}: ${e.message}`).join("; ");
@@ -270,6 +274,7 @@ async function main(argv: string[]) {
       "generate-only": { type: "boolean" },
       at: { type: "string" },
       preset: { type: "string", short: "p" },
+      brand: { type: "string" },
       quality: { type: "string", short: "q" },
       force: { type: "boolean" },
       json: { type: "boolean" },
@@ -308,6 +313,28 @@ async function main(argv: string[]) {
     case "make": {
       const p = loadOrExit(arg, values);
       await makeOne(p, arg!, values);
+      return;
+    }
+    case "import": {
+      if (!arg) fail("missing <table> argument (.csv, .tsv or .xlsx)");
+      const r = importTable(arg, { outDir: values.out as string | undefined, brandKit: values.brand as string | undefined, force: Boolean(values.force) });
+      for (const p of r.products) {
+        console.log(`✓ row ${p.row}: ${path.relative(process.cwd(), p.file)}  "${p.name}"`);
+        for (const w of p.warnings) console.log(`  note: ${w}`);
+      }
+      for (const s2 of r.skipped) console.log(`– row ${s2.row} skipped: ${s2.reason}`);
+      if (r.unknownColumns.length) console.log(`! columns not used: ${r.unknownColumns.join(", ")}`);
+      let bad = 0;
+      for (const p of r.products) {
+        const v = loadProduct(p.file);
+        if (!v.ok) {
+          bad++;
+          process.stderr.write(`✗ ${path.relative(process.cwd(), p.file)}:\n${formatIssues(v)}\n`);
+        }
+      }
+      console.log(`${bad ? "✗" : "✓"} ${r.products.length - bad}/${r.products.length} product(s) valid in ${r.outDir}`);
+      console.log(`  next: opm batch ${path.relative(process.cwd(), r.outDir) || "."}`);
+      if (bad || r.products.length === 0) process.exit(1);
       return;
     }
     case "batch": {

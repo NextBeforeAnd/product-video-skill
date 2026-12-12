@@ -15,7 +15,7 @@ Work from the repository root. Build once with `npm install` (it also compiles `
    - Use the real photos as they are. Do not generate or edit product images.
    - Main photo in `images.hero`; 2-4 other angles in `images.gallery`; close-ups with a short
      caption in `images.details`.
-   - English by default; set `"language"` to `zh-CN`, `es`, `fr`, `de`, `pt`, `ru` or `ar`
+   - English by default; set `"language"` to `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `fr`, `de`, `pt`, `ru` or `ar`
      (right to left) and write the text in that language. Keep numbers and units as given.
    - Only if the user asks: `"style"` (classic, minimal, industrial, premium), `"duration"`
      (8-120 s, e.g. 15/30/60) and `"music"` (a file the user supplied; never download music).
@@ -29,7 +29,12 @@ Work from the repository root. Build once with `npm install` (it also compiles `
 6. Report the MP4 paths, their length, which scenes were used (and any `note:` lines about
    dropped shots, added spotlights or looped music), and which fields were left out.
 
-For a folder of products (`<folder>/<name>/product.json`), validate each, then run
+Before a long render, `node dist/cli.js preview <out>/<format>` gives a contact sheet of every
+scene in seconds; look at it. For platforms, `--preset tiktok|reels|shorts|instagram|facebook|listing`
+picks the formats. Each MP4 gets a `-cover.png` for thumbnails.
+
+For a spreadsheet of products, run `node dist/cli.js import <table.csv|.xlsx> --brand <brand.json> --out <folder>`
+(one row per product, `spec: Label` columns, empty cells are left out). For a folder of products (`<folder>/<name>/product.json`), validate each, then run
 `node dist/cli.js batch <folder> --out <out>` and summarize `<out>/batch-report.md`.
 
 The editable projects are in `<out>/<format>/`; after hand edits run

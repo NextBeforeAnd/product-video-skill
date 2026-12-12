@@ -39,6 +39,20 @@ Noto Sans Arabic typeface (npm: @fontsource/noto-sans-arabic 5.3.1)
   subset files are copied into the generated project together with the license
   text (fonts/LICENSE-NotoSansArabic.txt). Not included in this repository.
 
+Noto Sans JP, Noto Sans KR and Noto Sans TC typefaces
+(npm: @fontsource/noto-sans-jp, @fontsource/noto-sans-kr, @fontsource/noto-sans-tc 5.3.2)
+  Copyright Google Inc. (as stated in each package's LICENSE file).
+  SIL Open Font License 1.1.
+  Installed from npm as dependencies; for videos in Japanese, Korean or
+  Traditional Chinese, only the subset files that cover the characters used are
+  copied into the generated project together with the license text
+  (fonts/LICENSE-NotoSansJP.txt, -KR.txt, -TC.txt). Not included in this
+  repository.
+
+fflate (npm: fflate 0.8.4)
+  Reads .xlsx spreadsheets for `opm import`. MIT License,
+  Copyright (c) Arjun Barrett. https://github.com/101arrowz/fflate
+
 Puppeteer (npm: puppeteer-core 25.19.0)
   Measures text boxes in Chrome for `opm check`. Apache License 2.0.
   https://github.com/puppeteer/puppeteer
@@ -48,6 +62,7 @@ Example assets
 Everything under examples/ (product drawings, logos, product data, and the
 music loop examples/tidewren-bottle/assets/music.m4a, synthesized from code by
 scripts/make-demo-music.mjs without samples) was created for this repository.
+The test photos in tests/fixtures/photos were made from these drawings.
 The brands "Tidewren" and "Brightquill", their products and all specifications
 are fictional. The drawings and music are released under the same Apache
 License 2.0 as the source code. Text in the logos and drawings uses Inter

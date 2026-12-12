@@ -1,0 +1,8 @@
+{
+  "brand": {
+    "name": "Harbor & Pine Trading",
+    "colors": { "primary": "#23403A", "accent": "#C8553D", "background": "#F7F5F0", "text": "#1C1F1E" }
+  },
+  "style": "minimal",
+  "cta": { "headline": "Ask for our full catalog", "detail": "trade@harborpine.example" }
+}

@@ -165,7 +165,53 @@ const KNOWN_TOP = new Set([
   "style",
   "duration",
   "music",
+  "brandKit",
 ]);
+
+/** Fields a brand kit (brand.json) may set for every product that uses it. */
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots"];
+
+/**
+ * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
+ * `brand.colors` merge key by key. Paths in the kit are resolved against the kit's own folder.
+ */
+function applyKit(ctx: Ctx, raw: Record<string, unknown>, kitFile: string, where: string): Record<string, unknown> {
+  const abs = path.resolve(ctx.baseDir, kitFile);
+  if (!existsSync(abs)) {
+    ctx.err(where, `brand kit not found: "${kitFile}" (looked for ${abs})`);
+    return raw;
+  }
+  let kit: unknown;
+  try {
+    kit = JSON.parse(readFileSync(abs, "utf8"));
+  } catch (e) {
+    ctx.err(where, `${abs} is not valid JSON: ${(e as Error).message}`);
+    return raw;
+  }
+  if (!isObject(kit)) {
+    ctx.err(where, `${abs} must contain a JSON object`);
+    return raw;
+  }
+  const kitDir = path.dirname(abs);
+  const absPath = (v: unknown) => (typeof v === "string" && v.trim() && !/^[a-z]+:\/\//i.test(v) ? path.resolve(kitDir, v.trim()) : v);
+  for (const key of Object.keys(kit)) {
+    if (key !== "$schema" && !KIT_FIELDS.includes(key)) ctx.warn(`${where}.${key}`, `not a brand kit field, ignored. Kit fields: ${KIT_FIELDS.join(", ")}`);
+  }
+  const out: Record<string, unknown> = { ...raw };
+  for (const key of KIT_FIELDS) {
+    if (kit[key] === undefined) continue;
+    let v: unknown = kit[key];
+    if (key === "brand" && isObject(v)) v = { ...v, ...(v.logo !== undefined ? { logo: absPath(v.logo) } : {}) };
+    if (key === "music") v = isObject(v) ? { ...v, src: absPath(v.src) } : absPath(v);
+    if (key === "brand" && isObject(v) && isObject(raw.brand)) {
+      const colors = isObject(v.colors) || isObject(raw.brand.colors) ? { ...(isObject(v.colors) ? v.colors : {}), ...(isObject(raw.brand.colors) ? raw.brand.colors : {}) } : undefined;
+      out.brand = { ...v, ...raw.brand, ...(colors ? { colors } : {}) };
+    } else if (raw[key] === undefined || raw[key] === null) {
+      out[key] = v;
+    }
+  }
+  return out;
+}
 
 class Ctx {
   errors: Issue[] = [];
@@ -343,11 +389,18 @@ export function normalizeHex(hex: string): string {
 }
 
 /** Validate an already-parsed product object. `baseDir` is where relative asset paths are resolved. */
-export function validateProduct(raw: unknown, baseDir: string): ValidationResult {
+export function validateProduct(rawInput: unknown, baseDir: string, opts: { defaultKit?: string } = {}): ValidationResult {
   const ctx = new Ctx(path.resolve(baseDir));
-  if (!isObject(raw)) {
+  if (!isObject(rawInput)) {
     ctx.err("$", "product.json must contain a JSON object");
     return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
+  }
+  let raw = rawInput;
+  if (raw.brandKit !== undefined && raw.brandKit !== null) {
+    if (typeof raw.brandKit !== "string") ctx.err("brandKit", "must be a path to a brand.json file");
+    else raw = applyKit(ctx, raw, raw.brandKit, "brandKit");
+  } else if (opts.defaultKit) {
+    raw = applyKit(ctx, raw, opts.defaultKit, "brand.json");
   }
   for (const key of Object.keys(raw)) {
     if (!KNOWN_TOP.has(key)) ctx.warn(key, "unknown field, ignored");
@@ -605,7 +658,7 @@ export function validateProduct(raw: unknown, baseDir: string): ValidationResult
 }
 
 /** Read and validate a product.json file. Asset paths are resolved relative to the file. */
-export function loadProduct(file: string, overrides?: Record<string, unknown>): ValidationResult {
+export function loadProduct(file: string, overrides?: Record<string, unknown>, opts: { defaultKit?: string } = {}): ValidationResult {
   const abs = path.resolve(file);
   if (!existsSync(abs)) {
     return { ok: false, errors: [{ path: "$", message: `product file not found: ${abs}` }], warnings: [] };
@@ -623,7 +676,7 @@ export function loadProduct(file: string, overrides?: Record<string, unknown>): 
   if (overrides && typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
     raw = { ...raw, ...Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined)) };
   }
-  return validateProduct(raw, path.dirname(abs));
+  return validateProduct(raw, path.dirname(abs), opts);
 }
 
 export function formatIssues(result: ValidationResult): string {

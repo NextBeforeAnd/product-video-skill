@@ -9,10 +9,13 @@ Rendering happens on your machine.
 - Copy facts only from the material you were given. If a size, material, MOQ,
   certification, price or contact detail is not in the material, leave the field out.
   Do not estimate it.
-- Use the real product photos. Do not generate or edit product images.
+- Use the real product photos. Do not generate or edit product images. Photos on a plain white or
+  grey backdrop are fine: the tool crops and frames them itself.
+- When the material is a spreadsheet of many products, use `opm import` instead of writing each
+  `product.json` by hand, and put shared brand data in one `brand.json`.
 - Keep text inside the limits in `schema/product.schema.json` (`opm validate` reports anything over).
 - Write the video text in the language the user wants and set `"language"` to match:
-  `en`, `zh-CN`, `es`, `fr`, `de`, `pt`, `ru` or `ar` (Arabic is laid out right to left).
+  `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `fr`, `de`, `pt`, `ru` or `ar` (Arabic is laid out right to left).
   Do not translate facts loosely: keep numbers and units exactly as given.
 - Set `"style"` (`classic`, `minimal`, `industrial`, `premium`) and `"duration"` (for example 15, 30
   or 60 seconds) only when the user asks for a look or a length.
@@ -55,6 +58,9 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js render out/x/landscape` | Renders `out/x/landscape.mp4` |
 | `node dist/cli.js make input/product.json --out out/x --format all` | validate + generate + check + render (16:9, 9:16, 1:1) |
 | `node dist/cli.js make input/product.json --duration 15 --style minimal` | Same, as a 15 s video in the minimal style |
+| `node dist/cli.js import products.xlsx --brand brand.json --out products/` | One `product.json` per spreadsheet row; empty cells left out |
+| `node dist/cli.js preview out/x/landscape` | Still of every scene + contact sheet in seconds; look at it before rendering |
+| `node dist/cli.js make input/product.json --preset tiktok,listing` | Formats chosen by destination (9:16, 16:9, 1:1); a cover PNG next to each MP4 |
 | `node dist/cli.js batch products/ --out out/` | `make` for every `products/*/product.json`; writes `out/batch-report.md` |
 
 If `check` (or the check inside `make`) reports text that does not fit, shorten that field in

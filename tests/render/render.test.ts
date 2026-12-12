@@ -57,6 +57,24 @@ const cases: [string, Format, Record<string, unknown>?][] = [
   ["tests/fixtures/long-name/product.json", "square", { style: "premium", duration: 60 }],
   ["examples/tidewren-bottle/product.json", "portrait", { duration: 15 }],
   ["examples/tidewren-bottle/product.json", "square", { duration: 30 }],
+  // v0.4: 4:5, Japanese, Korean, Traditional Chinese, photos on plain backgrounds
+  ["examples/tidewren-bottle/product.json", "feed"],
+  ["examples/brightquill-lamp-ar/product.json", "feed"],
+  ["tests/fixtures/long-name/product.json", "feed", { duration: 60 }],
+  ["tests/fixtures/long-zh/product.json", "feed"],
+  ["tests/fixtures/minimal/product.json", "feed"],
+  ["tests/fixtures/long-ja/product.json", "landscape"],
+  ["tests/fixtures/long-ja/product.json", "portrait"],
+  ["tests/fixtures/long-ja/product.json", "square"],
+  ["tests/fixtures/long-ko/product.json", "landscape"],
+  ["tests/fixtures/long-ko/product.json", "portrait"],
+  ["tests/fixtures/long-ko/product.json", "feed"],
+  ["tests/fixtures/zh-tw/product.json", "portrait"],
+  ["tests/fixtures/zh-tw/product.json", "square"],
+  ["tests/fixtures/opaque-photos/product.json", "landscape"],
+  ["tests/fixtures/opaque-photos/product.json", "portrait"],
+  ["tests/fixtures/opaque-photos/product.json", "feed"],
+  ["tests/fixtures/opaque-photos/product.json", "square", { style: "classic" }],
 ];
 
 for (const [rel, format, overrides] of cases) {
@@ -103,6 +121,22 @@ test("render smoke: Arabic right-to-left with looped, faded music", async () => 
   const mid = level(8, 2);
   assert.ok(level(0, 0.2) < mid - 10, "fade-in");
   assert.ok(level(19.75, 0.2) < mid - 10, "fade-out");
+});
+
+test("render smoke: opm make writes a 4:5 MP4 and its cover image; preview needs no render", async () => {
+  const out = path.join(work, "make-feed");
+  const cli = path.join(root, "dist/cli.js");
+  const r = spawnSync(process.execPath, [cli, "make", "tests/fixtures/long-ja/product.json", "--format", "feed", "--duration", "12", "--quality", "draft", "--out", out, "--force"], { cwd: root, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr.slice(-3000));
+  const v = probeVideo(`${out}.mp4`);
+  assert.equal(v.width, 1080);
+  assert.equal(v.height, 1350);
+  assert.ok(Math.abs(v.duration - 12) < 0.1, `duration ${v.duration}`);
+  const cover = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", `${out}-cover.png`], { encoding: "utf8" }).stdout.trim();
+  assert.equal(cover, "1080,1350");
+  const pv = spawnSync(process.execPath, [cli, "preview", out], { cwd: root, encoding: "utf8" });
+  assert.equal(pv.status, 0, pv.stderr);
+  assert.match(pv.stdout, /contact sheet: .*contact-sheet\.jpg/);
 });
 
 test("render: long name, landscape and portrait, real MP4s", async () => {

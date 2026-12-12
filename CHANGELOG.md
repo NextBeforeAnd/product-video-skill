@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0
+
+- Spreadsheet import: `opm import products.csv|.xlsx` writes one `product.json` per row (columns
+  such as `name`, `hero`, `feature1`, `spec: Material`; empty cells are left out). `.xlsx` is read
+  without Excel, first sheet only.
+- Brand kit: a shared `brand.json` (brand, colors, style, language, labels, music, duration, cta,
+  shots) via `"brandKit"`, `import --brand`, or a `brand.json` in the folder given to `batch`.
+  Product values win; colors merge one by one.
+- Photos on plain backgrounds: FFmpeg detects a uniform backdrop, crops empty margins around the
+  product and shows the photo on a card of the same color. Cut-out PNGs are unchanged.
+- Cover image: `make` and `render` write `<format>-cover.png` next to each MP4; `opm cover` makes
+  one without rendering.
+- `opm preview`: one still per scene plus a contact sheet in a few seconds, without rendering.
+- 4:5 format (`feed`, 1080x1350) with its own layout; `--format all` now means all four formats.
+- `--preset` picks formats by destination: listing, amazon, alibaba, tiktok, reels, shorts,
+  instagram, facebook, social.
+- Japanese, Korean and Traditional Chinese (`ja`, `ko`, `zh-TW`) with Noto Sans JP, KR and TC,
+  chosen by language so shared Han characters use the right regional forms.
+- `meta.json` in each project now records scene timing and the cover moment.
+- New example `examples/catalog` (spreadsheet + brand kit).
+
 ## 0.3.0
 
 - Length control: `"duration"` in `product.json` or `--duration` (8-120 s, for example 15, 30 or 60).

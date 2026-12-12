@@ -5,11 +5,12 @@
 Open Product Motion turns the product material you already have (photos, a logo, brand colors, specs and selling points) into a short product video. It writes an editable video project and renders it to MP4 on your own computer. It is made for exporters, manufacturers and independent sellers who need clean product videos for listings, catalogs and social posts without a video team.
 
 - **Input:** one `product.json` plus a folder of images.
-- **Output:** an editable [HyperFrames](https://github.com/heygen-com/hyperframes) project (plain HTML, CSS and GSAP) and a 1080p MP4, in 16:9, 9:16 and 1:1.
-- **Languages:** English, Simplified Chinese, Spanish, French, German, Portuguese, Russian and Arabic (laid out right to left).
+- **Output:** an editable [HyperFrames](https://github.com/heygen-com/hyperframes) project (plain HTML, CSS and GSAP) and a 1080p MP4, in 16:9, 9:16, 1:1 and 4:5, plus a cover image.
+- **Languages:** English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, French, German, Portuguese, Russian and Arabic (laid out right to left).
 - **Length and look:** the default length of each shot, or a target such as 15, 30 or 60 seconds. Four style presets (`classic`, `minimal`, `industrial`, `premium`), each with its own palette and motion.
 - **Music:** optional background music that you supply, faded in and out and fitted to the video length.
-- **Batch:** one command for a whole folder of products.
+- **Batch:** import a product spreadsheet (CSV or Excel), share one brand kit, and render the whole catalog with one command.
+- **Any product photo:** cut-out PNGs float on the background; photos shot on a plain white or grey backdrop are cropped to the product and shown on a matching card.
 - **Runs locally.** No account, subscription or AI API key. Your product photos are used as they are; nothing is regenerated.
 
 | 16:9 | 9:16 |
@@ -52,7 +53,7 @@ opm-out/tidewren-bottle/
   portrait.mp4      24.5 s
 ```
 
-Add `--format all` for the 1:1 version too (`square/`, `square.mp4`). Before rendering, `make` checks every scene for text that does not fit, text outside the 9:16 safe area and low contrast, and stops if it finds a problem. A render takes one to two minutes per format on a 4-core machine.
+Add `--format all` for the 1:1 and 4:5 versions too, or `--preset tiktok` (or `listing`, `instagram` and so on) to get the formats a platform uses. Each MP4 gets a cover image next to it (`landscape-cover.png`). Before rendering, `make` checks every scene for text that does not fit, text outside the 9:16 safe area and low contrast, and stops if it finds a problem. A render takes one to two minutes per format on a 4-core machine.
 
 To make your own video, copy an example folder, replace the images and edit `product.json`:
 
@@ -93,16 +94,21 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 Only `name` and `images.hero` are required. Everything else is optional, and **anything you leave out is left out of the video**: the tool never fills in sizes, materials, MOQ, certifications or contact details. A spec row with an empty value is dropped (with a warning). Paths are relative to `product.json`. Images can be PNG, JPEG, WebP or SVG; a transparent PNG of the product looks best.
 
-Text limits (for example 90 characters for the name, 4 selling points, 6 spec rows) keep every line readable at 1080p; `validate` reports anything over a limit. Chinese characters count as two, so a Chinese name can be up to 45 characters. `validate` also warns when a photo is too small to look sharp (under 800 px on the shorter side for the main and gallery photos, 600 px for close-ups).
+Text limits (for example 90 characters for the name, 4 selling points, 6 spec rows) keep every line readable at 1080p; `validate` reports anything over a limit. Chinese, Japanese and Korean characters count as two, so a Chinese name can be up to 45 characters. `validate` also warns when a photo is too small to look sharp (under 800 px on the shorter side for the main and gallery photos, 600 px for close-ups).
 
 More fields:
 
-- `"language"`: `en` (default), `zh-CN`, `es`, `fr`, `de`, `pt`, `ru` or `ar`. It sets the fixed section titles and the fonts. Only the font files for the characters you use are copied into the project: Inter for Latin and Cyrillic, Noto Sans SC for Chinese, Noto Sans Arabic for Arabic. Arabic is laid out right to left: 16:9 and 1:1 layouts are mirrored, and 9:16 keeps its positions (so text stays in the social safe area) with right-aligned text. You write the product text in that language yourself; nothing is translated.
+- `"language"`: `en` (default), `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `fr`, `de`, `pt`, `ru` or `ar`. It sets the fixed section titles and the fonts. Only the font files for the characters you use are copied into the project: Inter for Latin and Cyrillic, Noto Sans SC, TC, JP or KR for Simplified Chinese, Traditional Chinese, Japanese or Korean (chosen by `language`, so shared Han characters get the right regional shapes), Noto Sans Arabic for Arabic. Arabic is laid out right to left: 16:9 and 1:1 layouts are mirrored, and 9:16 keeps its positions (so text stays in the social safe area) with right-aligned text. You write the product text in that language yourself; nothing is translated.
 - `"style"`: `classic` (default), `minimal`, `industrial` or `premium`. See [Styles](#styles).
 - `"duration"`: target length in seconds, 8 to 120. See [Length](#length).
 - `"music"`: background music, for example `{"src": "assets/music.mp3", "volume": 0.8, "fadeIn": 1, "fadeOut": 2, "start": 0}` or just `"assets/music.mp3"`. See [Music](#music).
+- `"brandKit"`: path to a shared `brand.json` (see [Brand kit](#brand-kit)).
 - `"labels"` replaces the fixed titles, for example `{"features": "Why buyers choose it", "gallery": "Colors"}`. Keys: `sku`, `gallery`, `closeUp`, `specs`, `features`.
 - `images.gallery`: 2 to 4 photos of the product from different angles for the gallery shot. The full field list is in [`schema/product.schema.json`](schema/product.schema.json), which editors such as VS Code use for autocomplete.
+
+### Product photos
+
+PNG cut-outs with a transparent background look best: they stand on the scene with a soft halo and shadow. Photos shot on a plain backdrop (a white or grey sweep, as most factory and marketplace photos are) also work: when FFmpeg is installed, `generate` detects the plain background, crops the empty margins around the product (keeping a small border), and shows the photo on a rounded card of the same color, so it never looks like a stray white rectangle on a colored or dark background. `generate` prints a note for each photo it crops. Busy backgrounds and lifestyle photos are used as they are, scaled to fit. Nothing is cut out with AI and the product is never redrawn.
 
 ## Shots
 
@@ -153,16 +159,61 @@ node dist/cli.js validate <product.json>
 node dist/cli.js generate <product.json> [--out DIR] [--format FORMATS] [--shots a,b,c] [--duration SECONDS] [--style STYLE] [--force]
 node dist/cli.js render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
 node dist/cli.js make <product.json> [generate options] [--quality standard] [--skip-check]
+node dist/cli.js import <products.csv|products.xlsx> [--out DIR] [--brand brand.json] [--force]
 node dist/cli.js batch <folder> [--out DIR] [generate options] [--quality standard] [--skip-check] [--generate-only]
 node dist/cli.js check <project-dir> [--json]
+node dist/cli.js preview <project-dir> [--out DIR]
+node dist/cli.js cover <project-dir> [-o FILE.png] [--at SECONDS]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
 node dist/cli.js doctor
 ```
 
-`FORMATS` is `landscape`, `portrait`, `square`, `both` (16:9 and 9:16, the default), `all`, or a comma list such as `portrait,square`.
+`FORMATS` is `landscape` (16:9), `portrait` (9:16), `square` (1:1), `feed` (4:5), `both` (16:9 and 9:16, the default), `all` (all four), or a comma list such as `portrait,feed`. Instead of `--format` you can name where the video goes with `--preset` (several are allowed, comma separated):
 
-`batch` runs `make` for every `<folder>/<name>/product.json`, writing to `<out>/<name>/`. A product with errors is reported and skipped, and the others still run. At the end it writes `batch-report.json` and `batch-report.md` (result, length, files and notes per product) and exits with code 1 if any product failed. `--duration` and `--style` apply to every product; leave them out to use each `product.json`'s own.
+| Preset | Formats | For |
+| --- | --- | --- |
+| `listing`, `amazon`, `alibaba` | 16:9, 1:1 | Product pages. Amazon accepts MP4 or MOV up to 1080p ([Amazon](https://sell.amazon.com/blog/amazon-product-video)); check each marketplace's current upload limits. |
+| `tiktok`, `reels`, `shorts` | 9:16 | TikTok, Instagram and Facebook Reels, YouTube Shorts (1080x1920) |
+| `instagram` | 9:16, 4:5 | Reels and feed posts (feed: 1080x1350) |
+| `facebook` | 4:5, 1:1 | Facebook feed |
+| `social` | 9:16, 4:5, 1:1 | Every social format |
+
+Sizes follow the platforms' published recommendations as of December 2026 ([summary](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)). Presets only choose formats; length and style stay as you set them.
+
+`make` and `render` also write a cover image next to each MP4 (`landscape-cover.png` and so on): a full-resolution frame from late in the opener, when the name and photo are on screen, for marketplace thumbnails and video covers. `cover` makes the same image from a project without rendering, at any `--at` time.
+
+`preview` writes one still per scene and a contact sheet (`<project>-preview/contact-sheet.jpg`) in a few seconds, so you can check text and photos before a full render.
+
+`import` turns a spreadsheet into product folders; see [Spreadsheet import](#spreadsheet-import).
+
+`batch` runs `make` for every `<folder>/<name>/product.json`, writing to `<out>/<name>/`. A product with errors is reported and skipped, and the others still run. At the end it writes `batch-report.json` and `batch-report.md` (result, length, files and notes per product) and exits with code 1 if any product failed. `--duration` and `--style` apply to every product; leave them out to use each `product.json`'s own. If the folder has a `brand.json`, it is the brand kit for every product that does not name its own.
+
+### Spreadsheet import
+
+`import` reads a `.csv` (comma, semicolon or tab separated), `.tsv` or `.xlsx` file (first sheet). Row 1 holds column names; every other row is one product and becomes `<out>/<folder>/product.json` (default `<out>`: a folder named after the file, next to it). Columns, in any order (names are not case sensitive):
+
+| Column | Field |
+| --- | --- |
+| `name` (required), `sku`, `tagline` | Text fields |
+| `hero`, `gallery` (paths separated by `\|`), or `gallery1`...`gallery4` | Photos, relative to the spreadsheet |
+| `detail1`, `detail1_caption`, `detail2`, `detail2_caption` | Close-ups |
+| `feature1`...`feature4`, or `features` (separated by `\|`) | Selling points |
+| `spec: Material`, `spec: Capacity`, ... | One column per spec; the text after `spec:` is the label |
+| `cta`, `cta_detail` | Call to action |
+| `brand`, `logo`, `primary`, `accent`, `background`, `text` | Brand (usually better in a brand kit) |
+| `language`, `style`, `duration`, `music`, `folder` | Per-product settings; `folder` names the output folder (default: from `sku` or `name`) |
+
+Empty cells are left out, so a product without a value for `spec: MOQ` has no MOQ row. Unknown columns are listed and ignored. Each new `product.json` is validated, and existing files are kept unless you pass `--force`.
+
+```bash
+node dist/cli.js import examples/catalog/products.csv --brand examples/catalog/brand.json --out catalog
+node dist/cli.js batch catalog --preset listing --out catalog-videos
+```
+
+### Brand kit
+
+A `brand.json` holds what every product of a brand shares: `brand` (name, logo, colors), `style`, `language`, `labels`, `music`, `duration`, `cta` and `shots`. Point to it with `"brandKit": "../brand.json"` in `product.json` (or `import --brand`), or put it in the folder you run `batch` on. Values in `product.json` win over the kit; `brand.colors` are merged color by color. Paths inside the kit are relative to the kit file.
 
 `check` exits with code 1 when any text does not fit its box even at the smallest size, or when the HyperFrames layout, lint, runtime or contrast pass reports an error. Use it after editing a project by hand.
 
@@ -214,8 +265,9 @@ All products and brands are fictional, and all their drawings, data and music we
 - [`examples/brightquill-lamp`](examples/brightquill-lamp): a different product made only by changing `product.json` and the images. It has no gallery, one close-up, three selling points, no tagline and an empty "Certification" spec, which is left out of the video.
 - [`examples/tidewren-bottle-zh`](examples/tidewren-bottle-zh): the bottle in Chinese. Only `product.json` is new; it uses the English example's images.
 - [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar): the lamp in Arabic, right to left, in the `industrial` style with no brand colors set.
+- [`examples/catalog`](examples/catalog): a fictional distributor's spreadsheet (`products.csv`) and brand kit (`brand.json`), for `import` and `batch`.
 
-`npm run examples` renders all four in all three formats, plus 15 s and 60 s versions and one video per style. `scripts/rasterize-art.mjs` rebuilds the example PNGs from the SVG drawings in `examples/*/art/`.
+`npm run examples` renders the four product examples in 16:9, 9:16, 1:1 and 4:5, plus 15 s and 60 s versions, one video per style and the catalog, each with a cover image. `scripts/rasterize-art.mjs` rebuilds the example PNGs from the SVG drawings in `examples/*/art/`.
 
 ## Tests
 
@@ -224,7 +276,7 @@ npm test             # unit tests: validation, missing fields, bad paths, image 
 npm run test:render  # end to end: HyperFrames layout check, text-fit measurement in Chrome, real MP4 renders (minutes)
 ```
 
-The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, and 15 and 30 second versions. They run in all formats that apply, and one Arabic render with looped music checks the audio track and its fades. They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
+The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, 15 and 30 second versions, Japanese, Korean and Traditional Chinese products with long text, and photos on white and grey backdrops. They run in all formats that apply (4:5 included), one Arabic render with looped music checks the audio track and its fades, and one `make` checks the 4:5 MP4, its cover image and `preview`. They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
 
 ## Platform status
 
@@ -238,11 +290,13 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 
 ## Limits
 
-- Languages: the eight listed above. Traditional Chinese, Japanese, Korean, Hebrew, Hindi and Thai are not supported yet. Product text is not translated for you.
-- Arabic layout was checked by the automated layout tests and by eye on the example; it has not been reviewed by a native reader.
+- Languages: the eleven listed above. Hebrew, Hindi, Thai and Vietnamese are not supported yet. Product text is not translated for you.
+- Arabic, Japanese and Korean layouts were checked by the automated layout tests and by eye; they have not been reviewed by native readers.
+- Photo backgrounds are detected only when they are plain (one even color at the edges); nothing is cut out with AI. Photo handling needs FFmpeg; without it photos are used as they are.
+- Excel: `.xlsx` only (not the old `.xls`), first sheet, cell values only.
 - Music only: no voice-over and no sound effects. Music is not beat-matched to the cuts.
 - Four style presets with seven scene types. Layouts adapt to the amount of text but are not free-form.
-- Output is 1080p (1920x1080, 1080x1920, 1080x1080) at 30 fps.
+- Output is 1080p (1920x1080, 1080x1920, 1080x1080, 1080x1350) at 30 fps.
 - Not planned for now: hosted service, accounts, online editor, voice-over, template marketplace.
 
 ## License
@@ -254,4 +308,6 @@ Source code and example assets: [Apache License 2.0](LICENSE). Third-party softw
 - [Inter](https://github.com/rsms/inter) by The Inter Project Authors (SIL Open Font License 1.1), installed from npm via `@fontsource/inter`.
 - [Noto Sans SC](https://github.com/notofonts/noto-cjk) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-sc`.
 - [Noto Sans Arabic](https://github.com/notofonts/arabic) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-arabic`.
+- [Noto Sans JP, KR and TC](https://github.com/notofonts/noto-cjk) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-jp`, `-kr` and `-tc`.
+- [fflate](https://github.com/101arrowz/fflate) (MIT) unzips `.xlsx` files for `import`.
 - [Puppeteer](https://github.com/puppeteer/puppeteer) (Apache-2.0) measures text in Chrome for `check`.
