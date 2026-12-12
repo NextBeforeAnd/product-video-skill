@@ -16,6 +16,7 @@ import { PRESETS } from "./presets.ts";
 import { importTable } from "./import.ts";
 import { detectShop, importShop } from "./shop.ts";
 import { readTable } from "./table.ts";
+import { serveView, writeView } from "./view.ts";
 import { coverFromProject, coverFromVideo, previewProject, readMeta } from "./preview.ts";
 
 const VERSION: string = JSON.parse(
@@ -40,6 +41,7 @@ Usage:
   opm doctor
   opm shots [product.json]
   opm init [product.json]
+  opm view [folder] [--port 4173] [--no-serve]
   opm mcp
 
 Commands:
@@ -57,6 +59,8 @@ Commands:
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
+  view       Read-only page of the videos, covers, scene timelines, preview frames and batch report in a
+             folder (default opm-out): writes opm-view.html there and serves it on 127.0.0.1.
   mcp        Run as an MCP server over stdio, so AI tools can make videos on this machine.
 
 Shots: ${SHOT_IDS.join(", ")}
@@ -487,6 +491,8 @@ async function main(argv: string[]) {
       jobs: { type: "string", short: "j" },
       "retry-failed": { type: "boolean" },
       offline: { type: "boolean" },
+      port: { type: "string" },
+      "no-serve": { type: "boolean" },
       quality: { type: "string", short: "q" },
       force: { type: "boolean" },
       json: { type: "boolean" },
@@ -604,6 +610,24 @@ async function main(argv: string[]) {
         const mark = a ? (a.available ? "✓" : "–") : " ";
         console.log(`${mark} ${id.padEnd(9)} ${String(s.duration).padStart(4)}s  ${s.title.padEnd(20)} needs: ${s.needs}${a && !a.available ? `  (${a.reason})` : ""}`);
       }
+      return;
+    }
+    case "view": {
+      const folder = arg ?? values.out ?? "opm-out";
+      const { file, data } = writeView(folder);
+      console.log(`✓ ${file}  (${data.items.filter((i) => i.video).length} video(s), ${data.items.filter((i) => i.project).length} project(s))`);
+      if (values["no-serve"]) return;
+      const want = values.port === undefined ? 4173 : Number(values.port);
+      if (!Number.isInteger(want) || want < 0 || want > 65535) fail(`--port must be a port number, got "${values.port}"`);
+      let s;
+      try {
+        s = await serveView(folder, want);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE" || values.port !== undefined) throw e;
+        s = await serveView(folder, 0);
+      }
+      console.log(`  open ${s.url} (read-only, this computer only). Ctrl+C to stop.`);
+      await new Promise<void>((resolve) => process.once("SIGINT", () => { s.server.close(); resolve(); }));
       return;
     }
     case "mcp": {

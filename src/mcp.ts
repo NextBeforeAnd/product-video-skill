@@ -369,6 +369,18 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
+    "review_page",
+    {
+      title: "Write a review page",
+      description:
+        "Write opm-view.html into an output folder: a read-only page with every video, its cover, scene timeline, preview frames, " +
+        "GIF/WebM exports and the batch report. The user opens the file in a browser; nothing on it changes a file.",
+      inputSchema: { folder: z.string().describe("Output folder, e.g. the --out of make or batch") },
+    },
+    async (a, extra) => textResult(await runOpm(["view", abs(a.folder), "--no-serve"], { signal: extra.signal })),
+  );
+
+  server.registerTool(
     "doctor",
     {
       title: "Check this machine",

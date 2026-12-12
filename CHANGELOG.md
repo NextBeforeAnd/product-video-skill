@@ -3,7 +3,11 @@
 ## Unreleased
 
 - `opm mcp`: a local MCP server over stdio with tools to write, validate, preview, check, render,
-  import and batch-render product videos. Long renders send progress notifications.
+  import and batch-render product videos, and write a review page. Long renders send progress
+  notifications.
+- `opm view [folder]`: a read-only review page of an output folder (videos, covers, clickable scene
+  timeline, preview frames, exports, batch report; filters by format and language). Writes
+  `opm-view.html` and serves the folder on 127.0.0.1 with seeking support.
 
 ## 0.5.0
 

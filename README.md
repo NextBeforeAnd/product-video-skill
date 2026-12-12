@@ -244,6 +244,8 @@ node dist/cli.js cover <project-dir> [-o FILE.png] [--at SECONDS]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
 node dist/cli.js doctor
+node dist/cli.js view [folder] [--port 4173] [--no-serve]
+node dist/cli.js mcp
 ```
 
 `FORMATS` is `landscape` (16:9), `portrait` (9:16), `square` (1:1), `feed` (4:5), `both` (16:9 and 9:16, the default), `all` (all four), or a comma list such as `portrait,feed`. Instead of `--format` you can name where the video goes with `--preset` (several are allowed, comma separated):
@@ -268,6 +270,10 @@ Generate options also include `--lang LANGS` (see [Several languages](#several-l
 `make` and `render` also write a cover image next to each MP4 (`landscape-cover.png` and so on): a full-resolution frame from late in the opener, when the name and photo are on screen, for marketplace thumbnails and video covers. `cover` makes the same image from a project without rendering, at any `--at` time.
 
 `preview` writes one still per scene and a contact sheet (`<project>-preview/contact-sheet.jpg`) in a few seconds, so you can check text and photos before a full render.
+
+`view` makes a read-only review page of an output folder (default `opm-out`): every video with its cover, a scene timeline you can click to jump to a scene, preview frames, GIF and WebM files, and the batch report, with filters by format and language. It writes `opm-view.html` into the folder, which also works when opened as a file, and serves the folder on `http://127.0.0.1:4173/` until you press Ctrl+C (`--no-serve` only writes the file). The server answers only this computer, only reads files, and only serves videos, images and pages inside the folder. Nothing on the page edits or deletes anything.
+
+![Review page](docs/images/review-page.jpg)
 
 `import` turns a spreadsheet into product folders; see [Spreadsheet import](#spreadsheet-import).
 
@@ -364,7 +370,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so an AI app that supports MCP servers can make videos on your machine. It starts no network service; each tool runs the same `opm` commands described above.
 
-Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `import_products`, `batch_render` and `doctor`. Long renders send progress notifications when the app asks for them.
+Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `import_products`, `batch_render`, `review_page` and `doctor`. Long renders send progress notifications when the app asks for them.
 
 Add it to an app that reads an `mcpServers` JSON config (for example Claude Desktop), with the absolute path of your clone:
 

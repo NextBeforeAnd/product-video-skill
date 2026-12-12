@@ -19,7 +19,7 @@ test("MCP server: lists its tools, saves and validates a product, generates a pr
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     assert.deepEqual(tools, [
       "batch_render", "check_project", "cover_image", "doctor", "generate_project", "import_products",
-      "init_product", "list_shots", "make_video", "preview_project", "render_project", "validate_product", "write_product",
+      "init_product", "list_shots", "make_video", "preview_project", "render_project", "review_page", "validate_product", "write_product",
     ]);
     const info = client.getServerVersion();
     assert.equal(info?.name, "open-product-motion");
@@ -47,6 +47,10 @@ test("MCP server: lists its tools, saves and validates a product, generates a pr
     r = await client.callTool({ name: "generate_project", arguments: { product: path.join(dir, "product.json"), out, format: "portrait", duration: 15 } });
     assert.ok(!r.isError, text(r));
     assert.ok(existsSync(path.join(out, "index.html")), text(r));
+
+    r = await client.callTool({ name: "review_page", arguments: { folder: dir } });
+    assert.ok(!r.isError, text(r));
+    assert.ok(existsSync(path.join(dir, "opm-view.html")));
 
     // A mistake comes back as a tool error with opm's message, and the server keeps running.
     r = await client.callTool({ name: "validate_product", arguments: { product: path.join(dir, "missing.json") } });

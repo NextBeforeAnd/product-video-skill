@@ -245,6 +245,8 @@ node dist/cli.js cover <工程目录> [-o FILE.png] [--at 秒数]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
 node dist/cli.js doctor
+node dist/cli.js view [folder] [--port 4173] [--no-serve]
+node dist/cli.js mcp
 ```
 
 `画幅` 可以是 `landscape`（16:9）、`portrait`（9:16）、`square`（1:1）、`feed`（4:5）、`both`（横版和竖版，默认）、`all`（全部四种），或逗号分隔的列表，例如 `portrait,feed`。也可以不写 `--format`，用 `--preset` 按投放平台选择（可以用逗号写多个）：
@@ -269,6 +271,10 @@ generate 的选项还包括 `--lang`（见[多语言](#多语言)）和 `--fps 2
 `make` 和 `render` 会在每个 MP4 旁边生成一张封面图（例如 `landscape-cover.png`）：取自开场镜头后段、产品名和产品图都已出现的一帧，原始分辨率，可用作商品页缩略图和视频封面。`cover` 不用渲染视频就能从工程生成同样的封面，`--at` 可以指定任意时间点。
 
 `preview` 几秒内为每个镜头生成一张静帧和一张总览图（`<工程>-preview/contact-sheet.jpg`），完整渲染前就能先检查文字和图片。
+
+`view` 为输出文件夹（默认 `opm-out`）生成一个只读预览页：每条视频和它的封面、可点击跳转的镜头时间轴、预览帧、GIF 和 WebM 文件、批量报告，并可按画幅和语言筛选。它会在文件夹里写一个 `opm-view.html`（直接双击打开也能看），同时在 `http://127.0.0.1:4173/` 提供这个文件夹，按 Ctrl+C 结束（`--no-serve` 只写文件）。这个服务只接受本机访问，只读文件，只提供文件夹里的视频、图片和页面。页面上没有任何编辑或删除功能。
+
+![只读预览页](docs/images/review-page.jpg)
 
 `import` 把表格转成产品文件夹，见[表格导入](#表格导入)。
 
@@ -365,7 +371,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` 会在本机通过 stdio 运行一个 [Model Context Protocol](https://modelcontextprotocol.io) 服务，支持 MCP 的 AI 应用就能直接在你的电脑上出片。它不开任何网络服务，每个工具调用的都是上面介绍的 `opm` 命令。
 
-工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`import_products`、`batch_render` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
+工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`import_products`、`batch_render`、`review_page` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
 
 在读取 `mcpServers` JSON 配置的应用里（例如 Claude Desktop）加入下面的内容，路径换成你本地仓库的绝对路径：
 

@@ -44,6 +44,9 @@ generated `product.json` before rendering. For a spreadsheet of products, run `n
 `node dist/cli.js batch <folder> --out <out>` (add `--jobs 2` on a 4+ core machine) and summarize
 `<out>/batch-report.md`; after fixing failures, rerun with `--retry-failed`.
 
+To let the user look through the results, `node dist/cli.js view <out> --no-serve` writes a read-only
+`<out>/opm-view.html` (videos, covers, scene timeline, batch report); give them that path.
+
 The editable projects are in `<out>/<format>/`; after hand edits run
 `node dist/cli.js check <out>/<format>` and `node dist/cli.js render <out>/<format>`.
 More detail and ready-made prompts: `docs/agents.md`.
