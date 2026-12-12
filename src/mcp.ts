@@ -97,14 +97,16 @@ const genShape = {
   style: z.enum(STYLE_IDS as unknown as [string, ...string[]]).optional(),
   shots: z.string().optional().describe("Comma list of shots in order, e.g. intro,clips,gallery,features,outro"),
   lang: z.string().optional().describe(`Languages from the product's translations: one code, a comma list, or "all". Codes: ${LANGUAGES.join(", ")}`),
+  versions: z.string().optional().describe('Versions from the product\'s "versions": "all" (default: main plus every version), "main", or a comma list of names'),
   force: z.boolean().optional().describe("Overwrite an existing output folder"),
 };
 
 const renderShape = {
   quality: z.enum(["draft", "standard", "high"]).optional(),
   fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]).optional(),
-  resolution: z.enum(["1080p", "1440p", "4k"]).optional().describe("1440p and 4k work for 16:9, 9:16 and 1:1, not 4:5"),
+  resolution: z.enum(["1080p", "1440p", "4k"]).optional().describe("1440p and 4k: 16:9 2560x1440 / 3840x2160, 9:16 1440x2560 / 2160x3840, 1:1 1440 / 2160, 4:5 1440x1800 / 2160x2700"),
   export: z.array(z.enum(["gif", "webm"])).optional().describe("Extra files next to each MP4"),
+  skip_qc: z.boolean().optional().describe("Skip the check after rendering (black or frozen frames, loudness, platform length limits)"),
 };
 
 function genArgs(a: Record<string, unknown>): string[] {
@@ -119,11 +121,13 @@ function genArgs(a: Record<string, unknown>): string[] {
   s("--style", a.style);
   s("--shots", a.shots);
   s("--lang", a.lang);
+  s("--versions", a.versions);
   s("--quality", a.quality);
   s("--fps", a.fps);
   s("--resolution", a.resolution);
   if (Array.isArray(a.export) && a.export.length) s("--export", a.export.join(","));
   if (a.force) out.push("--force");
+  if (a.skip_qc) out.push("--skip-qc");
   return out;
 }
 
@@ -356,6 +360,7 @@ export function createServer(): McpServer {
         ...renderShape,
         jobs: z.number().int().min(1).max(16).optional().describe("Products rendered at the same time"),
         retry_failed: z.boolean().optional(),
+        changed_only: z.boolean().optional().describe("Skip products whose files and options did not change since the last batch in this output folder"),
         generate_only: z.boolean().optional(),
       },
     },
@@ -363,8 +368,29 @@ export function createServer(): McpServer {
       const args = ["batch", abs(a.folder), ...genArgs(a)];
       if (a.jobs) args.push("--jobs", String(a.jobs));
       if (a.retry_failed) args.push("--retry-failed");
+      if (a.changed_only) args.push("--changed-only");
       if (a.generate_only) args.push("--generate-only");
       return textResult(await runOpm(args, { signal: extra.signal, onProgress: progressFor(extra) }));
+    },
+  );
+
+  server.registerTool(
+    "check_video",
+    {
+      title: "Check a rendered video",
+      description:
+        "Check finished MP4s for black or frozen stretches, a flat first frame, loudness and true peak, and the length and size limits of the platforms in preset. " +
+        "make_video and batch_render already run this after each render.",
+      inputSchema: {
+        videos: z.array(z.string()).min(1).describe("MP4 paths"),
+        preset: z.string().optional().describe("Platforms to check limits for, a comma list of presets, e.g. tiktok,instagram"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (a, extra) => {
+      const args = ["qc", ...a.videos.map((v) => abs(v))];
+      if (a.preset) args.push("--preset", a.preset);
+      return textResult(await runOpm(args, { signal: extra.signal }));
     },
   );
 
@@ -374,7 +400,7 @@ export function createServer(): McpServer {
       title: "Write a review page",
       description:
         "Write opm-view.html into an output folder: a read-only page with every video, its cover, scene timeline, preview frames, " +
-        "GIF/WebM exports and the batch report. The user opens the file in a browser; nothing on it changes a file.",
+        "GIF/WebM exports, subtitles, post text and the batch report, and side-by-side playback of 2-4 videos to compare versions. The user opens the file in a browser; nothing on it changes a file.",
       inputSchema: { folder: z.string().describe("Output folder, e.g. the --out of make or batch") },
     },
     async (a, extra) => textResult(await runOpm(["view", abs(a.folder), "--no-serve"], { signal: extra.signal })),

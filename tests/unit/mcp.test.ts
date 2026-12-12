@@ -18,7 +18,7 @@ test("MCP server: lists its tools, saves and validates a product, generates a pr
   try {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     assert.deepEqual(tools, [
-      "batch_render", "check_project", "cover_image", "doctor", "generate_project", "import_products",
+      "batch_render", "check_project", "check_video", "cover_image", "doctor", "generate_project", "import_products",
       "init_product", "list_shots", "make_video", "preview_project", "render_project", "review_page", "validate_product", "write_product",
     ]);
     const info = client.getServerVersion();
