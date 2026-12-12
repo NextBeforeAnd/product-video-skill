@@ -42,7 +42,7 @@ export interface DetailImage extends ResolvedImage {
   caption?: string;
 }
 
-export const LANGUAGES = ["en", "zh-CN", "es", "fr", "de", "pt", "ru", "ar"] as const;
+export const LANGUAGES = ["en", "zh-CN", "zh-TW", "ja", "ko", "es", "fr", "de", "pt", "ru", "ar"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 /** Languages written right to left. */
@@ -73,6 +73,9 @@ export interface Labels {
 export const DEFAULT_LABELS: Record<Language, Labels> = {
   en: { sku: "SKU", closeUp: "Close-up", specs: "Specifications", features: "Key features", gallery: "Every angle" },
   "zh-CN": { sku: "型号", closeUp: "细节特写", specs: "规格参数", features: "产品卖点", gallery: "多角度展示" },
+  "zh-TW": { sku: "型號", closeUp: "細節特寫", specs: "規格參數", features: "產品賣點", gallery: "多角度展示" },
+  ja: { sku: "型番", closeUp: "ディテール", specs: "仕様", features: "主な特長", gallery: "あらゆる角度から" },
+  ko: { sku: "모델명", closeUp: "디테일", specs: "사양", features: "주요 특징", gallery: "다양한 각도" },
   es: { sku: "Modelo", closeUp: "En detalle", specs: "Especificaciones", features: "Ventajas clave", gallery: "Desde cada ángulo" },
   fr: { sku: "Réf.", closeUp: "En détail", specs: "Fiche technique", features: "Points forts", gallery: "Sous tous les angles" },
   de: { sku: "Art.-Nr.", closeUp: "Im Detail", specs: "Technische Daten", features: "Vorteile", gallery: "Aus jedem Winkel" },
@@ -199,7 +202,7 @@ function optString(ctx: Ctx, obj: Record<string, unknown>, key: string, p: strin
       p,
       w === s.length
         ? `is ${s.length} characters; the limit is ${max} so it fits on screen. Shorten it.`
-        : `is too long to fit on screen (${w} width units, Chinese characters count as 2; the limit is ${max}). Shorten it.`,
+        : `is too long to fit on screen (${w} width units, Chinese, Japanese and Korean characters count as 2; the limit is ${max}). Shorten it.`,
     );
   }
   return s;

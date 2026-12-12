@@ -10,6 +10,8 @@ import { generateProject, OpmError, HYPERFRAMES_VERSION, type GeneratedProject }
 import { renderProject, probeVideo, runHyperframes, checkProject, type Quality, type CheckReport } from "./render.ts";
 import type { Format } from "./template.ts";
 import { measureFit } from "./fit.ts";
+import { PRESETS } from "./presets.ts";
+import { coverFromProject, coverFromVideo, previewProject, readMeta } from "./preview.ts";
 
 const VERSION: string = JSON.parse(
   readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8"),
@@ -19,12 +21,14 @@ const HELP = `Open Product Motion ${VERSION}: product data in, editable video pr
 
 Usage:
   opm validate <product.json>
-  opm generate <product.json> [--out DIR] [--format landscape|portrait|square|both|all] [--shots a,b,c]
+  opm generate <product.json> [--out DIR] [--format landscape|portrait|square|feed|both|all] [--preset NAME] [--shots a,b,c]
                [--duration 15|30|60] [--style classic|minimal|industrial|premium] [--force]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
   opm make <product.json> [generate options] [--quality standard] [--skip-check]
   opm batch <folder> [--out DIR] [generate options] [--quality standard] [--skip-check] [--generate-only]
   opm check <project-dir> [--json]
+  opm preview <project-dir> [--out DIR]
+  opm cover <project-dir> [-o FILE.png] [--at SECONDS]
   opm doctor
   opm shots [product.json]
   opm init [product.json]
@@ -37,6 +41,8 @@ Commands:
   batch      Run make for every <folder>/*/product.json. Keeps going after a failure and writes
              batch-report.json and batch-report.md to the output folder.
   check      Layout, text overflow, safe-area and contrast check of a generated project. Exit code 1 on errors.
+  preview    Still frame of every scene plus a contact sheet, in seconds, without rendering.
+  cover      Cover image (PNG) from a project without rendering. make and render also write one.
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
@@ -44,6 +50,8 @@ Commands:
 Shots: ${SHOT_IDS.join(", ")} (longer --duration adds one spotlight scene per feature)
 Styles: ${STYLE_IDS.map((id) => `${id} (${STYLES[id].description})`).join("\n        ")}
 Languages: ${LANGUAGES.join(", ")}
+Formats: landscape (16:9), portrait (9:16), square (1:1), feed (4:5)
+Presets: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.note})`).join("\n         ")}
 --duration: ${MIN_DURATION}-${MAX_DURATION} seconds; shots are dropped or added and stretched to fit.
 Renders with hyperframes@${HYPERFRAMES_VERSION} on this machine. No account or API key needed.`;
 
@@ -96,21 +104,34 @@ function loadOrExit(file: string | undefined, values: Record<string, unknown> = 
   return r.product;
 }
 
-function parseFormats(v: string | undefined): Format[] {
+function parseFormats(v: string | undefined, preset?: string): Format[] {
+  if (preset !== undefined) {
+    const names = preset.split(",").map((x) => x.trim()).filter(Boolean);
+    const out: Format[] = [];
+    for (const name of names) {
+      const p = PRESETS[name];
+      if (!p) fail(`unknown --preset "${name}". Available: ${Object.keys(PRESETS).join(", ")}`);
+      for (const f of p.formats) if (!out.includes(f)) out.push(f);
+    }
+    if (v) for (const f of parseFormats(v)) if (!out.includes(f)) out.push(f);
+    return out;
+  }
   const alias: Record<string, Format[]> = {
     both: ["landscape", "portrait"],
-    all: ["landscape", "portrait", "square"],
+    all: ["landscape", "portrait", "square", "feed"],
     landscape: ["landscape"],
     "16:9": ["landscape"],
     portrait: ["portrait"],
     "9:16": ["portrait"],
     square: ["square"],
     "1:1": ["square"],
+    feed: ["feed"],
+    "4:5": ["feed"],
   };
   const out: Format[] = [];
   for (const part of (v ?? "both").split(",").map((x) => x.trim()).filter(Boolean)) {
     const fs = alias[part];
-    if (!fs) fail(`--format must be landscape, portrait, square, both, all or a comma list (got "${part}")`);
+    if (!fs) fail(`--format must be landscape, portrait, square, feed, both, all, a --preset name or a comma list (got "${part}")`);
     for (const f of fs) if (!out.includes(f)) out.push(f);
   }
   return out;
@@ -135,7 +156,7 @@ function defaultOut(productFile: string): string {
 }
 
 function generateAll(product: Product, productFile: string, values: Record<string, unknown>, outDir?: string): GeneratedProject[] {
-  const formats = parseFormats(values.format as string | undefined);
+  const formats = parseFormats(values.format as string | undefined, values.preset as string | undefined);
   const out = outDir ?? (values.out as string | undefined) ?? defaultOut(productFile);
   const shots = parseShots(values.shots as string | undefined);
   return formats.map((format, i) => {
@@ -161,6 +182,7 @@ async function makeOne(product: Product, productFile: string, values: Record<str
     const file = await renderProject(g.dir, { output: `${g.dir}.mp4`, quality: parseQuality(values.quality as string | undefined) });
     report(file);
     files.push(file);
+    files.push(writeCover(g.dir, file));
   }
   return { projects, files };
 }
@@ -179,7 +201,7 @@ interface BatchRow {
 async function batch(folder: string, values: Record<string, unknown>): Promise<boolean> {
   const root = path.resolve(folder);
   if (!existsSync(root) || !statSync(root).isDirectory()) fail(`${root} is not a folder`);
-  parseFormats(values.format as string | undefined);
+  parseFormats(values.format as string | undefined, values.preset as string | undefined);
   parseShots(values.shots as string | undefined);
   parseQuality(values.quality as string | undefined);
   const items = readdirSync(root, { withFileTypes: true })
@@ -246,6 +268,8 @@ async function main(argv: string[]) {
       duration: { type: "string", short: "d" },
       style: { type: "string" },
       "generate-only": { type: "boolean" },
+      at: { type: "string" },
+      preset: { type: "string", short: "p" },
       quality: { type: "string", short: "q" },
       force: { type: "boolean" },
       json: { type: "boolean" },
@@ -278,6 +302,7 @@ async function main(argv: string[]) {
       const out = values.output ?? `${path.resolve(arg).replace(/[\\/]+$/, "")}.mp4`;
       const file = await renderProject(arg, { output: out, quality: parseQuality(values.quality) });
       report(file);
+      writeCover(arg, file);
       return;
     }
     case "make": {
@@ -294,6 +319,20 @@ async function main(argv: string[]) {
       if (!arg) fail("missing <project-dir> argument");
       const ok = await fullCheck(path.resolve(arg), Boolean(values.json));
       if (!ok) process.exit(1);
+      return;
+    }
+    case "preview": {
+      if (!arg) fail("missing <project-dir> argument");
+      const r = await previewProject(arg, values.out as string | undefined);
+      console.log(`✓ ${r.frames.length} frame(s) in ${r.dir}\n  contact sheet: ${r.sheet}`);
+      return;
+    }
+    case "cover": {
+      if (!arg) fail("missing <project-dir> argument");
+      const out = values.output ?? `${path.resolve(arg).replace(/[\\/]+$/, "")}-cover.png`;
+      const at = values.at === undefined ? undefined : Number(values.at);
+      if (at !== undefined && !Number.isFinite(at)) fail(`--at must be a number of seconds`);
+      console.log(`✓ ${await coverFromProject(arg, out, at)}`);
       return;
     }
     case "doctor": {
@@ -364,6 +403,20 @@ async function fullCheck(dir: string, json = false): Promise<boolean> {
   if (bad.length) ok = false;
   if (!json) process.stderr.write(ok ? "✓ check passed\n" : "✗ check failed\n");
   return ok;
+}
+
+/** Cover PNG next to the MP4, taken from the rendered video at the project's cover moment. */
+function writeCover(projectDir: string, video: string): string {
+  let at = 2.5;
+  try {
+    at = readMeta(projectDir).coverAt;
+  } catch {
+    // projects from older versions have no cover time; use a moment inside the opener
+  }
+  const out = video.replace(/\.mp4$/i, "") + "-cover.png";
+  coverFromVideo(video, at, out);
+  console.log(`✓ ${out}  (cover)`);
+  return out;
 }
 
 function report(file: string) {

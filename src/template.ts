@@ -4,14 +4,15 @@ import { readableOn, rgba, inkOn, luminance, mix } from "./color.ts";
 import type { Scene } from "./plan.ts";
 import { STYLES, styleMotion } from "./styles.ts";
 
-export type Format = "landscape" | "portrait" | "square";
+export type Format = "landscape" | "portrait" | "square" | "feed";
 export const FORMATS: Record<Format, { width: number; height: number; label: string }> = {
   landscape: { width: 1920, height: 1080, label: "16:9" },
   portrait: { width: 1080, height: 1920, label: "9:16" },
   square: { width: 1080, height: 1080, label: "1:1" },
+  feed: { width: 1080, height: 1350, label: "4:5" },
 };
 
-/** Pick a value per format: [16:9, 9:16, 1:1]. */
+/** Pick a value per format: [16:9, 9:16, 1:1]. 4:5 uses the 1:1 value (same width, more height). */
 function by<T>(f: Format, landscape: T, portrait: T, square: T): T {
   return f === "landscape" ? landscape : f === "portrait" ? portrait : square;
 }
@@ -22,6 +23,14 @@ export interface AssetMap {
   logo?: string;
   details: string[];
   gallery: string[];
+  /** Background color of photos shot on a plain background, by asset path; they are framed on a card. */
+  photoBg?: Record<string, string>;
+}
+
+/** Class and style that put an opaque photo on a card of its own background color. */
+function onCard(a: AssetMap, src: string): string {
+  const bg = a.photoBg?.[src];
+  return bg ? ` on-card" style="--photo-bg:${bg}` : "";
 }
 
 export interface RenderInput {
@@ -73,7 +82,7 @@ function logoBlock(p: Product, a: AssetMap, cls: string): string {
 }
 
 function heroFrame(a: AssetMap, cls: string, alt: string): string {
-  return `<div class="hero-frame ${cls}"><div class="halo"></div><div class="floor"></div><img class="product-img" src="${esc(a.hero)}" alt="${esc(alt)}" /></div>`;
+  return `<div class="hero-frame ${cls}"><div class="halo"></div><div class="floor"></div><img class="product-img${onCard(a, a.hero)}" src="${esc(a.hero)}" alt="${esc(alt)}" /></div>`;
 }
 
 // ---------------------------------------------------------------- shots
@@ -112,7 +121,7 @@ function detail(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
     return c ? `<figcaption><span class="num">${pad2(i)}</span>${fit("span", "caption", c, max, Math.max(28, min - 2), lines, 1.2)}</figcaption>` : "";
   };
   const card = (src: string, i: number) =>
-    `<div class="detail-card"><img class="product-img" src="${esc(src)}" alt="${esc(p.details[i]?.caption ?? p.name + " detail")}" /></div>`;
+    `<div class="detail-card${onCard(a, src)}"><img class="product-img" src="${esc(src)}" alt="${esc(p.details[i]?.caption ?? p.name + " detail")}" /></div>`;
   const srcs = a.details.slice(0, 2);
   // 16:9 puts each caption beside/below its card. 9:16 keeps all text in the upper safe area,
   // so captions form a numbered list above the cards.
@@ -192,10 +201,11 @@ function features(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
 }
 
 function outro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
-  const L = f !== "portrait";
+  // 9:16 and 4:5 have room for the product under the closing text.
+  const L = f === "landscape" || f === "square";
   const html = `
     <div class="outro-bg"></div>
-    ${L ? "" : `<div class="hero-frame outro-hero"><div class="halo"></div><img class="product-img" src="${esc(a.hero)}" alt="${esc(p.name)}" /></div>`}
+    ${L ? "" : `<div class="hero-frame outro-hero"><div class="halo"></div><img class="product-img${onCard(a, a.hero)}" src="${esc(a.hero)}" alt="${esc(p.name)}" /></div>`}
     <div class="outro-copy">
       ${logoBlock(p, a, "outro-logo")}
       ${fit("h2", "outro-name", p.name, by(f, 50, 44, 44), 30, 2, 1.15)}
@@ -226,7 +236,7 @@ function gallery(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
     </header>
     <div class="gallery-frame">
       <div class="halo"></div><div class="floor"></div>
-      ${imgs.map((src, i) => `<img class="product-img gallery-img g${i + 1}" src="${esc(src)}" alt="${esc(p.name)} view ${i + 1}" />`).join("\n      ")}
+      ${imgs.map((src, i) => `<img class="product-img gallery-img g${i + 1}${onCard(a, src)}" src="${esc(src)}" alt="${esc(p.name)} view ${i + 1}" />`).join("\n      ")}
     </div>
     <div class="gallery-dots">${imgs.map((_, i) => `<span class="dot d${i + 1}"></span>`).join("")}</div>`;
   const motion = [
@@ -354,6 +364,10 @@ function baseCss(p: Product, f: Format, families: string[]): string {
       .gallery-frame .gallery-img { position: absolute; inset: 0; }
       .gallery-dots { position: absolute; display: flex; gap: 18px; }
       .gallery-dots .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--primary); opacity: 0.35; }
+      /* Photos shot on a plain background sit on a card of that color instead of floating. */
+      .product-img.on-card { background: var(--photo-bg); border-radius: var(--photo-radius, 28px); box-shadow: 0 30px 60px ${rgba(shadow, dark ? 0.45 : 0.12)}; }
+      .hero-frame:has(.on-card) .halo, .hero-frame:has(.on-card) .floor, .gallery-frame:has(.on-card) .halo, .gallery-frame:has(.on-card) .floor { display: none; }
+      .detail-card.on-card { background: var(--photo-bg); }
       .spot-copy { position: absolute; display: flex; flex-direction: column; gap: 26px; }
       .spot-num { font-size: 96px; line-height: 1; font-weight: 800; color: var(--accent-ink); letter-spacing: -0.02em; }
       .spot-of { font-size: 40px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
@@ -362,6 +376,9 @@ ${dark ? `      .brand-logo:not(.logo-text) { background: #FFFFFF; padding: 10px
       :lang(ar) .scene * { letter-spacing: 0 !important; }
       :lang(zh) .eyebrow, :lang(zh) .spec-label { letter-spacing: 0.02em; }
       :lang(zh) .fit { line-break: strict; word-break: keep-all; overflow-wrap: anywhere; }
+      :lang(ja) .eyebrow, :lang(ja) .spec-label, :lang(ko) .eyebrow, :lang(ko) .spec-label { letter-spacing: 0.02em; }
+      :lang(ja) .fit { line-break: strict; word-break: normal; overflow-wrap: anywhere; }
+      :lang(ko) .fit { word-break: keep-all; overflow-wrap: anywhere; }
 `;
 }
 
@@ -426,6 +443,31 @@ function squareCss(): string {
       .spot-copy { left: 70px; top: 70px; width: 940px; height: 440px; justify-content: center; gap: 18px; }
       .spot-num { font-size: 80px; }
       .spot-hero { left: 220px; top: 500px; width: 640px; height: 560px; }
+`;
+}
+
+/** 4:5 starts from the 1:1 layout and uses the extra 270 px of height. */
+function feedCss(): string {
+  return `
+      /* 4:5 layout */
+      .brand-logo { top: 70px; }
+      .intro-copy { top: 170px; height: 440px; }
+      .intro-hero { left: 150px; top: 600px; width: 780px; height: 700px; }
+      .scene-head { top: 70px; }
+      .detail-grid { top: 270px; height: 1010px; }
+      .detail-grid.count-1 .detail-card { height: 800px; }
+      .detail-grid.count-2 .detail-card { height: 760px; }
+      .specs-panel { left: 70px; top: 70px; width: 940px; height: auto; justify-content: flex-start; }
+      .specs-hero { left: 240px; top: 800px; width: 600px; height: 500px; }
+      .spec-row { grid-template-columns: 260px 1fr; }
+      .feature-grid { top: 270px; height: 1010px; gap: 28px; }
+      .feature-card { min-height: 160px; }
+      .outro-copy { top: 90px; height: 600px; }
+      .outro-hero { left: 210px; top: 680px; width: 660px; height: 600px; }
+      .outro-hero .halo { background: rgba(255, 255, 255, 0.1); }
+      .gallery-frame { left: 90px; top: 270px; width: 900px; height: 980px; }
+      .spot-copy { top: 90px; height: 500px; }
+      .spot-hero { left: 190px; top: 610px; width: 700px; height: 680px; }
 `;
 }
 
@@ -557,7 +599,7 @@ ${motion.join("\n")}
     );
   }
   const families = input.fonts?.families ?? [];
-  const layout = by(f, landscapeCss(), portraitCss(), squareCss());
+  const layout = f === "feed" ? squareCss() + feedCss() : by(f, landscapeCss(), portraitCss(), squareCss());
   files["index.html"] = `<!doctype html>
 <!-- Generated by Open Product Motion. Edit freely: colors live in :root below, each scene is a file in compositions/. -->
 <html lang="${p.language}" dir="${rtl ? "rtl" : "ltr"}">

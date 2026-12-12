@@ -1,0 +1,26 @@
+{
+  "language": "ja",
+  "name": "トレイルフラスク750 真空断熱ステンレスボトル 結露しにくい二重構造",
+  "sku": "TW-TF750-TL",
+  "tagline": "二重壁の真空構造で、冷たさも温かさも一日中そのまま保ちます",
+  "brand": { "name": "Tidewren" },
+  "images": {
+    "hero": "../../../examples/tidewren-bottle/assets/hero.png",
+    "details": [
+      { "src": "../../../examples/tidewren-bottle/assets/detail-cap.png", "caption": "持ち運びに便利なハンドル付きのスチール製キャップ" },
+      { "src": "../../../examples/tidewren-bottle/assets/detail-seal.png", "caption": "シリコン製パッキンで逆さにしても漏れにくい" }
+    ]
+  },
+  "features": [
+    "二重壁真空断熱で保冷二十四時間",
+    "滑りにくいパウダーコーティング仕上げ",
+    "氷が入れやすい広口タイプ",
+    "五百本からロゴの名入れに対応"
+  ],
+  "specs": [
+    { "label": "容量", "value": "750 ミリリットル" },
+    { "label": "素材", "value": "18-8 ステンレス鋼（食品グレード）" },
+    { "label": "保温・保冷", "value": "保冷24時間、保温12時間" }
+  ],
+  "cta": { "headline": "サンプルを無料でお申し込みください", "detail": "sales@tidewren.example" }
+}

@@ -13,12 +13,22 @@ interface FontFamily {
   skipLatin: boolean;
 }
 
-/** Families in CSS fallback order. Each one is only shipped when the text needs it. */
-const FAMILIES: FontFamily[] = [
-  { family: "Inter", pkg: "@fontsource/inter", license: "LICENSE-Inter.txt", skipLatin: false },
-  { family: "Noto Sans Arabic", pkg: "@fontsource/noto-sans-arabic", license: "LICENSE-NotoSansArabic.txt", skipLatin: true },
-  { family: "Noto Sans SC", pkg: "@fontsource/noto-sans-sc", license: "LICENSE-NotoSansSC.txt", skipLatin: true },
-];
+const INTER: FontFamily = { family: "Inter", pkg: "@fontsource/inter", license: "LICENSE-Inter.txt", skipLatin: false };
+const ARABIC: FontFamily = { family: "Noto Sans Arabic", pkg: "@fontsource/noto-sans-arabic", license: "LICENSE-NotoSansArabic.txt", skipLatin: true };
+
+/** One CJK family per video, chosen by language, so Han characters get the right regional forms. */
+const CJK: Record<string, FontFamily> = {
+  sc: { family: "Noto Sans SC", pkg: "@fontsource/noto-sans-sc", license: "LICENSE-NotoSansSC.txt", skipLatin: true },
+  tc: { family: "Noto Sans TC", pkg: "@fontsource/noto-sans-tc", license: "LICENSE-NotoSansTC.txt", skipLatin: true },
+  jp: { family: "Noto Sans JP", pkg: "@fontsource/noto-sans-jp", license: "LICENSE-NotoSansJP.txt", skipLatin: true },
+  kr: { family: "Noto Sans KR", pkg: "@fontsource/noto-sans-kr", license: "LICENSE-NotoSansKR.txt", skipLatin: true },
+};
+
+/** Families in CSS fallback order for a language. Each one is only shipped when the text needs it. */
+function familyOrder(language: string): FontFamily[] {
+  const cjk = language === "ja" ? CJK.jp! : language === "ko" ? CJK.kr! : language === "zh-TW" ? CJK.tc! : CJK.sc!;
+  return [INTER, ARABIC, cjk];
+}
 
 /** True when the text has characters Inter cannot draw (CJK, full-width forms and the like). */
 export function needsCjkFont(text: string): boolean {
@@ -69,7 +79,7 @@ export interface PreparedFonts {
  * Copy only the font subset files that cover the characters in `text` into `<projectDir>/fonts/`
  * (Inter's Latin subset always, since numbers and badges use it) and return the @font-face CSS.
  */
-export function prepareFonts(text: string, projectDir: string): PreparedFonts {
+export function prepareFonts(text: string, projectDir: string, language = "en"): PreparedFonts {
   const codes = new Set<number>();
   for (const ch of text + "0123456789") codes.add(ch.codePointAt(0)!);
   const fontDir = path.join(projectDir, "fonts");
@@ -77,7 +87,7 @@ export function prepareFonts(text: string, projectDir: string): PreparedFonts {
   const rules: string[] = [];
   const families: string[] = [];
   const covered = (c: Chunk, code: number) => c.ranges.some(([lo, hi]) => code >= lo && code <= hi);
-  for (const fam of FAMILIES) {
+  for (const fam of familyOrder(language)) {
     let used = false;
     for (const weight of WEIGHTS) {
       for (const c of chunks(fam.pkg, weight)) {

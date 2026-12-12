@@ -94,7 +94,7 @@ test("Chinese text counts double width against the limits", async () => {
   assert.equal(textWidth("保温水壶"), 8);
   const r = validateProduct({ name: "保".repeat(46), images: { hero: "assets/hero.png" } }, heroDir);
   assert.equal(r.ok, false);
-  assert.match(r.errors[0]!.message, /Chinese characters count as 2/);
+  assert.match(r.errors[0]!.message, /Chinese, Japanese and Korean characters count as 2/);
   assert.equal(validateProduct({ name: "保".repeat(45), images: { hero: "assets/hero.png" } }, heroDir).ok, true);
 });
 
@@ -108,7 +108,7 @@ test("language sets default labels; labels can be overridden", () => {
   assert.equal(en.product!.labels.features, "Why buyers choose it");
   assert.equal(en.product!.labels.specs, "Specifications");
   assert.ok(en.warnings.some((w) => w.path === "labels.bogus"));
-  assert.equal(validateProduct({ name: "X", language: "ja", images: { hero: "assets/hero.png" } }, heroDir).ok, false);
+  assert.equal(validateProduct({ name: "X", language: "th", images: { hero: "assets/hero.png" } }, heroDir).ok, false);
 });
 
 test("gallery needs at least two images", () => {

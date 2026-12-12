@@ -7,6 +7,7 @@ import { buildComposition, FORMATS, type AssetMap, type Format } from "./templat
 import { prepareFonts, screenText } from "./fonts.ts";
 import { planScenes } from "./plan.ts";
 import { MusicError, prepareMusic } from "./music.ts";
+import { preparePhoto } from "./photos.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -69,18 +70,26 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
   }
   for (const sub of ["assets", "fonts", "vendor"]) mkdirSync(path.join(dir, sub), { recursive: true });
 
+  const notes = [...plan.notes];
+  const photoBg: Record<string, string> = {};
+  const photo = (abs: string, base: string, label: string) => {
+    const r = preparePhoto(abs, path.join(dir, "assets"), base);
+    if (r.background) photoBg[r.src] = r.background;
+    if (r.trimmed) notes.push(`${label}: cropped the plain ${r.background} background around the product`);
+    return r.src;
+  };
   const assets: AssetMap = {
-    hero: copyAsset(product.hero.absPath, path.join(dir, "assets"), "hero"),
-    details: product.details.map((d, i) => copyAsset(d.absPath, path.join(dir, "assets"), `detail-${i + 1}`)),
-    gallery: product.gallery.map((g, i) => copyAsset(g.absPath, path.join(dir, "assets"), `gallery-${i + 1}`)),
+    hero: photo(product.hero.absPath, "hero", "images.hero"),
+    details: product.details.map((d, i) => photo(d.absPath, `detail-${i + 1}`, `images.details[${i}]`)),
+    gallery: product.gallery.map((g, i) => photo(g.absPath, `gallery-${i + 1}`, `images.gallery[${i}]`)),
+    photoBg,
   };
   if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
 
   copyFileSync(pkgFile("gsap", "dist/gsap.min.js"), path.join(dir, "vendor", "gsap.min.js"));
 
   const fps = opts.fps ?? 30;
-  const fonts = prepareFonts(screenText(product), dir);
-  const notes = [...plan.notes];
+  const fonts = prepareFonts(screenText(product), dir, product.language);
   let music;
   if (product.music) {
     try {
@@ -115,7 +124,23 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
       2,
     ) + "\n",
   );
-  writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ id: slug, name: product.name }, null, 2) + "\n");
+  let start = 0;
+  const timeline = plan.scenes.map((sc) => {
+    const row = { id: sc.id, shot: sc.shot, start: +start.toFixed(3), duration: sc.duration };
+    start += sc.duration;
+    return row;
+  });
+  const first = plan.scenes[0]!;
+  // Cover frame: late in the opener, when the name and photo are in and before it fades out.
+  const coverAt = +Math.max(0.5, first.duration - 0.6).toFixed(2);
+  writeFileSync(
+    path.join(dir, "meta.json"),
+    JSON.stringify(
+      { id: slug, name: product.name, format: opts.format, style: product.style, language: product.language, duration, coverAt, scenes: timeline },
+      null,
+      2,
+    ) + "\n",
+  );
   writeFileSync(
     path.join(dir, "hyperframes.json"),
     JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" } }, null, 2) + "\n",

@@ -37,6 +37,7 @@ export const STYLES: Record<StyleId, StyleDef> = {
     ease: { "power3.out": "power2.out", "power3.inOut": "power2.inOut", "back.out(2)": "power2.out", "back.out(1.6)": "power2.out" },
     css: `
       /* style: minimal */
+      :root { --photo-radius: 10px; }
       .halo { opacity: 0.4; }
       .eyebrow { background: transparent; color: var(--accent-ink); padding: 0; border-radius: 0; letter-spacing: 0.18em; font-size: 26px; }
       .title, .head-name, .outro-name { font-weight: 600; letter-spacing: -0.01em; }
@@ -63,6 +64,7 @@ export const STYLES: Record<StyleId, StyleDef> = {
     },
     css: `
       /* style: industrial */
+      :root { --photo-radius: 3px; }
       .scene { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 60px 60px; }
       .halo { border-radius: 6%; }
       .eyebrow { border-radius: 2px; letter-spacing: 0.14em; }
@@ -85,6 +87,7 @@ export const STYLES: Record<StyleId, StyleDef> = {
     ease: { "power2.out": "power3.out", "power3.out": "expo.out", "power3.inOut": "expo.inOut", "back.out(2)": "expo.out", "back.out(1.6)": "expo.out" },
     css: `
       /* style: premium */
+      :root { --photo-radius: 4px; }
       .halo { background: radial-gradient(closest-side, var(--glow), transparent); }
       .eyebrow { background: transparent; color: var(--accent-ink); border: 2px solid var(--accent-ink); letter-spacing: 0.24em; font-weight: 400; }
       .title, .head-name, .outro-name { font-weight: 600; letter-spacing: 0; }

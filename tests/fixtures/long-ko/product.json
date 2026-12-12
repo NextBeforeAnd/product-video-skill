@@ -1,0 +1,19 @@
+{
+  "language": "ko",
+  "style": "premium",
+  "name": "트레일플라스크 750 진공 단열 스테인리스 텀블러 이중벽 구조",
+  "tagline": "이중벽 진공 구조로 하루 종일 차갑게, 따뜻하게 유지합니다",
+  "brand": { "name": "Tidewren" },
+  "images": { "hero": "../../../examples/tidewren-bottle/assets/hero.png" },
+  "features": [
+    "이중벽 진공 단열로 24시간 보냉",
+    "미끄럼 방지 파우더 코팅 마감",
+    "얼음을 넣기 쉬운 넓은 입구",
+    "500개부터 로고 인쇄 가능"
+  ],
+  "specs": [
+    { "label": "용량", "value": "750 밀리리터" },
+    { "label": "소재", "value": "18/8 스테인리스 스틸" }
+  ],
+  "cta": { "headline": "무료 샘플을 신청하세요" }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Trailflask 750 photographed on plain backgrounds",
+  "style": "industrial",
+  "brand": { "name": "Tidewren" },
+  "images": {
+    "hero": "../photos/bottle-on-white.jpg",
+    "gallery": ["../photos/bottle-on-white.jpg", "../photos/lamp-on-grey.jpg"],
+    "details": [{ "src": "../photos/lamp-on-grey.jpg", "caption": "Grey studio backdrop, cropped automatically" }]
+  },
+  "features": ["White and grey backdrops become cards", "Empty margins are cropped"],
+  "specs": [{ "label": "Photos", "value": "JPEG, no transparency" }]
+}
