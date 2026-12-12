@@ -56,15 +56,20 @@ export function englishNumber(n: number): string {
 
 /** Units as words, for voices that would spell them out letter by letter. */
 const UNITS: Partial<Record<Language, Record<string, string>>> = {
-  en: { mm: "millimeters", cm: "centimeters", m: "meters", ml: "milliliters", mL: "milliliters", l: "liters", L: "liters", g: "grams", kg: "kilograms", lb: "pounds", lbs: "pounds", oz: "ounces", W: "watts", V: "volts", mAh: "milliamp hours", h: "hours", min: "minutes", pcs: "pieces", "°C": "degrees Celsius", "°F": "degrees Fahrenheit", "%": "percent" },
-  "zh-CN": { mm: "毫米", cm: "厘米", m: "米", ml: "毫升", mL: "毫升", l: "升", L: "升", g: "克", kg: "千克", W: "瓦", V: "伏", mAh: "毫安时", h: "小时", min: "分钟", pcs: "件", "°C": "摄氏度", "%": "%" },
+  en: { mm: "millimeters", cm: "centimeters", m: "meters", ml: "milliliters", mL: "milliliters", l: "liters", L: "liters", g: "grams", kg: "kilograms", lb: "pounds", lbs: "pounds", oz: "ounces", W: "watts", V: "volts", A: "amps", mAh: "milliamp hours", h: "hours", min: "minutes", pcs: "pieces", "°C": "degrees Celsius", "°F": "degrees Fahrenheit", "%": "percent" },
+  "zh-CN": { mm: "毫米", cm: "厘米", m: "米", ml: "毫升", mL: "毫升", l: "升", L: "升", g: "克", kg: "千克", W: "瓦", V: "伏", A: "安", mAh: "毫安时", h: "小时", min: "分钟", pcs: "件", "°C": "摄氏度", "%": "%" },
 };
+
+const RANGE: Partial<Record<Language, string>> = { en: " to ", "zh-CN": "至", "zh-TW": "至", ja: "から", ko: "에서 ", es: " a ", fr: " à ", de: " bis ", pt: " a ", ru: " до ", ar: " إلى " };
 
 /** Numbers and units as a voice should say them: "750 ml" is "seven hundred fifty milliliters". */
 export function sayNumbers(text: string, lang: Language): string {
   const units = UNITS[lang] ?? UNITS[lang === "zh-TW" ? "zh-CN" : "en"]!;
-  let t = text.replace(/(\d+)\/(\d+)/g, "$1 $2").replace(/(\d)\s*(mAh|mm|cm|ml|mL|kg|lbs|lb|oz|pcs|min|°C|°F|%|m|l|L|g|W|V|h)(?![A-Za-z])/g, (_, d: string, u: string) => `${d} ${units[u] ?? u}`);
-  if (lang === "zh-CN" || lang === "zh-TW") t = t.replace(/(\d) (毫米|厘米|米|毫升|升|克|千克|瓦|伏|毫安时|小时|分钟|件|摄氏度|%)/g, "$1$2");
+  let t = text
+    .replace(/(\d)\s*[–—-]\s*(\d)/g, `$1${RANGE[lang] ?? " "}$2`)
+    .replace(/\s+\/\s+/g, ", ")
+    .replace(/(\d+)\/(\d+)/g, "$1 $2").replace(/(\d)\s*(mAh|mm|cm|ml|mL|kg|lbs|lb|oz|pcs|min|°C|°F|%|m|l|L|g|W|V|A|h)(?![A-Za-z])/g, (_, d: string, u: string) => `${d} ${units[u] ?? u}`);
+  if (lang === "zh-CN" || lang === "zh-TW") t = t.replace(/(\d) (毫米|厘米|米|毫升|升|克|千克|瓦|伏|安|毫安时|小时|分钟|件|摄氏度|%)/g, "$1$2");
   if (lang !== "en") return t;
   const whole = (m: string) => {
     const n = Number(m.replace(/,/g, ""));

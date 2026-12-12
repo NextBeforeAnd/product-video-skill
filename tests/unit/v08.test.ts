@@ -94,6 +94,8 @@ test("spoken text: numbers and units in words, symbols and addresses left out; s
   assert.equal(voice.spoken("18/8 steel, 2.5 kg, 1,200 mAh", "en"), "eighteen eight steel, two point five kilograms, one thousand two hundred milliamp hours");
   assert.equal(voice.spoken("容量 750 ml，18/8 不锈钢", "zh-CN"), "容量 750毫升，18 8 不锈钢");
   assert.equal(voice.spoken("Mail sales@tidewren.example now", "en"), "Mail now");
+  assert.equal(voice.spoken("3000–5000 K, 5 V / 3 A", "en"), "three thousand to five thousand K, five volts, three amps");
+  assert.equal(voice.spoken("3000–5000 كلفن", "ar"), "3000 إلى 5000 كلفن");
   assert.deepEqual(voice.sentences("One. Two! 三。四？ Version 2.5 is out"), ["One.", "Two!", "三。", "四？", "Version 2.5 is out"]);
   const l = voice.lines("Capacity 750 ml. Visit https://x.example", "en");
   assert.deepEqual(l, [
