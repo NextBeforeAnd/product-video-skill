@@ -761,8 +761,8 @@ npm run test:render  # 端到端：HyperFrames 布局检查、在 Chrome 里测�
 | 平台 | 状态 |
 | --- | --- |
 | Linux（Ubuntu 24.04、Node 22、FFmpeg 6.1、Chrome） | 已验证：单元测试、全部渲染测试和演示视频都在这里跑过，CI 也在 Ubuntu 上跑两套测试。 |
-| macOS（GitHub Actions `macos-latest`，Apple 芯片的 macOS 26） | 已在 CI 机器上验证渲染：每次推送都会跑单元测试、渲染冒烟测试（中文和阿拉伯文布局检查、文字测量、一条带音乐的阿拉伯文渲染）和一次完整的 `make`，均通过。没有在真实 Mac 上人工试过。 |
-| Windows（GitHub Actions `windows-latest`，Windows Server 2025） | 与 macOS 相同：单元测试、渲染冒烟测试和完整 `make` 在 CI 机器上通过。没有在真实 Windows 电脑上人工试过。 |
+| macOS（GitHub Actions `macos-latest`，Apple 芯片的 macOS 26） | 已在 CI 机器上验证渲染：每次推送都会跑单元测试、渲染冒烟测试（中文和阿拉伯文布局检查、文字测量、一条带音乐的阿拉伯文渲染）一次完整的 `make`，以及一次用系统语音（Samantha）配音的 `make`，均通过。没有在真实 Mac 上人工试过。 |
+| Windows（GitHub Actions `windows-latest`，Windows Server 2025） | 与 macOS 相同：单元测试、渲染冒烟测试、完整 `make` 和一次用 Windows 语音（Microsoft David）配音的 `make` 在 CI 机器上通过。没有在真实 Windows 电脑上人工试过。 |
 
 CI 渲染出的 MP4 作为工作流附件保留 90 天。
 
