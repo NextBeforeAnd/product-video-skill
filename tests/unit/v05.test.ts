@@ -64,7 +64,7 @@ test("v0.5 fields report mistakes clearly", () => {
   }
 });
 
-test("translations: text is laid over the product, images and numbers stay; --lang picks one", () => {
+test("translations: text is laid over the product, images and numbers stay; --lang picks one", { skip: !hasFfmpeg && "needs ffprobe" }, () => {
   assert.deepEqual(mergeTranslation({ specs: [{ label: "A", value: "1" }, { label: "B", value: "2" }], name: "x" }, { specs: [{ label: "甲" }], name: "y" }), {
     specs: [{ label: "甲", value: "1" }],
     name: "y",
@@ -250,7 +250,7 @@ test("export: GIF and WebM from an MP4", { skip: !hasFfmpeg && "needs ffmpeg" },
   rmSync(dir, { recursive: true });
 });
 
-test("CLI: --lang all writes one project per language; batch --retry-failed runs only what failed", () => {
+test("CLI: --lang all writes one project per language; batch --retry-failed runs only what failed", { skip: !hasFfmpeg && "needs ffmpeg" }, () => {
   const out = tmp();
   const g = opm("generate", "examples/tidewren-bottle-plus/product.json", "--lang", "all", "--format", "square", "--out", out, "--force");
   assert.equal(g.status, 0, g.stderr);
