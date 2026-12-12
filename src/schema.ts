@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import path from "node:path";
+import { isTemplateRef, resolveTemplateRef } from "./templates.ts";
 import { SHOT_IDS, type ShotId } from "./shots.ts";
 import { contrast } from "./color.ts";
 import { STYLES, STYLE_IDS, type StyleId } from "./styles.ts";
@@ -356,7 +357,7 @@ const KNOWN_TOP = new Set([
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -380,7 +381,17 @@ function applyKit(ctx: Ctx, raw: Record<string, unknown>, kitFile: string, where
     return raw;
   }
   const kitDir = path.dirname(abs);
-  const absPath = (v: unknown) => (typeof v === "string" && v.trim() && !/^[a-z]+:\/\//i.test(v) ? path.resolve(kitDir, v.trim()) : v);
+  const absPath = (v: unknown) => {
+    if (isTemplateRef(v)) {
+      try {
+        return resolveTemplateRef(v, kitDir);
+      } catch (e) {
+        ctx.err(where, (e as Error).message);
+        return undefined;
+      }
+    }
+    return typeof v === "string" && v.trim() && !/^[a-z]+:\/\//i.test(v) ? path.resolve(kitDir, v.trim()) : v;
+  };
   for (const key of Object.keys(kit)) {
     if (key !== "$schema" && !KIT_FIELDS.includes(key)) ctx.warn(`${where}.${key}`, `not a brand kit field, ignored. Kit fields: ${KIT_FIELDS.join(", ")}`);
   }
@@ -398,6 +409,7 @@ function applyKit(ctx: Ctx, raw: Record<string, unknown>, kitFile: string, where
     if (key === "bumpers" && isObject(v)) {
       v = Object.fromEntries(Object.entries(v).map(([k, b]) => [k, isObject(b) ? { ...b, src: absPath(b.src) } : absPath(b)]));
     }
+    if (key === "customScenes" && Array.isArray(v)) v = v.map((c) => (isObject(c) && c.file !== undefined ? { ...c, file: absPath(c.file) } : c));
     if (key === "certs" && Array.isArray(v)) v = v.map((c) => (isObject(c) && c.image !== undefined ? { ...c, image: absPath(c.image) } : c));
     if (key === "brand" && isObject(v) && isObject(raw.brand)) {
       const colors = isObject(v.colors) || isObject(raw.brand.colors) ? { ...(isObject(v.colors) ? v.colors : {}), ...(isObject(raw.brand.colors) ? raw.brand.colors : {}) } : undefined;
@@ -552,10 +564,10 @@ function resolveImage(ctx: Ctx, raw: unknown, p: string, role?: keyof typeof MIN
   return img;
 }
 
-function parseColors(ctx: Ctx, raw: unknown, base: BrandColors, style: StyleId): BrandColors {
+function parseColors(ctx: Ctx, raw: unknown, base: BrandColors, style: StyleId, themeName?: string): BrandColors {
   const colors = { ...base };
   if (raw === undefined || raw === null) {
-    ctx.warn("brand.colors", `not set; using the ${style} style palette`);
+    ctx.warn("brand.colors", themeName ? `not set; using the colors of the theme ${themeName}` : `not set; using the ${style} style palette`);
     return colors;
   }
   if (!isObject(raw)) {
@@ -620,6 +632,37 @@ export interface ValidateOptions {
   keep?: string[];
 }
 
+/**
+ * Team template references ("@acme/harbor", "@acme" for its brand kit) in the fields that take a
+ * file, turned into absolute paths before anything else reads them.
+ */
+function resolveRefs(ctx: Ctx, raw: Record<string, unknown>): Record<string, unknown> {
+  const fix = (v: unknown, where: string): unknown => {
+    if (!isTemplateRef(v)) return v;
+    try {
+      return resolveTemplateRef(v, ctx.baseDir);
+    } catch (e) {
+      ctx.err(where, (e as Error).message);
+      return undefined;
+    }
+  };
+  const src = (v: unknown, where: string): unknown => (isObject(v) ? { ...v, src: fix(v.src, `${where}.src`) } : fix(v, where));
+  const out: Record<string, unknown> = { ...raw };
+  if (raw.brandKit !== undefined) out.brandKit = fix(raw.brandKit, "brandKit");
+  if (raw.theme !== undefined) out.theme = fix(raw.theme, "theme");
+  if (raw.music !== undefined) out.music = src(raw.music, "music");
+  if (isObject(raw.brand)) {
+    const b: Record<string, unknown> = { ...raw.brand };
+    if (b.logo !== undefined) b.logo = fix(b.logo, "brand.logo");
+    if (isObject(b.fonts)) b.fonts = Object.fromEntries(Object.entries(b.fonts).map(([k, f]) => [k, fix(f, `brand.fonts.${k}`)]));
+    out.brand = b;
+  }
+  if (isObject(raw.bumpers)) out.bumpers = Object.fromEntries(Object.entries(raw.bumpers).map(([k, b]) => [k, src(b, `bumpers.${k}`)]));
+  if (Array.isArray(raw.customScenes)) out.customScenes = raw.customScenes.map((c, i) => (isObject(c) ? { ...c, file: fix(c.file, `customScenes[${i}].file`) } : c));
+  if (Array.isArray(raw.versions)) out.versions = raw.versions.map((v, i) => (isObject(v) ? { ...v, ...(v.theme !== undefined ? { theme: fix(v.theme, `versions[${i}].theme`) } : {}), ...(v.music !== undefined ? { music: src(v.music, `versions[${i}].music`) } : {}) } : v));
+  return out;
+}
+
 /** Validate an already-parsed product object. `baseDir` is where relative asset paths are resolved. */
 export function validateProduct(rawInput: unknown, baseDir: string, opts: ValidateOptions = {}): ValidationResult {
   const ctx = new Ctx(path.resolve(baseDir));
@@ -627,7 +670,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     ctx.err("$", "product.json must contain a JSON object");
     return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
   }
-  let raw = rawInput;
+  let raw = resolveRefs(ctx, rawInput);
   if (raw.brandKit !== undefined && raw.brandKit !== null) {
     if (typeof raw.brandKit !== "string") ctx.err("brandKit", "must be a path to a brand.json file");
     else raw = applyKit(ctx, raw, raw.brandKit, "brandKit");
@@ -716,7 +759,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   } else {
     brandName = optString(ctx, brand, "name", "brand.name", LIMITS.brandName);
     logo = resolveImage(ctx, brand.logo, "brand.logo", "logo");
-    colors = parseColors(ctx, brand.colors, palette, style);
+    colors = parseColors(ctx, brand.colors, palette, style, theme?.colors ? (theme.theme.name ?? "file") : undefined);
     for (const key of Object.keys(brand)) if (!["name", "logo", "colors", "fonts", "look"].includes(key)) ctx.warn(`brand.${key}`, "unknown field, ignored");
     if (brand.fonts !== undefined && brand.fonts !== null) {
       if (!isObject(brand.fonts)) ctx.err("brand.fonts", 'must be an object like {"heading": "fonts/Brand-Bold.woff2", "body": "fonts/Brand.woff2"}');

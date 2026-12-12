@@ -1,0 +1,10 @@
+{
+  "brand": {
+    "name": "Tidewren",
+    "logo": "logo.png"
+  },
+  "theme": "../themes/harbor.json",
+  "music": { "src": "../music/loop.m4a", "volume": 0.7, "fadeIn": 1, "fadeOut": 2 },
+  "bumpers": { "close": { "src": "../bumpers/logo-sting.mp4", "duration": 2.5 } },
+  "hashtags": ["Tidewren"]
+}

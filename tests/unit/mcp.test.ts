@@ -18,8 +18,8 @@ test("MCP server: lists its tools, saves and validates a product, generates a pr
   try {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     assert.deepEqual(tools, [
-      "batch_render", "check_project", "check_video", "cover_image", "doctor", "generate_project", "import_products",
-      "init_product", "list_shots", "make_video", "preview_project", "render_project", "review_page", "validate_product", "write_product",
+      "batch_render", "check_project", "check_video", "cover_image", "distribution_pack", "doctor", "generate_project", "import_products",
+      "init_product", "list_shots", "list_templates", "make_video", "preview_project", "render_project", "review_page", "shop_pull", "validate_product", "write_product",
     ]);
     const info = client.getServerVersion();
     assert.equal(info?.name, "open-product-motion");

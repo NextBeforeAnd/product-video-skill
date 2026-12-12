@@ -13,7 +13,7 @@ import { analyzePhoto } from "./photos.ts";
 import { MusicError, prepareMusic } from "./music.ts";
 import { preparePhoto } from "./photos.ts";
 import { prepareCustomScene } from "./custom.ts";
-import { buildCues, postText, toSrt, toVtt } from "./publish.ts";
+import { buildCues, postData, postText, toSrt, toVtt } from "./publish.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -241,6 +241,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
   writeFileSync(path.join(dir, "captions.srt"), toSrt(cues));
   writeFileSync(path.join(dir, "captions.vtt"), toVtt(cues));
   writeFileSync(path.join(dir, "post.txt"), postText(product));
+  writeFileSync(path.join(dir, "post.json"), JSON.stringify(postData(product), null, 2) + "\n");
   writeFileSync(
     path.join(dir, "hyperframes.json"),
     JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" } }, null, 2) + "\n",

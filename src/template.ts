@@ -1223,7 +1223,9 @@ export function buildComposition(input: RenderInput): Composition {
   };
 
   const rtl = RTL_LANGUAGES.includes(p.language);
-  const exit = EXITS[th?.transition ?? "lift"]?.replace("x:-120", rtl ? "x:120" : "x:-120");
+  // In 9:16 the text sits at the edge of the platforms' safe area, so a scene that slides out would
+  // pass over it: there it fades out in place.
+  const exit = f === "portrait" && th?.transition === "slide" ? EXITS.fade : EXITS[th?.transition ?? "lift"]?.replace("x:-120", rtl ? "x:120" : "x:-120");
   lineScale = p.language === "ar" ? 1.22 : 1;
   const files: Record<string, string> = {};
   const mounts: string[] = [];

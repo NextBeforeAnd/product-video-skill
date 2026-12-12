@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { writeFileSync, existsSync, readFileSync, readdirSync, mkdirSync, statSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Product } from "./schema.ts";
+import { loadProduct, validateProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Product } from "./schema.ts";
 import { STYLES, STYLE_IDS } from "./styles.ts";
 import { SHOTS, SHOT_IDS, shotAvailability, type ShotId } from "./shots.ts";
 import { generateProject, OpmError, HYPERFRAMES_VERSION, type GeneratedProject } from "./project.ts";
@@ -20,6 +20,10 @@ import { serveView, writeView } from "./view.ts";
 import { qcLines, qcVideo, type QcResult } from "./quality.ts";
 import { fingerprint, readState, writeState } from "./state.ts";
 import { coverFromProject, coverFromVideo, previewProject, readMeta } from "./preview.ts";
+import { buildPack, PACK_PLATFORMS, PACK_PLATFORM_IDS } from "./pack.ts";
+import { parseEvery, pullShop, readShopConfig, type PullResult } from "./shopapi.ts";
+import { changedTables, clearTableProducts, readWatchState, recordTable, sameSnapshot, scanProducts, snapshot, writeWatchState } from "./watch.ts";
+import { addTemplate, checkFiles, listTemplates, newTemplate, readManifest, removeTemplate, templateItems, updateTemplates, MANIFEST } from "./templates.ts";
 
 const VERSION: string = JSON.parse(
   readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8"),
@@ -37,6 +41,12 @@ Usage:
   opm make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
   opm import <products.csv|.xlsx|Shopify or WooCommerce export> [--out DIR] [--brand brand.json] [--offline] [--force]
   opm batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--changed-only] [--skip-check] [--generate-only]
+  opm watch <folder> [--out DIR] [batch options] [--interval 3] [--settle 5] [--once] [--pack PLATFORMS]
+  opm shop pull <shop.json> [--offline]
+  opm shop sync <shop.json> [--every 15m] [batch options] [--pack PLATFORMS]
+  opm pack <output-folder> [--platforms tiktok,reels,shorts,...] [--out DIR] [--zip]
+  opm template add <git URL|.zip|folder> [--global] [--ref TAG] [--force]
+  opm template list | update [NAME] | remove NAME | check <folder> | new <folder> [--name NAME] [--from product.json]
   opm check <project-dir> [--json]
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
@@ -57,6 +67,18 @@ Commands:
              into a folder per product with a product.json. Shop photos are downloaded (--offline: not).
   batch      Run make for every <folder>/*/product.json. Keeps going after a failure and writes
              batch-report.json and batch-report.md to the output folder.
+  watch      Watch a folder: when a product folder (or a product spreadsheet) is added or changed,
+             make its videos (batch --changed-only) once its files stop changing. Ctrl+C to stop.
+  shop       pull: products straight from a Shopify or WooCommerce store into product folders, kept
+             in step with the store. sync: pull, then make videos for the products that changed;
+             with --every, again at that interval. Credentials come from environment variables.
+  pack       Distribution pack: the videos of an output folder sorted per platform, with a cover at
+             the platform's size, a caption and title cut to its limits, subtitles where it takes
+             them, and an upload sheet (uploads.csv) per platform. --pack on make, batch, watch and
+             shop sync does this after rendering.
+  template   Team templates: themes, custom scenes, bumpers, music and a brand kit in one folder or
+             repository, used in product.json as "@name/item". add installs one into ./opm-templates
+             (or ~/.opm/templates with --global) and records it in templates.lock.json.
   check      Layout, text overflow, safe-area and contrast check of a generated project. Exit code 1 on errors.
   preview    Still frame of every scene plus a contact sheet, in seconds, without rendering.
   cover      Cover image (PNG) from a project without rendering. make and render also write one.
@@ -81,6 +103,9 @@ Render options: --quality draft|standard|high, --resolution 1080p|1440p|4k (4:5:
 --lang: languages from product.json "translations" (all = every one); one project per language.
 --versions: versions from product.json "versions" (default all: the product as written, "main", plus each).
 batch --changed-only: skip products whose product.json, files and options did not change since the last run.
+Pack platforms: ${PACK_PLATFORM_IDS.map((id) => `${id} (${PACK_PLATFORMS[id]!.label})`).join(", ")}
+Shop credentials: SHOPIFY_ACCESS_TOKEN (or SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET);
+                  WOOCOMMERCE_CONSUMER_KEY and WOOCOMMERCE_CONSUMER_SECRET. Read access is enough.
 Renders with hyperframes@${HYPERFRAMES_VERSION} on this machine. No account or API key needed.`;
 
 const STARTER = {
@@ -310,6 +335,22 @@ function checkOptions(values: Record<string, unknown>) {
   }
   parseExports(values.export);
   parseOnly(values.only);
+  parsePlatforms(values.pack);
+}
+
+function parsePlatforms(v: unknown): string[] {
+  if (v === undefined) return [];
+  const out = String(v).split(",").map((x) => x.trim()).filter(Boolean);
+  if (out.length === 1 && out[0] === "all") return [];
+  for (const p of out) if (!PACK_PLATFORMS[p]) fail(`unknown platform "${p}". Use ${PACK_PLATFORM_IDS.join(", ")} or all`);
+  return out;
+}
+
+/** --pack after a run: the distribution pack of the output folder. */
+function packAfter(out: string, values: Record<string, unknown>) {
+  if (values.pack === undefined) return;
+  const r = buildPack(out, { platforms: parsePlatforms(values.pack), zip: Boolean(values.zip), log: console.log });
+  console.log(`✓ distribution pack: ${r.dir} (${r.items.length} upload(s))`);
 }
 
 /** Next to a rendered MP4: subtitles and post text from the project, then the check after render. */
@@ -478,7 +519,7 @@ async function batch(folder: string, values: Record<string, unknown>): Promise<b
       let fp: string | undefined;
       if (values["changed-only"]) {
         const { items: loaded } = loadLangs(file, values, kit);
-        const opts = Object.fromEntries(Object.entries(values).filter(([k]) => !["jobs", "retry-failed", "changed-only", "out", "force"].includes(k)));
+        const opts = Object.fromEntries(Object.entries(values).filter(([k]) => !["jobs", "retry-failed", "changed-only", "out", "force", "pack", "zip", "every", "interval", "settle", "once", "platforms", "offline"].includes(k)));
         fp = fingerprint(loaded.map((x) => x.product), opts, VERSION, kit ? [kit, file] : [file]);
         const saved = readState<BatchRow>(dest);
         if (saved?.fingerprint === fp && saved.row.ok && saved.row.files.every((f) => existsSync(path.join(out, f)))) {
@@ -579,6 +620,17 @@ async function main(argv: string[]) {
       json: { type: "boolean" },
       "skip-check": { type: "boolean" },
       "skip-qc": { type: "boolean" },
+      pack: { type: "string" },
+      platforms: { type: "string" },
+      zip: { type: "boolean" },
+      every: { type: "string" },
+      interval: { type: "string" },
+      settle: { type: "string" },
+      once: { type: "boolean" },
+      global: { type: "boolean" },
+      ref: { type: "string" },
+      from: { type: "string" },
+      name: { type: "string" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -628,6 +680,7 @@ async function main(argv: string[]) {
         if (e instanceof ValidationFailed) fail(e.message);
         throw e;
       }
+      if (!values["generate-only"] && !values.only) packAfter(path.resolve((values.out as string | undefined) ?? defaultOut(arg!)), values);
       return;
     }
     case "import": {
@@ -657,7 +710,51 @@ async function main(argv: string[]) {
     }
     case "batch": {
       if (!arg) fail("missing <folder> argument");
-      if (!(await batch(arg, values))) process.exit(1);
+      const ok = await batch(arg, values);
+      if (!values["generate-only"] && !values.only) packAfter(batchOut(arg, values), values);
+      if (!ok) process.exit(1);
+      return;
+    }
+    case "watch": {
+      if (!arg) fail("missing <folder> argument");
+      await watch(arg, values);
+      return;
+    }
+    case "shop": {
+      const sub = arg;
+      const file = positionals[2];
+      if (sub !== "pull" && sub !== "sync") fail(`opm shop pull|sync <shop.json>`);
+      if (!file) fail(`missing <shop.json> argument. It names the store: {"platform": "shopify", "store": "your-store.myshopify.com"}`);
+      checkOptions(values);
+      if (sub === "pull") {
+        const r = await shopPull(file, values);
+        if (r.skipped.length && r.added.length + r.updated.length + r.unchanged.length === 0) process.exit(1);
+        return;
+      }
+      const every = values.every === undefined ? undefined : catching(() => parseEvery(String(values.every)));
+      for (;;) {
+        const r = await shopPull(file, values);
+        const products = r.added.length + r.updated.length + r.unchanged.length + r.conflicts.length;
+        if (products) {
+          const out = batchOut(r.outDir, values);
+          await batch(r.outDir, { ...values, "changed-only": true, out });
+          if (!values["generate-only"] && !values.only) packAfter(out, values);
+        }
+        if (!every) return;
+        console.log(`\nnext pull in ${every >= 3600 ? `${+(every / 3600).toFixed(2)} h` : `${Math.round(every / 60)} min`} (Ctrl+C to stop)`);
+        if (!(await pause(every * 1000))) return;
+      }
+    }
+    case "pack": {
+      if (!arg) fail("missing <output-folder> argument (the folder opm make, batch or watch wrote to)");
+      const platforms = values.platforms === undefined ? [] : parsePlatforms(values.platforms);
+      const r = catching(() => buildPack(arg, { platforms, outDir: values.out as string | undefined, zip: Boolean(values.zip), log: console.log }));
+      for (const m of r.missing) console.log(`  ${PACK_PLATFORMS[m.platform]!.label}: no ${m.formats.join(" or ")} video`);
+      console.log(`✓ ${r.items.length} upload(s) in ${r.dir}. Checklist: ${path.join(r.dir, "README.md")}`);
+      return;
+    }
+    case "template": {
+      template(arg, positionals.slice(2), values);
       return;
     }
     case "check": {
@@ -746,6 +843,205 @@ async function main(argv: string[]) {
     }
     default:
       fail(`unknown command "${cmd}". Run "opm --help".`);
+  }
+}
+
+function catching<T>(f: () => T): T {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof OpmError) throw e;
+    fail((e as Error).message);
+  }
+}
+
+function batchOut(folder: string, values: Record<string, unknown>): string {
+  return path.resolve((values.out as string | undefined) ?? path.join("opm-out", path.basename(path.resolve(folder))));
+}
+
+/** Wait, or stop early on Ctrl+C. Resolves false when stopped. */
+function pause(ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const stop = () => {
+      clearTimeout(t);
+      resolve(false);
+    };
+    const t = setTimeout(() => {
+      process.off("SIGINT", stop);
+      resolve(true);
+    }, ms);
+    process.once("SIGINT", stop);
+  });
+}
+
+async function shopPull(file: string, values: Record<string, unknown>): Promise<PullResult> {
+  let r: PullResult;
+  try {
+    readShopConfig(file);
+    r = await pullShop(file, { offline: Boolean(values.offline), log: console.log });
+  } catch (e) {
+    fail((e as Error).message);
+  }
+  const rel = (f: string) => path.relative(process.cwd(), path.join(r.outDir, f)) || f;
+  for (const g of r.general) console.log(`  note: ${g}`);
+  for (const f of r.added) console.log(`+ ${rel(f)}  (new)`);
+  for (const f of r.updated) console.log(`~ ${rel(f)}  (changed in the store)`);
+  for (const f of r.conflicts) console.log(`! ${rel(f)}: product.json was edited by hand, so the store's version is in product.shop.json. Put your own changes in product.edits.json instead; they are applied on every pull`);
+  for (const f of r.removed) console.log(`- ${rel(f)}: no longer in the store (or filtered out); folder kept`);
+  for (const s2 of r.skipped) console.log(`– ${rel(s2.folder)} skipped: ${s2.reason}`);
+  for (const [f, ns] of Object.entries(r.notes)) for (const n of ns) console.log(`  note ${f}: ${n}`);
+  console.log(`✓ ${r.added.length} new, ${r.updated.length} changed, ${r.unchanged.length} unchanged in ${r.outDir}`);
+  return r;
+}
+
+/** opm watch: poll the folder; act once the files have settled. */
+async function watch(folder: string, values: Record<string, unknown>) {
+  const root = path.resolve(folder);
+  if (!existsSync(root) || !statSync(root).isDirectory()) fail(`${root} is not a folder`);
+  checkOptions(values);
+  const num = (v: unknown, def: number, name: string) => {
+    if (v === undefined) return def;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0.2 || n > 3600) fail(`--${name} must be a number of seconds from 0.2 to 3600`);
+    return n;
+  };
+  const interval = num(values.interval, 3, "interval");
+  const settle = num(values.settle, 5, "settle");
+  const out = batchOut(root, values);
+  mkdirSync(out, { recursive: true });
+  const opts = { ...values, out, "changed-only": true };
+  const state = readWatchState(out);
+  const told = new Set<string>();
+  console.log(`watching ${root} → ${out}${values.once ? " (once)" : ` every ${interval}s; Ctrl+C to stop`}`);
+  let last = new Map<string, string>();
+  let done: Map<string, string> | undefined;
+  let changedAt = 0;
+  let first = true;
+  for (;;) {
+    const snap = snapshot(root, [out]);
+    if (!sameSnapshot(snap, last)) {
+      last = snap;
+      changedAt = Date.now();
+    }
+    const quiet = (Date.now() - changedAt) / 1000 >= settle;
+    if ((first || quiet || values.once) && (!done || !sameSnapshot(snap, done))) {
+      first = false;
+      // Spreadsheets dropped into the folder become product folders first.
+      for (const t of changedTables(root, state)) {
+        clearTableProducts(root, t, state);
+        try {
+          const file = path.join(root, t);
+          const shop = detectShop(readTable(file)[0] ?? []);
+          const r = shop ? await importShop(file, { outDir: root, offline: Boolean(values.offline) }) : importTable(file, { outDir: root });
+          recordTable(root, t, r.products.map((p) => p.folder), state);
+          console.log(`✓ ${t}: ${r.products.length} product(s)${r.skipped.length ? `, ${r.skipped.length} skipped (${r.skipped.map((x) => x.reason).join("; ")})` : ""}`);
+        } catch (e) {
+          recordTable(root, t, state.tables[t]?.folders ?? [], state);
+          console.log(`✗ ${t}: ${(e as Error).message}`);
+        }
+        writeWatchState(out, state);
+      }
+      const { ready, waiting } = scanProducts(root);
+      for (const w of waiting) {
+        if (told.has(w)) continue;
+        told.add(w);
+        console.log(`… ${w}: photos but no product.json yet (opm init ${path.join(folder, w, "product.json")})`);
+      }
+      if (ready.length) {
+        const stamp = new Date().toLocaleTimeString();
+        console.log(`\n[${stamp}] ${ready.length} product folder(s); making what is new or changed`);
+        try {
+          await batch(root, opts);
+          if (!values["generate-only"] && !values.only) packAfter(out, values);
+        } catch (e) {
+          console.log(`✗ ${(e as Error).message}`);
+        }
+      } else if (values.once) console.log("no product folders yet");
+      done = snapshot(root, [out]);
+      last = done;
+      if (values.once) return;
+      console.log(`waiting for changes in ${root}`);
+    }
+    if (!(await pause(interval * 1000))) return;
+  }
+}
+
+function template(sub: string | undefined, args: string[], values: Record<string, unknown>) {
+  const o = { global: Boolean(values.global), ref: values.ref as string | undefined, force: Boolean(values.force) };
+  switch (sub) {
+    case "add": {
+      if (!args[0]) fail("missing source: a git URL (https://github.com/team/templates.git), a .zip or a folder");
+      const r = catching(() => addTemplate(args[0]!, o));
+      console.log(`✓ ${r.name}${r.version ? ` ${r.version}` : ""} → ${r.dir}${r.previous ? (r.changed ? " (updated)" : " (no change)") : ""}`);
+      const t = listTemplates(path.dirname(path.dirname(r.dir))).find((x) => x.dir === r.dir) ?? { name: r.name, dir: r.dir, manifest: readManifest(r.dir), scope: "project" as const };
+      for (const i of templateItems(t)) console.log(`  "${i.ref}"  ${i.section}`);
+      return;
+    }
+    case "update": {
+      const rs = catching(() => updateTemplates(args, o));
+      for (const r of rs) console.log(`${r.changed ? "✓ updated" : "= no change"} ${r.name}${r.version ? ` ${r.version}` : ""}${r.previous?.version && r.previous.version !== r.version ? ` (was ${r.previous.version})` : ""}`);
+      if (rs.some((r) => r.changed)) console.log("  products that use a changed template are made again by batch --changed-only, watch and shop sync");
+      return;
+    }
+    case "remove": {
+      if (!args[0]) fail("missing template name");
+      console.log(`✓ removed ${catching(() => removeTemplate(args[0]!, o))}`);
+      return;
+    }
+    case "list":
+    case undefined: {
+      const ts = listTemplates(process.cwd());
+      if (!ts.length) {
+        console.log("no templates installed. Add one with: opm template add <git URL, .zip or folder>");
+        return;
+      }
+      for (const t of ts) {
+        console.log(`${t.name}${t.manifest.version ? ` ${t.manifest.version}` : ""}  (${t.scope}: ${t.dir})${t.manifest.description ? `\n  ${t.manifest.description}` : ""}`);
+        for (const i of templateItems(t)) console.log(`  "${i.ref}"  ${i.section}`);
+      }
+      return;
+    }
+    case "check": {
+      const dir = path.resolve(args[0] ?? ".");
+      const m = catching(() => readManifest(dir));
+      const problems = checkFiles(dir, m);
+      const t = { name: m.name, dir, manifest: m, scope: "project" as const };
+      // Themes and brand kits must also load the way a product will load them.
+      for (const i of templateItems(t)) {
+        if (problems.some((p) => p.startsWith(`${i.section}.`))) continue;
+        if (i.section === "themes" || i.section === "brandKit") {
+          const hero = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "examples", "tidewren-bottle", "assets", "hero.png");
+          const raw: Record<string, unknown> = { name: "Template check", images: { hero } };
+          if (i.section === "themes") raw.theme = i.file;
+          else raw.brandKit = i.file;
+          const v = validateProduct(raw, dir);
+          for (const e of v.errors.filter((x) => !x.path.startsWith("images"))) problems.push(`${i.ref}: ${e.path}: ${e.message}`);
+        }
+      }
+      if (problems.length) {
+        process.stderr.write(`✗ ${path.join(dir, MANIFEST)}:\n  ${problems.join("\n  ")}\n`);
+        process.exit(1);
+      }
+      console.log(`✓ ${m.name}${m.version ? ` ${m.version}` : ""}: ${templateItems(t).length} item(s), all files found`);
+      return;
+    }
+    case "new": {
+      if (!args[0]) fail("missing <folder> for the new template");
+      const name = (values.name as string | undefined) ?? path.basename(path.resolve(args[0])).toLowerCase();
+      let from: { file: string; product: Record<string, unknown> } | undefined;
+      if (values.from) {
+        const f = path.resolve(String(values.from));
+        if (!existsSync(f)) fail(`${f} not found`);
+        from = { file: f, product: JSON.parse(readFileSync(f, "utf8")) as Record<string, unknown> };
+      }
+      const r = catching(() => newTemplate(args[0]!, name, from));
+      console.log(`✓ template "${name}" in ${r.dir}${r.copied.length ? ` (${r.copied.length} file(s) copied)` : ""}`);
+      for (const i of templateItems({ name, dir: r.dir, manifest: r.manifest, scope: "project" })) console.log(`  "${i.ref}"  ${i.section}`);
+      console.log(`  share it: put the folder in a git repository; teammates run opm template add <its URL>`);
+      return;
+    }
+    default:
+      fail(`opm template add|list|update|remove|check|new`);
   }
 }
 

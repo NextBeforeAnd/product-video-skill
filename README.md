@@ -17,6 +17,7 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Export:** MP4 plus GIF and WebM, 60 fps, 1440p and 4K (4:5 too), cuts moved onto the beat of your music, and parallel batch rendering with retry of failed products.
 - **Your brand, your scenes:** a theme file (colors, motion, transitions, CSS) shared across products, scenes you write in HTML and CSS, and your own logo animation or end card at the start and end. Reviews, certification marks, a model comparison table and a before/after wipe.
 - **Ready to post:** every video is checked after rendering (black or frozen stretches, a blank first frame, loudness, platform length limits) and comes with SRT and WebVTT subtitles and a post text with title, description and hashtags. Several versions of one product (for example 15 s and 30 s, or two styles) in one run, side by side on the review page.
+- **Into your workflow (v0.7):** products straight from a Shopify or WooCommerce store, made again when they change in the store; a watch folder that makes videos for products as they are dropped in; a distribution pack per platform (video, cover at the platform's size, caption cut to its limits, subtitles, upload sheet); and team templates (themes, scenes, bumpers, music, brand kit) shared from one git repository.
 - **Runs locally.** No account, subscription or AI API key. Your product photos are used as they are; nothing is regenerated.
 
 | 16:9 | 9:16 |
@@ -287,7 +288,7 @@ A theme holds a brand's look in one file that many products can share (`"theme":
 
 - `extends`: the style it starts from. `colors`, `look` and `fonts` work like the product's own fields; the product's `brand.colors` still win.
 - `motion.speed` stretches all animation times (0.5 fast to 2 slow), `motion.distance` scales how far things travel (0 to 2), `motion.ease` swaps GSAP eases.
-- `transition`: how one scene leaves for the next: `lift` (default), `fade`, `slide`, `zoom` or `cut`.
+- `transition`: how one scene leaves for the next: `lift` (default), `fade`, `slide`, `zoom` or `cut`. In 9:16, `slide` fades out in place, so text never crosses the edge of the safe area.
 - `css`: a stylesheet added after the built-in one (up to 100 KB, no `@import` or files from the internet). Target shots with `.shot-specs`, formats with `.fmt-portrait` and themed scenes with `.has-theme`. Run `check` after changing it: CSS can push text out of its box.
 
 Paths in a theme are relative to the theme file. Setting `style` in the product as well uses that style instead of the theme's base, with a warning. `examples/tidewren-bottle-pro/themes/` has a complete example.
@@ -353,6 +354,10 @@ node dist/cli.js render <project-dir> [-o FILE.mp4] [--quality draft|standard|hi
 node dist/cli.js make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
 node dist/cli.js import <products.csv|products.xlsx|shop export> [--out DIR] [--brand brand.json] [--offline] [--force]
 node dist/cli.js batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--changed-only] [--skip-check] [--generate-only]
+node dist/cli.js watch <folder> [--out DIR] [batch options] [--interval 3] [--settle 5] [--once] [--pack PLATFORMS]
+node dist/cli.js shop pull|sync <shop.json> [--every 15m] [batch options] [--pack PLATFORMS]
+node dist/cli.js pack <output-folder> [--platforms tiktok,reels,...] [--out DIR] [--zip]
+node dist/cli.js template add|list|update|remove|check|new ...
 node dist/cli.js qc <video.mp4>... [--preset PRESETS] [--json]
 node dist/cli.js check <project-dir> [--json]
 node dist/cli.js preview <project-dir> [--out DIR]
@@ -454,13 +459,142 @@ node dist/cli.js batch shop --preset social --jobs 2 --out shop-videos
 
 ### Brand kit
 
-A `brand.json` holds what every product of a brand shares: `brand` (name, logo, colors), `style`, `language`, `labels`, `music`, `duration`, `cta` and `shots`. Point to it with `"brandKit": "../brand.json"` in `product.json` (or `import --brand`), or put it in the folder you run `batch` on. Values in `product.json` win over the kit; `brand.colors` are merged color by color. Paths inside the kit are relative to the kit file.
+A `brand.json` holds what every product of a brand shares: `brand` (name, logo, colors), `style`, `language`, `labels`, `music`, `duration`, `cta` and `shots`. Point to it with `"brandKit": "../brand.json"` in `product.json` (or `import --brand`), or put it in the folder you run `batch` on. Values in `product.json` win over the kit; `brand.colors` are merged color by color. Paths inside the kit are relative to the kit file. A kit can also hold `customScenes` (since 0.7), and can come from a [team template](#team-templates) as `"brandKit": "@name"`.
 
 `check` exits with code 1 when any text does not fit its box even at the smallest size, or when the HyperFrames layout, lint, runtime or contrast pass reports an error. Use it after editing a project by hand.
 
 Run `npm link` once if you prefer to type `opm` instead of `node dist/cli.js`.
 
 `generate` refuses to overwrite a project folder that is not empty unless you pass `--force`, so edits you made are not lost by accident.
+
+## Into your workflow
+
+### Shop API: Shopify and WooCommerce
+
+`opm shop pull shop.json` reads the products straight from your store and writes one product folder each, the same way [shop exports](#shop-exports) are read. `opm shop sync shop.json` pulls and then makes videos (`batch --changed-only`) for the products that are new or changed in the store; with `--every 15m` it does that again every 15 minutes until you press Ctrl+C. Products that did not change in the store are not written again and not rendered again.
+
+`shop.json` names the store and nothing secret:
+
+```json
+{ "platform": "shopify", "store": "your-store.myshopify.com", "query": "status:active tag:video", "out": "products", "brandKit": "brand.json" }
+```
+
+```json
+{ "platform": "woocommerce", "store": "https://shop.example.com", "status": "publish", "out": "products" }
+```
+
+| Field | |
+| --- | --- |
+| `platform` | `shopify` or `woocommerce` |
+| `store` | Shopify: `your-store` or `your-store.myshopify.com`. WooCommerce: the site's address. HTTPS only. |
+| `out` | Product folders go here, relative to `shop.json` (default `products`) |
+| `brandKit` | A brand kit for every product (relative to `shop.json`) |
+| `query` | Shopify: which products, in Shopify's search syntax (default `status:active`; for example `tag:video` for only the products you tagged) |
+| `status`, `category`, `tag` | WooCommerce filters (category and tag by id) |
+| `limit` | At most this many products, for a first try |
+| `units` | WooCommerce `{"weight": "kg", "dimension": "cm"}` when the store's settings cannot be read |
+| `env` | Other environment variable names, for more than one store: `{"token": "ACME_SHOPIFY_TOKEN"}` |
+| `apiVersion` | Shopify Admin API version (default `2026-10`) |
+
+Credentials are read from environment variables only; `shop pull` refuses a `shop.json` that contains one.
+
+- **Shopify** (GraphQL Admin API): `SHOPIFY_ACCESS_TOKEN`, an Admin API access token with the `read_products` scope. Or `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` of an app made in the Shopify Dev Dashboard for a store in the same organization; `opm` then asks for a 24-hour token with the [client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant) on each pull.
+- **WooCommerce** (REST API v3): `WOOCOMMERCE_CONSUMER_KEY` and `WOOCOMMERCE_CONSUMER_SECRET`, a key with Read access (WooCommerce > Settings > Advanced > REST API). They are sent with HTTP Basic authentication over HTTPS.
+
+What a pull does:
+
+- name, tagline, selling points, specs, variants with photos, weight and (WooCommerce) dimensions are taken as in the [export import](#shop-exports); photos are downloaded into `<folder>/images/`, and downloaded again when the store's photo changes;
+- `<out>/.opm-shop.json` remembers each product (by the store's id, so a renamed product keeps its folder) and what its `product.json` was made from;
+- **your own changes** go in `product.edits.json` next to `product.json`: its fields are laid over the store's data on every pull (objects merge key by key, lists and text are replaced). If you edit `product.json` itself, the next pull leaves it alone and writes the store's version to `product.shop.json`, so nothing you wrote is lost;
+- products that are gone from the store (deleted, unpublished, or outside the `query`) are listed; their folders are kept;
+- it waits and tries again when the store says it is busy (HTTP 429, Shopify's query budget).
+
+```bash
+export SHOPIFY_ACCESS_TOKEN=...
+node dist/cli.js shop sync shop.json --preset social --every 30m --pack tiktok,reels,shorts
+```
+
+Only reading products is needed; nothing is written to the store. Webhooks are not used, so a change shows up at the next pull. The API import was tested against a local mock of each API, not a live store.
+
+### Watch folder
+
+`opm watch inbox` looks at a folder every 3 seconds (`--interval`). When product folders (`inbox/<name>/product.json` with its photos) are added or changed and the files have stopped changing for 5 seconds (`--settle`), it makes their videos with `batch --changed-only`, so products that did not change are skipped. Spreadsheets and shop exports (`.csv`, `.tsv`, `.xlsx`) dropped in the top of the folder are imported into product folders first; when a spreadsheet changes, only the product folders it wrote are written again. A folder with photos and no `product.json` yet is reported once, so you know it is waiting.
+
+```bash
+node dist/cli.js watch inbox --out videos --preset instagram --pack reels,instagram
+```
+
+It takes the same options as `batch` (`--jobs`, `--preset`, `--duration`, `--generate-only` and so on) and keeps going after a failed product. `--once` looks once and stops (for a scheduled task). It looks for changes by polling, not with file system events, so it behaves the same on every system and on network drives.
+
+### Distribution pack
+
+`opm pack <output folder>` sorts the rendered videos into one folder per platform, ready to upload by hand. `--pack tiktok,reels,shorts` (or `--pack all`) on `make`, `batch`, `watch` and `shop sync` does the same after rendering.
+
+```
+pack/
+  README.md                 checklist per platform, with notes
+  pack.json
+  tiktok/uploads.csv        one row per video: files, title, caption, hashtags, notes
+  tiktok/<product>/video.mp4, cover.jpg, caption.txt, upload.json
+  youtube/<product>/video.mp4, cover.jpg (1280x720, under 2 MB), title.txt, caption.txt, subtitles.srt, subtitles.vtt
+  facebook/<product>/video.mp4, cover.jpg, caption.txt, video.en_US.srt
+  ...
+```
+
+| Platform | Video | Cover | Title / caption | Hashtags | Subtitle file |
+| --- | --- | --- | --- | --- | --- |
+| `tiktok` | 9:16 | 1080x1920 | caption up to 2,200 characters | 5 | none (TikTok makes its own) |
+| `reels` | 9:16 | 1080x1920 | caption up to 2,200 | 5 | none |
+| `instagram` | 4:5, else 1:1 | same size | caption up to 2,200 | 5 | none |
+| `shorts` | 9:16, else 1:1 | same size, under 2 MB | title up to 100, description up to 5,000 | 8 | `.srt`, `.vtt` |
+| `youtube` | 16:9 | 1280x720, under 2 MB | title up to 100, description up to 5,000 | 8 | `.srt`, `.vtt` |
+| `facebook` | 4:5, else 1:1, else 9:16 | same size | caption, kept to 5,000 | 5 | `video.<locale>.srt` |
+| `amazon` | 16:9, else 1:1 | same size | title, kept to 60 | none | none |
+| `shop` (your own site) | 16:9, else 1:1, 4:5, 9:16 | same size | title, description | none | `.vtt` for a `<track>` |
+
+Limits are from the platforms' own pages as of December 2026 (Instagram has allowed 5 hashtags per post since December 2025); "kept to" is a length chosen here, not a platform limit. Check before you rely on one. The text comes from `post.json`, written from `product.json` with each project: the title is the name and tagline, and a caption that is too long loses the spec lines first and then selling points from the end, with a note in `upload.json`. Nothing is made up and nothing is uploaded. Videos are linked rather than copied where the file system allows; `--zip` also writes one `.zip` per platform. Each product, language and version gets one folder per platform, in the format that platform prefers; a platform with no video in a format it takes is listed with the format to render.
+
+### Team templates
+
+A team template keeps what a team's videos share in one folder or git repository: themes, scenes written in HTML, logo bumpers, music and a brand kit. Products use its parts as `"@name/part"`, and `"brandKit": "@name"` takes its brand kit.
+
+```bash
+node dist/cli.js template add https://github.com/your-team/video-templates.git   # or a .zip, or a folder; --ref v2 for a tag
+node dist/cli.js template list
+node dist/cli.js template update            # fetch every installed template again from where it came from
+node dist/cli.js template new team-templates --name acme --from examples/tidewren-bottle-pro/product.json
+node dist/cli.js template check team-templates
+```
+
+`opm-template.json` at the top of the template names its parts:
+
+```json
+{
+  "name": "acme",
+  "version": "1.2.0",
+  "brandKit": "brand/brand.json",
+  "themes": { "harbor": "themes/harbor.json" },
+  "scenes": { "warranty": "scenes/warranty/warranty.html" },
+  "bumpers": { "sting": "bumpers/logo-sting.mp4" },
+  "music": { "loop": "music/loop.m4a" }
+}
+```
+
+```json
+{
+  "brandKit": "@acme",
+  "theme": "@acme/harbor",
+  "customScenes": [{ "id": "warranty", "file": "@acme/warranty", "text": { "years": "2 years" } }],
+  "bumpers": { "close": "@acme/sting" },
+  "music": { "src": "@acme/loop", "volume": 0.7 }
+}
+```
+
+`@name/part` works in `brandKit`, `theme`, `music`, `brand.logo`, `brand.fonts`, `bumpers`, `customScenes[].file` and in a version's `theme` and `music`, also inside a brand kit. A part not listed in the manifest is read as a path inside the template (`"@acme/themes/other.json"`). A brand kit can now also hold `customScenes`, so a team can share a scene with its default text.
+
+`template add` copies the template into `./opm-templates/<name>` (commit that folder with your products so everyone renders the same thing) or, with `--global`, into `~/.opm/templates/<name>` for this computer. `opm-templates/templates.lock.json` records where each template came from, its version, the git commit and a hash of its files; `template update` fetches each one again and says which changed. A product finds a template in `OPM_TEMPLATES` (a list of folders), then in `opm-templates/` in its own folder or any folder above it, then in `~/.opm/templates`. `batch --changed-only`, `watch` and `shop sync` notice a changed template file and make the products that use it again. `template new --from product.json` copies a product's theme (with its CSS and fonts), custom scenes (with the files they use), bumpers, music and brand kit into a new template to start from. Git sources need `git` installed.
+
+[`examples/opm-templates/harbor`](examples/opm-templates/harbor) is an example template, and [`examples/tidewren-bottle-team`](examples/tidewren-bottle-team) a product that uses it.
 
 ## Editing a generated project
 
@@ -502,7 +636,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so an AI app that supports MCP servers can make videos on your machine. It starts no network service; each tool runs the same `opm` commands described above.
 
-Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`, `versions`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `check_video` (the check after rendering), `import_products`, `batch_render` (also `changed_only`), `review_page` and `doctor`. Long renders send progress notifications when the app asks for them.
+Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`, `versions`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `check_video` (the check after rendering), `import_products`, `batch_render` (also `changed_only` and `pack`), `distribution_pack`, `shop_pull`, `list_templates`, `review_page` and `doctor`. Long renders send progress notifications when the app asks for them.
 
 Add it to an app that reads an `mcpServers` JSON config (for example Claude Desktop):
 
@@ -546,6 +680,8 @@ All products and brands are fictional, and all their drawings, data and music we
 - [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar): the lamp in Arabic, right to left, in the `industrial` style with no brand colors set.
 - [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus): every v0.5 field: a footage clip (`assets/bottle-turn.mp4`, rendered from the drawing with FFmpeg), four colors (recolored from the drawing), a size drawing, steps, box contents, a promo badge, a QR code, a brand heading font (Playfair Display, SIL Open Font License, in `fonts/` with its license), a calmer look, beat-synced music and a Chinese translation.
 - [`examples/tidewren-bottle-pro`](examples/tidewren-bottle-pro): every v0.6 field: before/after photos, a model comparison, two **sample** reviews and three **sample** marks (placeholders, clearly labeled; replace them with real ones), a scene written in HTML (`scenes/warranty.html`), a closing logo animation (`assets/logo-sting.mp4`, made with FFmpeg), a QR code with the logo, hashtags, the `Harbor` theme (`themes/`), two versions (`short`, `classic`) and a Chinese translation.
+- [`examples/opm-templates/harbor`](examples/opm-templates/harbor) and [`examples/tidewren-bottle-team`](examples/tidewren-bottle-team): a team template (theme, HTML scene, logo sting, music loop and brand kit) and a product that uses it through `"@harbor/..."` references.
+- [`examples/shop`](examples/shop): `shop.json` examples for Shopify and WooCommerce (the store addresses are placeholders).
 - [`examples/catalog`](examples/catalog): a fictional distributor's spreadsheet (`products.csv`) and brand kit (`brand.json`), for `import` and `batch`.
 
 `npm run examples` renders the four product examples in 16:9, 9:16, 1:1 and 4:5, plus 15 s and 60 s versions, one video per style and the catalog, each with a cover image. `scripts/rasterize-art.mjs` rebuilds the example PNGs from the SVG drawings in `examples/*/art/`.
@@ -557,7 +693,7 @@ npm test             # unit tests: validation, missing fields, bad paths, image 
 npm run test:render  # end to end: HyperFrames layout check, text-fit measurement in Chrome, real MP4 renders (minutes)
 ```
 
-The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, 15 and 30 second versions, Japanese, Korean and Traditional Chinese products with long text, and photos on white and grey backdrops. They run in all formats that apply (4:5 included), one Arabic render with looped music checks the audio track and its fades, and one `make` checks the 4:5 MP4, its cover image and `preview`. Another renders a version of the v0.6 example at 4:5 4K and checks the bumper frame, the check after rendering and the subtitle and post files. Unit tests cover the new fields, theme files, custom scene rules, the planner, subtitles, the QR code with a logo (decoded with jsQR), the check after rendering on generated test videos and `--changed-only`. They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
+The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, 15 and 30 second versions, Japanese, Korean and Traditional Chinese products with long text, and photos on white and grey backdrops. They run in all formats that apply (4:5 included), one Arabic render with looped music checks the audio track and its fades, and one `make` checks the 4:5 MP4, its cover image and `preview`. Another renders a version of the v0.6 example at 4:5 4K and checks the bumper frame, the check after rendering and the subtitle and post files. Unit tests cover the new fields, theme files, custom scene rules, the planner, subtitles, the QR code with a logo (decoded with jsQR), the check after rendering on generated test videos and `--changed-only`. The v0.7 tests pull from local mock Shopify (GraphQL, client credentials grant, paging) and WooCommerce (REST, variations, units) servers and check change detection, `product.edits.json`, hand-edited files and removed products; they run `shop sync` and `watch --once` end to end (generate only), build a distribution pack from test videos (cover sizes, caption limits, subtitles, zip), and install team templates from a folder, a `.zip` and a git repository. They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
 
 ## Platform status
 
@@ -581,9 +717,10 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 - Reviews and certification marks are shown as you write them; the tool cannot check that a quote is real or a mark is held.
 - The check after rendering measures the file (black, frozen, loudness, limits); it does not judge the content. Platform limits are as of December 2026.
 - Footage is cropped to the format from the center; there is no reframing that follows the product. Clips must be at least 1.5 seconds long.
-- Shop import reads Shopify and WooCommerce product CSV exports, not their APIs, and not other platforms' exports (use the generic columns for those). Machine translation is not included.
+- Shops: Shopify and WooCommerce, by their product exports or their APIs (read only, polled; no webhooks). The API import was tested against local mocks of both APIs, not a live store. Other platforms: use the generic spreadsheet columns. Machine translation is not included.
+- The distribution pack prepares files and text; it does not upload or schedule posts.
 - Output is 1080p by default, up to 4K in every format (4:5: 2160x2700), at up to 60 fps. 4:5 above 1080p is drawn by scaling the page, which renders more slowly than the other formats (about twice as long as 4:5 at 1080p).
-- Not planned for now: hosted service, accounts, online editor, voice-over, template marketplace.
+- Not planned for now: hosted service, accounts, online editor, voice-over, template marketplace, posting to platforms for you.
 
 ## License
 
@@ -595,7 +732,7 @@ Source code and example assets: [Apache License 2.0](LICENSE). Third-party softw
 - [Noto Sans SC](https://github.com/notofonts/noto-cjk) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-sc`.
 - [Noto Sans Arabic](https://github.com/notofonts/arabic) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-arabic`.
 - [Noto Sans JP, KR and TC](https://github.com/notofonts/noto-cjk) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-jp`, `-kr` and `-tc`.
-- [fflate](https://github.com/101arrowz/fflate) (MIT) unzips `.xlsx` files for `import`.
+- [fflate](https://github.com/101arrowz/fflate) (MIT) unzips `.xlsx` files for `import` and template `.zip` files, and writes the distribution pack's `.zip` files.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT) makes the QR codes. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 - [Playfair Display](https://github.com/clauseggers/Playfair) by Claus Eggers Sørensen (SIL Open Font License 1.1), only in `examples/tidewren-bottle-plus/fonts/` as an example brand font.
 - [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0) decodes QR codes in the tests only; it is not part of the installed package.

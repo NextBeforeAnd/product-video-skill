@@ -40,6 +40,14 @@ Rendering happens on your machine.
 - Read the quality lines `make` prints after each render (black or frozen picture, loudness, platform
   limits) and pass the warnings on to the user. Subtitles and the post text sit next to each MP4.
 - Run `opm validate` and fix every error before `opm make`.
+- Store connections (`opm shop pull|sync`): credentials only from environment variables the user has
+  set. Never write a token or key into `shop.json` or any other file, and do not ask for one in the chat.
+  Changes to a store product go in `product.edits.json` next to its `product.json`.
+- `opm watch` without `--once` and `opm shop sync --every` keep running; start them only when the user
+  wants a long-running process, and tell them how to stop it (Ctrl+C).
+- The distribution pack (`opm pack`, `--pack`) only prepares files; say that nothing was uploaded.
+- Team templates: use `"@name/item"` references from `opm template list`; install a template only from
+  a source the user gives.
 
 ## Claude Code
 
@@ -88,6 +96,10 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js qc out/x/portrait.mp4 --preset tiktok` | The check after rendering, on any MP4; exit code 1 on errors |
 | `node dist/cli.js batch products/ --out out/ --changed-only` | Only the products whose data or files changed since the last batch |
 | `node dist/cli.js make input/product.json --format feed --resolution 4k` | 4:5 at 2160x2700 |
+| `node dist/cli.js shop sync shop.json --preset social` | Pull products from the store, then make videos for the new and changed ones |
+| `node dist/cli.js watch inbox/ --once --out out/` | Make videos for product folders (and spreadsheets) that are new or changed in `inbox/` |
+| `node dist/cli.js pack out/ --platforms tiktok,reels,shorts` | Upload folders per platform: video, cover, caption, subtitles, `uploads.csv` |
+| `node dist/cli.js template list` | Team templates and the `"@name/item"` references they offer |
 
 If `check` (or the check inside `make`) reports text that does not fit, shorten that field in
 `product.json` and run again. Do not shrink the fonts or edit the templates.
@@ -100,4 +112,6 @@ Asking for a shot whose data is missing (for example `detail` without `images.de
 Apps that run MCP servers can use `opm mcp` instead of a shell (setup in the README, "Using it from AI
 tools"). The same rules apply: build the product data only from the material given, call
 `validate_product`, look at `make_video` with `only: "preview"` (or `preview_project`) before rendering,
-and fix every layout error before `make_video` or `render_project`. Pass absolute paths.
+and fix every layout error before `make_video` or `render_project`. Pass absolute paths. `distribution_pack`
+sorts rendered videos per platform, `shop_pull` updates product folders from a store (credentials must be in
+the server's environment), and `list_templates` shows the team template references.

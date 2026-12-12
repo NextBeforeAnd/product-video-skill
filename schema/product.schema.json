@@ -387,7 +387,7 @@
     },
     "brandKit": {
       "type": "string",
-      "description": "Path to a shared brand.json (brand, style, language, labels, music, duration, cta, shots, theme, bumpers, certs, hashtags). Values in this file win over the kit; brand colors merge one by one."
+      "description": "Path to a shared brand.json (brand, style, language, labels, music, duration, cta, shots, theme, bumpers, certs, hashtags, customScenes), or \"@team\" for a team template's brand kit. Values in this file win over the kit; brand colors merge one by one."
     },
     "clips": {
       "type": "array",
@@ -842,7 +842,7 @@
           },
           "file": {
             "type": "string",
-            "description": "Path to an .html file (up to 200 KB)"
+            "description": "Path to an .html file (up to 200 KB), or \"@team/scene\" from a team template"
           },
           "duration": {
             "type": "number",
@@ -888,7 +888,7 @@
     },
     "theme": {
       "type": "string",
-      "description": "Path to a theme .json file: extends, colors, motion (speed, distance, ease), transition (lift, fade, slide, zoom, cut), look, fonts, css."
+      "description": "Path to a theme .json file: extends, colors, motion (speed, distance, ease), transition (lift, fade, slide, zoom, cut), look, fonts, css. Or \"@team/name\" from a team template (opm template add)."
     },
     "hashtags": {
       "type": "array",

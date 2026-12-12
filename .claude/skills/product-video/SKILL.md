@@ -56,6 +56,21 @@ To let the user look through the results, `node dist/cli.js view <out> --no-serv
 `<out>/opm-view.html` (videos, covers, scene timeline, batch report, side-by-side comparison of
 versions); give them that path. In a batch, `--changed-only` skips products that did not change.
 
+Workflow commands (0.7), only when the user asks for them:
+- Store: `node dist/cli.js shop pull <shop.json>` (or `shop sync` to also render what changed). The
+  config names the store only; credentials must already be in the environment
+  (`SHOPIFY_ACCESS_TOKEN`, or `WOOCOMMERCE_CONSUMER_KEY` and `WOOCOMMERCE_CONSUMER_SECRET`). Never
+  write a credential into a file or ask the user to paste one into the chat. User changes to shop
+  products go in `product.edits.json`, not `product.json`.
+- Folder: `node dist/cli.js watch <folder> --once` makes what is new or changed (without `--once` it
+  keeps running; start it only if the user wants a long-running watcher).
+- Posting: `node dist/cli.js pack <out>` (or `--pack all` on make/batch) sorts videos into
+  `<out>/pack/<platform>/` with cover, caption, subtitles and `uploads.csv`. Tell the user nothing
+  was uploaded and point to `<out>/pack/README.md`.
+- Team templates: `node dist/cli.js template list` shows what `"@name/item"` references exist; use
+  them for `theme`, `customScenes[].file`, `bumpers`, `music` and `brandKit` when the user's team has
+  a template. Install one (`template add <url>`) only when the user gives the source.
+
 The editable projects are in `<out>/<format>/`; after hand edits run
 `node dist/cli.js check <out>/<format>` and `node dist/cli.js render <out>/<format>`.
 More detail and ready-made prompts: `docs/agents.md`.

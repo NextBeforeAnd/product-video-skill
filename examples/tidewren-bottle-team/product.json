@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schema/product.schema.json",
+  "brandKit": "@harbor",
+  "name": "Trailflask 750 Insulated Steel Bottle",
+  "sku": "TW-TF750-TL",
+  "tagline": "Double-wall bottle for long days outdoors",
+  "images": {
+    "hero": "../tidewren-bottle/assets/hero.png",
+    "details": [
+      { "src": "../tidewren-bottle/assets/detail-cap.png", "caption": "Ridged steel cap with a carry loop" },
+      { "src": "../tidewren-bottle/assets/detail-seal.png", "caption": "Silicone ring seals the lid" }
+    ]
+  },
+  "features": ["Double-wall vacuum insulation", "Powder-coated grip finish", "Wide mouth fits ice cubes"],
+  "specs": [
+    { "label": "Capacity", "value": "750 ml" },
+    { "label": "Material", "value": "18/8 stainless steel" },
+    { "label": "Weight", "value": "390 g" }
+  ],
+  "customScenes": [
+    {
+      "id": "warranty",
+      "file": "@harbor/warranty",
+      "after": "specs",
+      "duration": 4,
+      "text": { "years": "2 years", "headline": "Example scene from the team template", "note": "Sample text: replace it with your own" }
+    }
+  ],
+  "cta": { "headline": "Request a sample", "detail": "sales@tidewren.example" },
+  "hashtags": ["Tidewren", "InsulatedBottle", "Outdoors"]
+}

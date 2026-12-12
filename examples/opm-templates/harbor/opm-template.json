@@ -1,0 +1,10 @@
+{
+  "name": "harbor",
+  "version": "1.0.0",
+  "description": "Example team template: the Harbor theme, a warranty scene written in HTML, a logo sting, a music loop and a Tidewren brand kit.",
+  "brandKit": "brand/brand.json",
+  "themes": { "harbor": "themes/harbor.json" },
+  "scenes": { "warranty": "scenes/warranty/warranty.html" },
+  "bumpers": { "sting": "bumpers/logo-sting.mp4" },
+  "music": { "loop": "music/loop.m4a" }
+}

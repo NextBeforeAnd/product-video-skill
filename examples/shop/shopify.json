@@ -1,0 +1,7 @@
+{
+  "platform": "shopify",
+  "store": "your-store.myshopify.com",
+  "query": "status:active tag:video",
+  "out": "products",
+  "brandKit": "../catalog/brand.json"
+}

@@ -42,6 +42,8 @@ writeFileSync(path.join(demo, "product.json"), JSON.stringify(lamp, null, 2));
 for (const style of ["minimal", "industrial", "premium"]) {
   make(path.join(demo, "product.json"), `opm-out/examples/brightquill-lamp-${style}`, "--format", "landscape", "--style", style);
 }
+// v0.7: a product made from the team template examples/opm-templates/harbor, with a distribution pack.
+make("examples/tidewren-bottle-team/product.json", "opm-out/examples/tidewren-bottle-team", "--format", "landscape,portrait,feed", "--pack", "all");
 // Catalog: one row per product in a CSV, shared brand.json, rendered for Instagram (9:16 and 4:5).
 opm("import", "examples/catalog/products.csv", "--brand", "examples/catalog/brand.json", "--out", "opm-out/examples/catalog-products", "--force");
 opm("batch", "opm-out/examples/catalog-products", "--out", "opm-out/examples/catalog", "--preset", "instagram", "--force", ...process.argv.slice(2));

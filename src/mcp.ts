@@ -12,6 +12,7 @@ import { z } from "zod";
 import { LANGUAGES } from "./schema.ts";
 import { STYLE_IDS } from "./styles.ts";
 import { PRESETS } from "./presets.ts";
+import { PACK_PLATFORMS, PACK_PLATFORM_IDS } from "./pack.ts";
 
 const here = fileURLToPath(import.meta.url);
 const CLI = path.join(path.dirname(here), `cli${path.extname(here)}`);
@@ -25,7 +26,7 @@ export interface RunResult {
 
 type Progress = (done: number, total: number, message: string) => void;
 
-const OUTPUT_EXT = /\.(mp4|webm|gif|png|jpg|json|md)$/i;
+const OUTPUT_EXT = /\.(mp4|webm|gif|png|jpg|json|md|csv|zip)$/i;
 
 /** Run the opm CLI with arguments; collect its output, the files it reports, and render progress. */
 export function runOpm(args: string[], opts: { cwd?: string; signal?: AbortSignal; onProgress?: Progress } = {}): Promise<RunResult> {
@@ -362,6 +363,7 @@ export function createServer(): McpServer {
         retry_failed: z.boolean().optional(),
         changed_only: z.boolean().optional().describe("Skip products whose files and options did not change since the last batch in this output folder"),
         generate_only: z.boolean().optional(),
+        pack: z.array(z.enum(PACK_PLATFORM_IDS as [string, ...string[]])).optional().describe("After rendering, also write the distribution pack for these platforms"),
       },
     },
     async (a, extra) => {
@@ -370,8 +372,49 @@ export function createServer(): McpServer {
       if (a.retry_failed) args.push("--retry-failed");
       if (a.changed_only) args.push("--changed-only");
       if (a.generate_only) args.push("--generate-only");
+      if (a.pack?.length) args.push("--pack", a.pack.join(","));
       return textResult(await runOpm(args, { signal: extra.signal, onProgress: progressFor(extra) }));
     },
+  );
+
+  server.registerTool(
+    "distribution_pack",
+    {
+      title: "Sort videos into upload folders per platform",
+      description:
+        "From an output folder of make_video or batch_render: one folder per platform with the video in the format it takes, a cover at its size, " +
+        "a caption (and title) cut to its limits, subtitles where it takes a subtitle file, upload.json, and uploads.csv per platform. Nothing is uploaded.",
+      inputSchema: {
+        folder: z.string().describe("Output folder with rendered MP4s"),
+        platforms: z.array(z.enum(PACK_PLATFORM_IDS as [string, ...string[]])).optional().describe("Default: every platform a rendered format fits. " + PACK_PLATFORM_IDS.map((id) => `${id} (${PACK_PLATFORMS[id]!.label})`).join(", ")),
+        zip: z.boolean().optional().describe("Also write one .zip per platform"),
+      },
+    },
+    async (a, extra) => textResult(await runOpm(["pack", abs(a.folder), ...(a.platforms?.length ? ["--platforms", a.platforms.join(",")] : []), ...(a.zip ? ["--zip"] : [])], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "shop_pull",
+    {
+      title: "Pull products from a Shopify or WooCommerce store",
+      description:
+        "Bring product folders up to date with a store, from a shop config file ({\"platform\": \"shopify\", \"store\": \"your-store.myshopify.com\", \"out\": \"products\"}). " +
+        "Only products that changed in the store are written again; then batch_render with changed_only makes their videos. Credentials must be set in the server's environment " +
+        "(SHOPIFY_ACCESS_TOKEN, or WOOCOMMERCE_CONSUMER_KEY and WOOCOMMERCE_CONSUMER_SECRET); never put them in a file.",
+      inputSchema: { config: z.string().describe("Path of the shop config JSON"), offline: z.boolean().optional() },
+    },
+    async (a, extra) => textResult(await runOpm(["shop", "pull", abs(a.config), ...(a.offline ? ["--offline"] : [])], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "list_templates",
+    {
+      title: "List team templates",
+      description: "Team templates installed for a folder (./opm-templates up the tree and ~/.opm/templates): their themes, scenes, bumpers, music and brand kit, as the \"@name/item\" references product.json can use.",
+      inputSchema: { folder: z.string().describe("A product folder or project folder") },
+      annotations: { readOnlyHint: true },
+    },
+    async (a, extra) => textResult(await runOpm(["template", "list"], { signal: extra.signal, cwd: abs(a.folder) })),
   );
 
   server.registerTool(

@@ -97,6 +97,9 @@ const cases: [string, Format, Record<string, unknown>?][] = [
   ["examples/tidewren-bottle-pro/product.json", "feed"],
   ["examples/tidewren-bottle-pro/product.json", "portrait", { lang: "zh-CN" }],
   ["examples/tidewren-bottle-pro/product.json", "feed", { lang: "zh-CN" }],
+  // v0.7: theme, scene, bumper and music from a team template (examples/opm-templates/harbor)
+  ["examples/tidewren-bottle-team/product.json", "landscape"],
+  ["examples/tidewren-bottle-team/product.json", "portrait"],
 ];
 
 for (const [rel, format, overrides] of cases) {

@@ -125,3 +125,31 @@ export function postText(p: Product): string {
   lines.push(``, `(Written from product.json. Check each platform's title and description limits before posting.)`);
   return lines.join("\n") + "\n";
 }
+
+/** The parts of a post, as data, so a distribution pack can fit them to each platform's limits. */
+export interface PostData {
+  name: string;
+  tagline?: string;
+  brand?: string;
+  language: string;
+  features: string[];
+  specs: { label: string; value: string }[];
+  promo?: string;
+  cta?: { headline: string; detail?: string; url?: string };
+  hashtags: string[];
+}
+
+export function postData(p: Product): PostData {
+  const tags = p.hashtags.length ? p.hashtags : p.brand.name ? [p.brand.name.replace(/\s+/g, "")] : [];
+  return {
+    name: p.name,
+    ...(p.tagline ? { tagline: p.tagline } : {}),
+    ...(p.brand.name ? { brand: p.brand.name } : {}),
+    language: p.language,
+    features: [...p.features],
+    specs: p.specs.map((s) => ({ label: s.label, value: s.value })),
+    ...(p.promo ? { promo: [p.promo.text, p.promo.detail].filter(Boolean).join(" ") } : {}),
+    ...(p.cta ? { cta: { headline: p.cta.headline, ...(p.cta.detail ? { detail: p.cta.detail } : {}), ...(p.cta.url ? { url: p.cta.url } : {}) } } : {}),
+    hashtags: tags,
+  };
+}

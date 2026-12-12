@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.7.0
+
+Into your workflow: products from the store, a watch folder, upload folders per platform and shared
+team templates.
+
+- `opm shop pull <shop.json>`: products straight from a Shopify store (GraphQL Admin API, an access
+  token or the client credentials grant) or a WooCommerce store (REST API v3), one folder per product,
+  read the same way as the shop exports. Only products that changed in the store are written again;
+  photos are downloaded again when the store's photo changes. Your own changes go in
+  `product.edits.json` and are applied on every pull; a hand-edited `product.json` is kept and the
+  store's version goes to `product.shop.json`. Products gone from the store are listed, folders kept.
+  Waits and retries when the store is busy. Credentials only from environment variables.
+- `opm shop sync <shop.json> [--every 15m]`: pull, then make videos for the new and changed products
+  (`batch --changed-only`), again at each interval.
+- `opm watch <folder>`: when product folders are added or changed and their files have settled, makes
+  their videos (`batch --changed-only`). Spreadsheets and shop exports dropped into the folder are
+  imported first; a changed spreadsheet rewrites only its own product folders. `--once` for scheduled
+  tasks. Polling, so it works the same on every system and on network drives.
+- `opm pack <out>` and `--pack PLATFORMS` on make, batch, watch and shop sync: a distribution pack with
+  one folder per platform (TikTok, Instagram Reels, Instagram feed, YouTube Shorts, YouTube, Facebook,
+  Amazon, your own shop): the video in the format the platform prefers, a cover at its size (YouTube:
+  1280x720 under 2 MB), a title and caption cut to its limits (specs first, then selling points from
+  the end), hashtags cleaned and capped (Instagram: 5), subtitles in the file the platform takes
+  (Facebook: `video.<locale>.srt`), `upload.json`, `uploads.csv` per platform, a checklist and `--zip`.
+  Nothing is uploaded.
+- Team templates: `opm template add <git URL|.zip|folder>` (with `--ref`, `--global`), `list`,
+  `update`, `remove`, `check` and `new --from product.json`. An `opm-template.json` names themes,
+  scenes, bumpers, music and a brand kit; products use them as `"@name/item"` (and `"brandKit":
+  "@name"`). Installed into `./opm-templates/` with `templates.lock.json` (source, version, commit,
+  hash), found from any folder below it, or `~/.opm/templates` with `--global`.
+- Brand kits can hold `customScenes`.
+- Each project also gets `post.json` (the post text as data), used by the pack.
+- MCP: `distribution_pack`, `shop_pull` and `list_templates` tools, and `pack` on `batch_render`.
+- New examples: `examples/opm-templates/harbor` (a team template), `examples/tidewren-bottle-team` (a
+  product that uses it) and `examples/shop` (shop configs).
+- The warning for a product without brand colors now says when a theme's colors are used.
+- Fix: with the `slide` theme transition, 9:16 scenes now fade out in place; sliding text crossed the
+  left edge of TikTok's safe area while a scene left.
+
 ## 0.6.0
 
 - New scenes: `reviews` (up to 3 customer quotes with stars, shown as written, with a reminder to use only

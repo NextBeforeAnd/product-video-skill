@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { readTable } from "./table.ts";
 import { LIMITS, textWidth } from "./schema.ts";
@@ -58,7 +58,7 @@ export function shorten(s: string, max: number): string | undefined {
   return r ? r + "…" : undefined;
 }
 
-function slug(s: string): string {
+export function slug(s: string): string {
   return (
     s
       .normalize("NFKD")
@@ -70,7 +70,7 @@ function slug(s: string): string {
   );
 }
 
-interface Draft {
+export interface Draft {
   folder: string;
   row: number;
   name: string;
@@ -98,7 +98,7 @@ const pick = (r: Row, ...keys: string[]) => {
   return "";
 };
 
-function addSpec(d: Draft, label: string, value: string) {
+export function addSpec(d: Draft, label: string, value: string) {
   const l = shorten(label, LIMITS.specLabel);
   const v = value.trim();
   if (!l || !v) return;
@@ -111,7 +111,7 @@ function addSpec(d: Draft, label: string, value: string) {
 }
 
 /** Name, tagline and selling points from the title and description, shortened only when needed. */
-function texts(d: Draft, title: string, html: string, seo: string) {
+export function texts(d: Draft, title: string, html: string, seo: string) {
   const name = shorten(title, LIMITS.name);
   if (name && name !== title.trim()) d.notes.push(`name shortened to fit on screen: "${name}"`);
   d.name = name ?? title;
@@ -258,6 +258,85 @@ async function download(url: string, dir: string, base: string): Promise<string>
   }
 }
 
+
+export interface WriteDraftOptions {
+  brandKit?: string;
+  offline?: boolean;
+  /** Write here instead of product.json (sync: when product.json was edited by hand). */
+  fileName?: string;
+  /** Downloaded image URLs from the last run, by file base name; a changed URL is downloaded again. */
+  previousImages?: Record<string, string>;
+  /** Fields merged over the shop's data (a product folder's product.edits.json). */
+  edits?: Record<string, unknown>;
+}
+
+/** Write one draft as a product folder: download (or link) its images, then product.json. */
+export async function writeDraft(d: Draft, dir: string, baseDir: string, opts: WriteDraftOptions = {}): Promise<{ file: string; warnings: string[]; images: Record<string, string>; product: Record<string, unknown> } | { skip: string }> {
+  const images: Record<string, string> = {};
+  const warnings = [...d.notes];
+  const local = async (src: string, base: string): Promise<string | undefined> => {
+    if (!/^https?:\/\//i.test(src)) {
+      const abs = path.resolve(baseDir, src);
+      if (!existsSync(abs)) {
+        warnings.push(`image not found: ${src}`);
+        return undefined;
+      }
+      return path.relative(dir, abs).split(path.sep).join("/");
+    }
+    if (opts.offline) return undefined;
+    images[base] = src;
+    if (opts.previousImages?.[base] && opts.previousImages[base] !== src && existsSync(path.join(dir, "images"))) {
+      for (const f of readdirSync(path.join(dir, "images"))) if (f.startsWith(base + ".")) rmSync(path.join(dir, "images", f));
+    }
+    try {
+      return "images/" + (await download(src, path.join(dir, "images"), base));
+    } catch (e) {
+      warnings.push(`could not download ${src}: ${(e as Error).message}`);
+      return undefined;
+    }
+  };
+  const imgs: string[] = [];
+  for (const [i, src] of d.images.slice(0, 1 + LIMITS.gallery).entries()) {
+    const p = await local(src, i === 0 ? "hero" : `gallery-${i}`);
+    if (p) imgs.push(p);
+  }
+  if (imgs.length === 0) {
+    return { skip: opts.offline ? "no local product image (images are URLs; run without --offline to download them)" : `no usable product image${warnings.length ? `: ${warnings.at(-1)}` : ""}` };
+  }
+  const variants: { image: string; name: string }[] = [];
+  for (const [i, v] of d.variants.entries()) {
+    const p = await local(v.image, `variant-${i + 1}`);
+    if (p) variants.push({ image: p, name: v.name });
+  }
+  const p: Record<string, unknown> = {};
+  if (opts.brandKit) p.brandKit = path.relative(dir, path.resolve(opts.brandKit)).split(path.sep).join("/");
+  p.name = d.name;
+  if (d.sku) p.sku = d.sku;
+  if (d.tagline) p.tagline = d.tagline;
+  if (d.brand) p.brand = { name: d.brand };
+  const gallery = imgs.length >= 3 ? imgs.slice(1) : [];
+  p.images = gallery.length ? { hero: imgs[0], gallery: [imgs[0], ...gallery].slice(0, LIMITS.gallery) } : { hero: imgs[0] };
+  if (d.features.length) p.features = d.features;
+  if (d.specs.length) p.specs = d.specs;
+  if (variants.length >= 2) p.variants = variants;
+  if (d.dimensions) p.dimensions = d.dimensions;
+  const out = opts.edits ? mergeEdits(p, opts.edits) : p;
+  const file = path.join(dir, opts.fileName ?? "product.json");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, JSON.stringify(out, null, 2) + "\n");
+  return { file, warnings, images, product: out };
+}
+
+/** Objects merge key by key; anything else (text, lists) is replaced by the edit. */
+export function mergeEdits(base: Record<string, unknown>, edits: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(edits)) {
+    const b = out[k];
+    out[k] = v && typeof v === "object" && !Array.isArray(v) && b && typeof b === "object" && !Array.isArray(b) ? mergeEdits(b as Record<string, unknown>, v as Record<string, unknown>) : v;
+  }
+  return out;
+}
+
 export interface ShopImportOptions {
   outDir?: string;
   brandKit?: string;
@@ -291,52 +370,12 @@ export async function importShop(tableFile: string, opts: ShopImportOptions = {}
       skipped.push({ row: d.row, reason: `${file} exists (pass --force to overwrite)` });
       continue;
     }
-    const warnings = [...d.notes];
-    const local = async (src: string, base: string): Promise<string | undefined> => {
-      if (!/^https?:\/\//i.test(src)) {
-        const abs = path.resolve(baseDir, src);
-        if (!existsSync(abs)) {
-          warnings.push(`image not found: ${src}`);
-          return undefined;
-        }
-        return path.relative(dir, abs).split(path.sep).join("/");
-      }
-      if (opts.offline) return undefined;
-      try {
-        return "images/" + (await download(src, path.join(dir, "images"), base));
-      } catch (e) {
-        warnings.push(`could not download ${src}: ${(e as Error).message}`);
-        return undefined;
-      }
-    };
-    const imgs: string[] = [];
-    for (const [i, src] of d.images.slice(0, 1 + LIMITS.gallery).entries()) {
-      const p = await local(src, i === 0 ? "hero" : `gallery-${i}`);
-      if (p) imgs.push(p);
-    }
-    if (imgs.length === 0) {
-      skipped.push({ row: d.row, reason: opts.offline ? "no local product image (images are URLs; run without --offline to download them)" : `no usable product image${warnings.length ? `: ${warnings.at(-1)}` : ""}` });
+    const w = await writeDraft(d, dir, baseDir, opts);
+    if ("skip" in w) {
+      skipped.push({ row: d.row, reason: w.skip });
       continue;
     }
-    const variants: { image: string; name: string }[] = [];
-    for (const [i, v] of d.variants.entries()) {
-      const p = await local(v.image, `variant-${i + 1}`);
-      if (p) variants.push({ image: p, name: v.name });
-    }
-    const p: Record<string, unknown> = {};
-    if (opts.brandKit) p.brandKit = path.relative(dir, path.resolve(opts.brandKit)).split(path.sep).join("/");
-    p.name = d.name;
-    if (d.sku) p.sku = d.sku;
-    if (d.tagline) p.tagline = d.tagline;
-    if (d.brand) p.brand = { name: d.brand };
-    const gallery = imgs.length >= 3 ? imgs.slice(1) : [];
-    p.images = gallery.length ? { hero: imgs[0], gallery: [imgs[0], ...gallery].slice(0, LIMITS.gallery) } : { hero: imgs[0] };
-    if (d.features.length) p.features = d.features;
-    if (d.specs.length) p.specs = d.specs;
-    if (variants.length >= 2) p.variants = variants;
-    if (d.dimensions) p.dimensions = d.dimensions;
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, JSON.stringify(p, null, 2) + "\n");
+    const warnings = w.warnings;
     products.push({ row: d.row, folder, file, name: d.name, warnings });
   }
   return { outDir, products, skipped, unknownColumns: [], shop };

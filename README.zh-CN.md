@@ -17,6 +17,7 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **导出：** 除 MP4 外还可导出 GIF 和 WebM，支持 60 fps、1440p 和 4K（4:5 也支持），镜头切换可以对齐音乐节拍，批量渲染可以并行，失败的产品可以单独重跑。
 - **自己的品牌和镜头：** 一个可在多个产品间共用的主题文件（配色、动效、转场、CSS），用 HTML 和 CSS 自己写的镜头，片头片尾放自己的 Logo 动画或结束画面。另有客户评价、认证标志、型号对比表和前后对比划变。
 - **拿来就能发：** 每条视频渲染后都会自动检查（黑屏或画面静止、首帧空白、响度、平台时长限制），并附带 SRT 和 WebVTT 字幕，以及含标题、描述和话题标签的发布文案。同一产品可一次出多个版本（例如 15 秒和 30 秒，或两种风格），在预览页上并排对比。
+- **接入现有工作流（v0.7）：** 直接从 Shopify 或 WooCommerce 店铺拉取商品，店铺里改了就重新出片；监听素材文件夹，放进新产品就自动出片；按平台整理的分发包（视频、按平台尺寸的封面、按字数限制裁好的文案、字幕、上传表）；团队模板（主题、镜头、片头片尾、音乐、品牌设置）放在一个 git 仓库里共用。
 - **本地运行。** 不需要账号、订阅或 AI API Key。直接使用你的真实产品图，不会重新生成产品。
 
 | 16:9 | 9:16 |
@@ -288,7 +289,7 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 - `extends`：基于哪种风格。`colors`、`look` 和 `fonts` 与产品里的同名字段一样；产品自己的 `brand.colors` 优先。
 - `motion.speed` 拉长或缩短所有动画时间（0.5 快到 2 慢），`motion.distance` 调整移动距离（0 到 2），`motion.ease` 替换 GSAP 缓动。
-- `transition`：镜头之间怎么切换：`lift`（默认）、`fade`、`slide`、`zoom` 或 `cut`。
+- `transition`：镜头之间怎么切换：`lift`（默认）、`fade`、`slide`、`zoom` 或 `cut`。9:16 下 `slide` 改为原地淡出，避免文字滑出安全区。
 - `css`：加在内置样式之后的样式表（最多 100 KB，不能用 `@import` 或网上的文件）。用 `.shot-specs` 选镜头，`.fmt-portrait` 选画幅，`.has-theme` 选用了主题的镜头。改完请跑 `check`：CSS 可能把文字挤出框。
 
 主题里的路径相对于主题文件。产品里同时写了 `style` 时，用那个风格代替主题的基础风格，并给出提示。完整示例见 `examples/tidewren-bottle-pro/themes/`。
@@ -354,6 +355,10 @@ node dist/cli.js render <工程目录> [-o FILE.mp4] [--quality draft|standard|h
 node dist/cli.js make <product.json> [generate 的选项] [渲染选项] [--only cover|preview] [--skip-check]
 node dist/cli.js import <products.csv|products.xlsx|电商导出表> [--out DIR] [--brand brand.json] [--offline] [--force]
 node dist/cli.js batch <文件夹> [--out DIR] [generate 和渲染选项] [--jobs N] [--retry-failed] [--changed-only] [--skip-check] [--generate-only]
+node dist/cli.js watch <文件夹> [--out 目录] [batch 参数] [--interval 3] [--settle 5] [--once] [--pack 平台]
+node dist/cli.js shop pull|sync <shop.json> [--every 15m] [batch 参数] [--pack 平台]
+node dist/cli.js pack <输出文件夹> [--platforms tiktok,reels,...] [--out 目录] [--zip]
+node dist/cli.js template add|list|update|remove|check|new ...
 node dist/cli.js qc <video.mp4>... [--preset 平台] [--json]
 node dist/cli.js check <工程目录> [--json]
 node dist/cli.js preview <工程目录> [--out DIR]
@@ -455,13 +460,142 @@ node dist/cli.js batch shop --preset social --jobs 2 --out shop-videos
 
 ### 品牌设置
 
-`brand.json` 存放同一品牌所有产品共用的内容：`brand`（名称、Logo、品牌色）、`style`、`language`、`labels`、`music`、`duration`、`cta` 和 `shots`。在 `product.json` 里写 `"brandKit": "../brand.json"`（或导入时用 `import --brand`），或者把它放在运行 `batch` 的文件夹里。`product.json` 里的值优先于品牌设置；`brand.colors` 按颜色逐个合并。品牌设置里的路径相对于 `brand.json` 所在位置。
+`brand.json` 存放同一品牌所有产品共用的内容：`brand`（名称、Logo、品牌色）、`style`、`language`、`labels`、`music`、`duration`、`cta` 和 `shots`。在 `product.json` 里写 `"brandKit": "../brand.json"`（或导入时用 `import --brand`），或者把它放在运行 `batch` 的文件夹里。`product.json` 里的值优先于品牌设置；`brand.colors` 按颜色逐个合并。品牌设置里的路径相对于 `brand.json` 所在位置。从 0.7 起品牌设置也可以包含 `customScenes`，还可以用 `"brandKit": "@名称"` 直接使用[团队模板](#团队模板仓库)里的品牌设置。
 
 只要有文字在最小字号下仍放不下，或 HyperFrames 的布局、语法、运行或对比度检查报错，`check` 就以退出码 1 结束。手动改完工程后可以用它检查。
 
 如果想直接输入 `opm`，在仓库里执行一次 `npm link`。
 
 目标工程目录非空时，`generate` 默认不覆盖，需要加 `--force`，避免误删你改过的内容。
+
+## 接入现有工作流
+
+### 店铺 API：Shopify 和 WooCommerce
+
+`opm shop pull shop.json` 直接从店铺读取商品，每个商品写成一个产品文件夹，读取规则和[电商导出表](#电商导出表)相同。`opm shop sync shop.json` 先拉取，再为店铺里新增或改动过的商品出片（`batch --changed-only`）；加上 `--every 15m` 就每 15 分钟重复一次，按 Ctrl+C 停止。店铺里没变的商品不会重写，也不会重新渲染。
+
+`shop.json` 只写店铺信息，不放任何密钥：
+
+```json
+{ "platform": "shopify", "store": "your-store.myshopify.com", "query": "status:active tag:video", "out": "products", "brandKit": "brand.json" }
+```
+
+```json
+{ "platform": "woocommerce", "store": "https://shop.example.com", "status": "publish", "out": "products" }
+```
+
+| 字段 | |
+| --- | --- |
+| `platform` | `shopify` 或 `woocommerce` |
+| `store` | Shopify：`your-store` 或 `your-store.myshopify.com`。WooCommerce：网站地址。只接受 HTTPS。 |
+| `out` | 产品文件夹写到这里，相对于 `shop.json`（默认 `products`） |
+| `brandKit` | 所有商品共用的品牌设置（相对于 `shop.json`） |
+| `query` | Shopify：用 Shopify 的搜索语法筛选商品（默认 `status:active`；例如 `tag:video` 只取打了这个标签的商品） |
+| `status`、`category`、`tag` | WooCommerce 筛选条件（分类和标签用 id） |
+| `limit` | 最多取多少个商品，第一次试用时方便 |
+| `units` | 读不到店铺设置时 WooCommerce 用的单位，`{"weight": "kg", "dimension": "cm"}` |
+| `env` | 多个店铺时改用其他环境变量名：`{"token": "ACME_SHOPIFY_TOKEN"}` |
+| `apiVersion` | Shopify Admin API 版本（默认 `2026-10`） |
+
+密钥只从环境变量读取；`shop.json` 里出现密钥时 `shop pull` 会拒绝运行。
+
+- **Shopify**（GraphQL Admin API）：`SHOPIFY_ACCESS_TOKEN`，带 `read_products` 权限的 Admin API 访问令牌。也可以用 `SHOPIFY_CLIENT_ID` 和 `SHOPIFY_CLIENT_SECRET`：在 Shopify Dev Dashboard 里为同一组织下的店铺创建的应用，`opm` 每次拉取时用[客户端凭据授权](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant)换一个 24 小时有效的令牌。
+- **WooCommerce**（REST API v3）：`WOOCOMMERCE_CONSUMER_KEY` 和 `WOOCOMMERCE_CONSUMER_SECRET`，只读权限即可（WooCommerce > 设置 > 高级 > REST API），通过 HTTPS 用 HTTP Basic 认证发送。
+
+拉取时会：
+
+- 按[导出表导入](#电商导出表)的规则取名称、标语、卖点、规格、带图的款式、重量和（WooCommerce 的）尺寸；产品图下载到 `<文件夹>/images/`，店铺换了图会重新下载；
+- 在 `<out>/.opm-shop.json` 里记住每个商品（按店铺的商品 id，改名后仍用原文件夹）以及它的 `product.json` 是根据什么生成的；
+- **你自己的修改**写在 `product.json` 旁边的 `product.edits.json` 里：每次拉取都会把它叠加到店铺数据上（对象按字段合并，列表和文字整体替换）。如果直接改了 `product.json`，下次拉取不会动它，而是把店铺的新版本写到 `product.shop.json`，你写的内容不会丢；
+- 店铺里已经没有的商品（删除、下架，或不再符合 `query`）会列出来，文件夹保留；
+- 店铺提示繁忙时（HTTP 429、Shopify 查询额度用完）会等待后重试。
+
+```bash
+export SHOPIFY_ACCESS_TOKEN=...
+node dist/cli.js shop sync shop.json --preset social --every 30m --pack tiktok,reels,shorts
+```
+
+只需要读取商品的权限，不会往店铺写任何东西。没有用 Webhook，所以改动要等下一次拉取才生效。API 导入是用两个 API 的本地模拟服务测试的，没有连真实店铺测过。
+
+### 监听素材文件夹
+
+`opm watch inbox` 每 3 秒（`--interval`）看一次文件夹。新增或改动了产品文件夹（`inbox/<名称>/product.json` 加产品图），并且文件停止变化 5 秒（`--settle`）之后，就用 `batch --changed-only` 出片，没变的产品会跳过。放在文件夹顶层的表格和电商导出表（`.csv`、`.tsv`、`.xlsx`）会先导入成产品文件夹；表格改动后，只重写这张表当初生成的那些产品文件夹。只有图片、还没有 `product.json` 的文件夹会提示一次，方便你知道它在等什么。
+
+```bash
+node dist/cli.js watch inbox --out videos --preset instagram --pack reels,instagram
+```
+
+参数和 `batch` 相同（`--jobs`、`--preset`、`--duration`、`--generate-only` 等），某个产品失败也会继续。`--once` 只看一次就退出（适合定时任务）。它用轮询而不是文件系统事件，所以在各个系统和网络盘上表现一致。
+
+### 一键分发包
+
+`opm pack <输出文件夹>` 把渲染好的视频按平台分好文件夹，方便手动上传。在 `make`、`batch`、`watch` 和 `shop sync` 后面加 `--pack tiktok,reels,shorts`（或 `--pack all`），渲染完会自动做这一步。
+
+```
+pack/
+  README.md                 按平台列出的上传清单和提示
+  pack.json
+  tiktok/uploads.csv        每条视频一行：文件、标题、文案、话题标签、提示
+  tiktok/<产品>/video.mp4、cover.jpg、caption.txt、upload.json
+  youtube/<产品>/video.mp4、cover.jpg（1280x720，小于 2 MB）、title.txt、caption.txt、subtitles.srt、subtitles.vtt
+  facebook/<产品>/video.mp4、cover.jpg、caption.txt、video.zh_CN.srt
+  ...
+```
+
+| 平台 | 视频 | 封面 | 标题 / 文案 | 话题标签 | 字幕文件 |
+| --- | --- | --- | --- | --- | --- |
+| `tiktok` | 9:16 | 1080x1920 | 文案最多 2,200 字符 | 5 | 无（TikTok 自己生成字幕） |
+| `reels` | 9:16 | 1080x1920 | 文案最多 2,200 | 5 | 无 |
+| `instagram` | 4:5，其次 1:1 | 同尺寸 | 文案最多 2,200 | 5 | 无 |
+| `shorts` | 9:16，其次 1:1 | 同尺寸，小于 2 MB | 标题最多 100，描述最多 5,000 | 8 | `.srt`、`.vtt` |
+| `youtube` | 16:9 | 1280x720，小于 2 MB | 标题最多 100，描述最多 5,000 | 8 | `.srt`、`.vtt` |
+| `facebook` | 4:5，其次 1:1、9:16 | 同尺寸 | 文案，控制在 5,000 以内 | 5 | `video.<地区>.srt` |
+| `amazon` | 16:9，其次 1:1 | 同尺寸 | 标题，控制在 60 以内 | 无 | 无 |
+| `shop`（自己的网站） | 16:9，其次 1:1、4:5、9:16 | 同尺寸 | 标题、描述 | 无 | `.vtt`，用作 `<track>` |
+
+各项限制来自平台自己的页面，以 2026 年 12 月为准（Instagram 从 2025 年 12 月起每条帖子最多 5 个话题标签）；“控制在”是这里选定的长度，不是平台限制。用之前请再核对。文字来自每个工程里随 `product.json` 一起生成的 `post.json`：标题是产品名加标语；文案太长时先去掉规格行，再从后往前去掉卖点，并在 `upload.json` 里注明。不编造内容，也不会替你上传。文件系统允许时视频用硬链接而不是复制；`--zip` 还会为每个平台打一个 `.zip`。每个产品、语言和版本在每个平台下一个文件夹，用该平台优先的画幅；没有合适画幅视频的平台会列出来，并说明要渲染哪个画幅。
+
+### 团队模板仓库
+
+团队模板把团队视频共用的东西放在一个文件夹或 git 仓库里：主题、用 HTML 写的镜头、Logo 片头片尾、音乐和品牌设置。产品里用 `"@名称/部件"` 引用其中的部件，`"brandKit": "@名称"` 直接用它的品牌设置。
+
+```bash
+node dist/cli.js template add https://github.com/your-team/video-templates.git   # 也可以是 .zip 或文件夹；--ref v2 指定标签
+node dist/cli.js template list
+node dist/cli.js template update            # 从原来的来源重新拉取所有已安装的模板
+node dist/cli.js template new team-templates --name acme --from examples/tidewren-bottle-pro/product.json
+node dist/cli.js template check team-templates
+```
+
+模板顶层的 `opm-template.json` 列出各个部件：
+
+```json
+{
+  "name": "acme",
+  "version": "1.2.0",
+  "brandKit": "brand/brand.json",
+  "themes": { "harbor": "themes/harbor.json" },
+  "scenes": { "warranty": "scenes/warranty/warranty.html" },
+  "bumpers": { "sting": "bumpers/logo-sting.mp4" },
+  "music": { "loop": "music/loop.m4a" }
+}
+```
+
+```json
+{
+  "brandKit": "@acme",
+  "theme": "@acme/harbor",
+  "customScenes": [{ "id": "warranty", "file": "@acme/warranty", "text": { "years": "2 years" } }],
+  "bumpers": { "close": "@acme/sting" },
+  "music": { "src": "@acme/loop", "volume": 0.7 }
+}
+```
+
+`@名称/部件` 可以用在 `brandKit`、`theme`、`music`、`brand.logo`、`brand.fonts`、`bumpers`、`customScenes[].file`，以及版本里的 `theme` 和 `music`，品牌设置文件里也可以用。清单里没列出的部件按模板内的路径读取（`"@acme/themes/other.json"`）。品牌设置现在也可以包含 `customScenes`，团队可以共用一个带默认文字的镜头。
+
+`template add` 把模板复制到 `./opm-templates/<名称>`（和产品一起提交到仓库，大家渲染出来就一致），加 `--global` 则复制到本机的 `~/.opm/templates/<名称>`。`opm-templates/templates.lock.json` 记录每个模板的来源、版本、git 提交和文件哈希；`template update` 重新拉取并告诉你哪些变了。产品查找模板的顺序：`OPM_TEMPLATES`（文件夹列表），然后是产品所在文件夹及其上级文件夹里的 `opm-templates/`，最后是 `~/.opm/templates`。`batch --changed-only`、`watch` 和 `shop sync` 能发现模板文件的变化，重新制作用到它的产品。`template new --from product.json` 会把一个产品的主题（连同 CSS 和字体）、自定义镜头（连同用到的文件）、片头片尾、音乐和品牌设置复制成一个新模板，作为起点。从 git 安装需要电脑上装有 `git`。
+
+[`examples/opm-templates/harbor`](examples/opm-templates/harbor) 是一个模板样例，[`examples/tidewren-bottle-team`](examples/tidewren-bottle-team) 是使用它的产品。
 
 ## 修改生成的工程
 
@@ -503,7 +637,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` 会在本机通过 stdio 运行一个 [Model Context Protocol](https://modelcontextprotocol.io) 服务，支持 MCP 的 AI 应用就能直接在你的电脑上出片。它不开任何网络服务，每个工具调用的都是上面介绍的 `opm` 命令。
 
-工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`、`versions`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`check_video`（渲染后的检查）、`import_products`、`batch_render`（也支持 `changed_only`）、`review_page` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
+工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`、`versions`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`check_video`（渲染后的检查）、`import_products`、`batch_render`（也支持 `changed_only` 和 `pack`）、`distribution_pack`、`shop_pull`、`list_templates`、`review_page` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
 
 在读取 `mcpServers` JSON 配置的应用里（例如 Claude Desktop）加入：
 
@@ -547,6 +681,8 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 - [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar)：台灯的阿拉伯文版，从右到左排版，使用 `industrial` 风格且不设品牌色。
 - [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus)：用到 v0.5 的所有字段：一段视频片段（`assets/bottle-turn.mp4`，用 FFmpeg 从插画生成）、四种颜色（从插画改色得到）、尺寸标注、使用步骤、包装清单、促销角标、二维码、品牌标题字体（Playfair Display，SIL 开源字体许可，和许可证一起放在 `fonts/`）、更舒缓的动效、对齐节拍的音乐，以及一份中文翻译。
 - [`examples/tidewren-bottle-pro`](examples/tidewren-bottle-pro)：用到 v0.6 的所有字段：前后对比照片、型号对比、两条**示例**评价和三个**示例**认证（明确标注的占位内容，请换成真实的）、一个用 HTML 写的镜头（`scenes/warranty.html`）、结尾 Logo 动画（`assets/logo-sting.mp4`，用 FFmpeg 生成）、带 Logo 的二维码、话题标签、`Harbor` 主题（`themes/`）、两个版本（`short`、`classic`）和一份中文翻译。
+- [`examples/opm-templates/harbor`](examples/opm-templates/harbor) 和 [`examples/tidewren-bottle-team`](examples/tidewren-bottle-team)：一个团队模板（主题、HTML 镜头、Logo 动画、音乐和品牌设置），以及通过 `"@harbor/..."` 引用它的产品。
+- [`examples/shop`](examples/shop)：Shopify 和 WooCommerce 的 `shop.json` 样例（店铺地址是占位的）。
 - [`examples/catalog`](examples/catalog)：一家虚构经销商的产品表（`products.csv`）和品牌设置（`brand.json`），用于演示 `import` 和 `batch`。
 
 `npm run examples` 会把四个产品样例渲染成 16:9、9:16、1:1 和 4:5，另外渲染 15 秒和 60 秒版本、每种风格各一条以及产品目录样例，每条都带封面图。`scripts/rasterize-art.mjs` 可以从 `examples/*/art/` 里的 SVG 重新生成样例 PNG。
@@ -558,7 +694,7 @@ npm test             # 单元测试：校验、缺失字段、错误路径、图
 npm run test:render  # 端到端：HyperFrames 布局检查、在 Chrome 里测量文字是否放得下、真实渲染 MP4（几分钟）
 ```
 
-渲染测试覆盖样例和这些极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；`premium` 风格的长文字西班牙文产品；`minimal` 风格的俄文产品；只有产品名、一张图、两条卖点和一行规格的产品；每种风格的 60 秒版本；15 秒和 30 秒版本；长文字的日文、韩文和繁体中文产品；以及白底和灰底拍摄的产品图。适用的画幅（包括 4:5）都会测；另有一条带循环背景音乐的阿拉伯文渲染，检查音轨和淡入淡出；还有一次 `make`，检查 4:5 的 MP4、封面图和 `preview`；另一次以 4:5 4K 渲染 v0.6 样例的一个版本，检查片尾画面、渲染后检查以及字幕和文案文件。单元测试覆盖新字段、主题文件、自定义镜头规则、镜头编排、字幕、带 Logo 的二维码（用 jsQR 解码）、对生成的测试视频做渲染后检查，以及 `--changed-only`。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
+渲染测试覆盖样例和这些极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；`premium` 风格的长文字西班牙文产品；`minimal` 风格的俄文产品；只有产品名、一张图、两条卖点和一行规格的产品；每种风格的 60 秒版本；15 秒和 30 秒版本；长文字的日文、韩文和繁体中文产品；以及白底和灰底拍摄的产品图。适用的画幅（包括 4:5）都会测；另有一条带循环背景音乐的阿拉伯文渲染，检查音轨和淡入淡出；还有一次 `make`，检查 4:5 的 MP4、封面图和 `preview`；另一次以 4:5 4K 渲染 v0.6 样例的一个版本，检查片尾画面、渲染后检查以及字幕和文案文件。单元测试覆盖新字段、主题文件、自定义镜头规则、镜头编排、字幕、带 Logo 的二维码（用 jsQR 解码）、对生成的测试视频做渲染后检查，以及 `--changed-only`。v0.7 的测试从本地模拟的 Shopify（GraphQL、客户端凭据授权、分页）和 WooCommerce（REST、款式、单位）服务拉取商品，检查改动识别、`product.edits.json`、手改文件和已下架商品；端到端跑 `shop sync` 和 `watch --once`（只生成工程）；用测试视频生成分发包（封面尺寸、文案长度、字幕、zip）；并从文件夹、`.zip` 和 git 仓库安装团队模板。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
 
 ## 平台情况
 
@@ -582,9 +718,10 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - 客户评价和认证标志按你写的原样显示；工具无法核实评价是否真实、认证是否有效。
 - 渲染后的检查只测量文件（黑屏、静止、响度、限制），不判断内容。平台限制以 2026 年 12 月为准。
 - 视频片段按画幅从中心裁切，不会自动跟踪产品重新构图。片段至少要 1.5 秒。
-- 电商导入只读 Shopify 和 WooCommerce 导出的商品 CSV，不连接它们的 API，也不支持其他平台的导出表（其他平台请用通用列名）。不提供机器翻译。
+- 店铺：支持 Shopify 和 WooCommerce，可以读导出表，也可以连 API（只读、定时拉取，没有 Webhook）。API 导入是用本地模拟服务测试的，没有连真实店铺测过。其他平台请用通用表格列名。不提供机器翻译。
+- 分发包只准备文件和文案，不会替你上传或定时发布。
 - 默认输出 1080p；所有画幅最高可到 4K（4:5 为 2160x2700），最高 60 fps。4:5 高于 1080p 时通过缩放页面绘制，渲染比其他画幅慢（约为 4:5 1080p 的两倍时间）。
-- 暂不做：在线服务、账号系统、在线剪辑器、配音、模板商城。
+- 暂不做：在线服务、账号系统、在线剪辑器、配音、模板商城、代你发布到平台。
 
 ## 许可证
 
@@ -596,7 +733,7 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - [Noto Sans SC](https://github.com/notofonts/noto-cjk)，作者 Google（SIL Open Font License 1.1），通过 npm 的 `@fontsource/noto-sans-sc` 安装。
 - [Noto Sans Arabic](https://github.com/notofonts/arabic)，作者 Google（SIL Open Font License 1.1），通过 npm 的 `@fontsource/noto-sans-arabic` 安装。
 - [Noto Sans JP、KR 和 TC](https://github.com/notofonts/noto-cjk)，作者 Google（SIL Open Font License 1.1），通过 npm 的 `@fontsource/noto-sans-jp`、`-kr` 和 `-tc` 安装。
-- [fflate](https://github.com/101arrowz/fflate)（MIT）在 `import` 时解压 `.xlsx` 文件。
+- [fflate](https://github.com/101arrowz/fflate)（MIT）在 `import` 时解压 `.xlsx` 文件，解压模板 `.zip`，并生成分发包的 `.zip`。
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，作者 Kazuhiko Arase（MIT），用于生成二维码。QR Code 是 DENSO WAVE INCORPORATED 的注册商标。
 - [Playfair Display](https://github.com/clauseggers/Playfair)，作者 Claus Eggers Sørensen（SIL Open Font License 1.1），只作为示例品牌字体放在 `examples/tidewren-bottle-plus/fonts/`。
 - [jsQR](https://github.com/cozmo/jsQR)（Apache-2.0）只在测试里用于解码二维码，不包含在安装包中。

@@ -1,0 +1,7 @@
+{
+  "platform": "woocommerce",
+  "store": "https://shop.example.com",
+  "status": "publish",
+  "out": "products",
+  "brandKit": "../catalog/brand.json"
+}
