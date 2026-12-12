@@ -16,7 +16,7 @@ import { previewTimes, readMeta } from "../../src/preview.ts";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const tmp = () => mkdtempSync(path.join(tmpdir(), "opm-v04-"));
 const load = (rel: string, o?: Record<string, unknown>) => {
-  const r = loadProduct(path.join(root, rel), o);
+  const r = loadProduct(path.resolve(root, rel), o); // resolve: absolute paths (another drive on Windows) stay as they are
   assert.ok(r.ok, JSON.stringify(r.errors));
   return r.product!;
 };
@@ -146,12 +146,12 @@ test("import: one product.json per row, empty cells left out, brand kit linked",
   assert.deepEqual(lampRaw.specs, [{ label: "Power", value: "12 W" }], "empty spec cells are not filled in");
   assert.equal(lampRaw.tagline, undefined);
   assert.equal(lampRaw.images.gallery, undefined);
-  const lamp = load(path.relative(root, path.join(out, "lamp/product.json")));
+  const lamp = load(path.join(out, "lamp/product.json"));
   assert.equal(lamp.brand.name, "Harbor & Pine Trading");
   assert.equal(lamp.style, "minimal");
   assert.equal(lamp.cta!.headline, "Ask for our full catalog");
   assert.equal(lamp.brand.colors.accent, "#C8553D");
-  const bottle = load(path.relative(root, path.join(out, "bottle/product.json")));
+  const bottle = load(path.join(out, "bottle/product.json"));
   assert.equal(bottle.gallery.length, 3);
   assert.equal(bottle.details[1]!.caption, "Silicone ring seals the lid");
   // existing files are kept unless forced
