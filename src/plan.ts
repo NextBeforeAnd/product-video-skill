@@ -6,14 +6,27 @@ export interface Scene {
   id: string;
   shot: ShotId | "spotlight";
   duration: number;
-  /** For spotlight scenes: which feature (0-based). */
+  /** For spotlight scenes: which feature; for clips scenes: which clip (0-based). */
   index?: number;
+  /** Limits for this scene when they differ from its shot's (footage is only so long). */
+  timing?: Timing;
+}
+
+export interface Timing {
+  min: number;
+  base: number;
+  max: number;
 }
 
 /** Shortest, default and longest length of each scene, in seconds. */
-export const TIMING: Record<ShotId | "spotlight", { min: number; base: number; max: number }> = {
+export const TIMING: Record<ShotId | "spotlight", Timing> = {
   intro: { min: 3, base: 3.5, max: 5.5 },
+  clips: { min: 2.5, base: 4.5, max: 8 },
   gallery: { min: 3.5, base: 4.5, max: 8 },
+  variants: { min: 3.5, base: 4.5, max: 7 },
+  dimensions: { min: 3.5, base: 4.5, max: 6.5 },
+  steps: { min: 4, base: 5, max: 8 },
+  box: { min: 3, base: 4, max: 6 },
   detail: { min: 3, base: 4, max: 6.5 },
   specs: { min: 3.5, base: 4.5, max: 7.5 },
   features: { min: 3.5, base: 4.5, max: 7.5 },
@@ -22,7 +35,7 @@ export const TIMING: Record<ShotId | "spotlight", { min: number; base: number; m
 };
 
 /** Shots dropped first when a short target length cannot hold them all. */
-const DROP_ORDER: ShotId[] = ["gallery", "detail", "specs", "features"];
+const DROP_ORDER: ShotId[] = ["gallery", "box", "dimensions", "steps", "variants", "detail", "clips", "specs", "features"];
 
 export const MIN_TARGET = 8;
 export const MAX_TARGET = 120;
@@ -34,7 +47,17 @@ interface PlanInput {
   target?: number;
   /** The shot list was chosen by the user: never drop shots from it. */
   fixed?: boolean;
+  /** Seconds of footage in each clip; one scene per clip. */
+  clipLengths?: number[];
 }
+
+/** A clip scene can never run longer than its footage. */
+export function clipTiming(length: number): Timing {
+  const cap = Math.floor(length * 10) / 10;
+  return { min: Math.min(TIMING.clips.min, cap), base: Math.min(TIMING.clips.base, cap), max: Math.min(TIMING.clips.max, cap) };
+}
+
+export const timingOf = (s: Scene): Timing => s.timing ?? TIMING[s.shot];
 
 export interface Plan {
   scenes: Scene[];
@@ -44,9 +67,16 @@ export interface Plan {
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-function build(shots: ShotId[], spotlights: number): Scene[] {
+function build(shots: ShotId[], spotlights: number, clips: number[] = []): Scene[] {
   const out: Scene[] = [];
   for (const s of shots) {
+    if (s === "clips") {
+      clips.forEach((len, i) => {
+        const timing = clipTiming(len);
+        out.push({ id: `clip-${i + 1}`, shot: "clips", duration: timing.base, index: i, timing });
+      });
+      continue;
+    }
     out.push({ id: s, shot: s, duration: TIMING[s].base });
     if (s === "features") {
       for (let i = 0; i < spotlights; i++) out.push({ id: `spotlight-${i + 1}`, shot: "spotlight", duration: TIMING.spotlight.base, index: i });
@@ -55,7 +85,7 @@ function build(shots: ShotId[], spotlights: number): Scene[] {
   return out;
 }
 
-const sum = (xs: Scene[], k: "min" | "base" | "max") => xs.reduce((t, s) => t + TIMING[s.shot][k], 0);
+const sum = (xs: Scene[], k: "min" | "base" | "max") => xs.reduce((t, s) => t + timingOf(s)[k], 0);
 
 /**
  * Choose scenes and their lengths. With a target length, shots are dropped (short videos) or
@@ -65,22 +95,22 @@ const sum = (xs: Scene[], k: "min" | "base" | "max") => xs.reduce((t, s) => t + 
 export function planScenes(input: PlanInput): Plan {
   const notes: string[] = [];
   if (input.target === undefined) {
-    const scenes = build(input.shots, 0);
+    const scenes = build(input.shots, 0, input.clipLengths);
     return { scenes, duration: round(scenes.reduce((t, s) => t + s.duration, 0)), notes };
   }
   const target = input.target;
   let shots = [...input.shots];
-  let scenes = build(shots, 0);
+  let scenes = build(shots, 0, input.clipLengths);
   for (const drop of input.fixed ? [] : DROP_ORDER) {
     if (sum(scenes, "min") <= target) break;
     if (shots.includes(drop)) {
       shots = shots.filter((s) => s !== drop);
-      scenes = build(shots, 0);
+      scenes = build(shots, 0, input.clipLengths);
       notes.push(`left out the ${drop} shot to fit ${target} s`);
     }
   }
   if (sum(scenes, "max") < target && shots.includes("features") && input.featureCount > 0) {
-    scenes = build(shots, input.featureCount);
+    scenes = build(shots, input.featureCount, input.clipLengths);
     notes.push(`added ${input.featureCount} spotlight scene(s), one per selling point, to fill ${target} s`);
   }
   const lo = sum(scenes, "min");
@@ -99,14 +129,68 @@ export function planScenes(input: PlanInput): Plan {
   const room = Math.abs(sum(scenes, toward) - base);
   const t = room === 0 ? 0 : Math.abs(goal - base) / room;
   for (const s of scenes) {
-    const tm = TIMING[s.shot];
+    const tm = timingOf(s);
     s.duration = round(tm.base + (tm[toward] - tm.base) * t);
   }
-  // Fix rounding on the longest scene so the total is exact.
+  // Fix rounding on the longest scene that has room, so the total is exact.
   const diff = round(goal - scenes.reduce((a, s) => a + s.duration, 0));
   if (diff !== 0) {
-    const longest = scenes.reduce((a, b) => (b.duration > a.duration ? b : a));
+    const room = scenes.filter((s) => s.duration + diff <= timingOf(s).max + 1e-9 && s.duration + diff >= timingOf(s).min - 1e-9);
+    const pool = room.length ? room : scenes;
+    const longest = pool.reduce((a, b) => (b.duration > a.duration ? b : a));
     longest.duration = round(longest.duration + diff);
   }
   return { scenes, duration: round(scenes.reduce((a, s) => a + s.duration, 0)), notes };
+}
+
+/**
+ * Move scene cuts onto beats of the music. Each cut goes to the nearest beat within `window`
+ * seconds when both scenes around it stay within their limits; the total length never changes.
+ * Times are rounded to whole frames. Returns how many cuts moved.
+ */
+export function snapToBeats(scenes: Scene[], beats: number[], opts: { fps: number; window?: number }): number {
+  if (scenes.length < 2 || beats.length === 0) return 0;
+  const win = opts.window ?? 0.45;
+  const frame = (t: number) => Math.round(t * opts.fps) / opts.fps;
+  const total = scenes.reduce((a, s) => a + s.duration, 0);
+  let moved = 0;
+  let start = 0;
+  let cut = 0;
+  for (let k = 0; k < scenes.length - 1; k++) {
+    const s = scenes[k]!;
+    cut += s.duration;
+    const rest = scenes.slice(k + 1);
+    const restMin = rest.reduce((a, x) => a + timingOf(x).min, 0);
+    const restMax = rest.reduce((a, x) => a + timingOf(x).max, 0);
+    const tm = timingOf(s);
+    let best: number | undefined;
+    for (const b0 of beats) {
+      const b = frame(b0);
+      if (Math.abs(b - cut) > win) continue;
+      const d = b - start;
+      if (d < tm.min - 1e-6 || d > tm.max + 1e-6) continue;
+      const left = total - b;
+      if (left < restMin - 1e-6 || left > restMax + 1e-6) continue;
+      if (best === undefined || Math.abs(b - cut) < Math.abs(best - cut)) best = b;
+    }
+    const end = best ?? frame(cut);
+    if (best !== undefined && Math.abs(best - cut) > 1e-6) moved++;
+    s.duration = +(end - start).toFixed(4);
+    start = end;
+    cut = end;
+  }
+  const last = scenes[scenes.length - 1]!;
+  last.duration = +(frame(total) - start).toFixed(4);
+  return moved;
+}
+
+/** How many cuts fall within one frame of a beat. */
+export function cutsOnBeat(scenes: Scene[], beats: number[], fps: number): number {
+  let t = 0;
+  let n = 0;
+  for (const s of scenes.slice(0, -1)) {
+    t += s.duration;
+    if (beats.some((b) => Math.abs(b - t) <= 1 / fps + 1e-6)) n++;
+  }
+  return n;
 }

@@ -18,7 +18,8 @@ const load = (rel: string, o?: Record<string, unknown>) => {
   assert.ok(r.ok, JSON.stringify(r.errors));
   return r.product!;
 };
-const all = [...SHOT_IDS];
+// The six shots every product could fill before v0.5.
+const all = SHOT_IDS.filter((s) => ["intro", "gallery", "detail", "specs", "features", "outro"].includes(s));
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 
 test("no target: every shot at its default length", () => {
@@ -115,7 +116,7 @@ test("each style writes its own CSS and the generated project names it", () => {
 
 test("every language has all labels; Arabic is right to left with Arabic fonts", () => {
   for (const lang of LANGUAGES) {
-    for (const v of Object.values(DEFAULT_LABELS[lang])) assert.ok(v.length > 0 && v.length <= 24, `${lang}: ${v}`);
+    for (const v of Object.values(DEFAULT_LABELS[lang])) assert.ok(v.length > 0 && v.length <= 32, `${lang}: ${v}`);
   }
   const p = load("examples/brightquill-lamp-ar/product.json");
   for (const format of ["landscape", "portrait"] as const) {

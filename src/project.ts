@@ -5,7 +5,11 @@ import type { Product } from "./schema.ts";
 import { selectShots, type ShotId } from "./shots.ts";
 import { buildComposition, FORMATS, type AssetMap, type Format } from "./template.ts";
 import { prepareFonts, screenText } from "./fonts.ts";
-import { planScenes } from "./plan.ts";
+import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
+import { detectBeats } from "./beats.ts";
+import { prepareClip, ClipError } from "./clips.ts";
+import { qrSvg } from "./qr.ts";
+import { analyzePhoto } from "./photos.ts";
 import { MusicError, prepareMusic } from "./music.ts";
 import { preparePhoto } from "./photos.ts";
 
@@ -61,7 +65,20 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     featureCount: product.features.length,
     target: opts.duration ?? product.duration,
     fixed: Boolean(requested && requested.length),
+    clipLengths: product.clips.map((c) => c.length),
   });
+  const fps = opts.fps ?? 30;
+  const notes = [...plan.notes];
+  if (product.music?.beatSync) {
+    const grid = detectBeats(product.music.absPath, product.music.start, plan.duration + 1);
+    if (!grid) notes.push("music.beatSync: could not read the music with ffmpeg; cuts were left as planned");
+    else if (grid.confidence < 0.15) notes.push(`music.beatSync: no steady beat found (confidence ${grid.confidence}); cuts were left as planned`);
+    else {
+      const moved = snapToBeats(plan.scenes, grid.beats, { fps });
+      const on = cutsOnBeat(plan.scenes, grid.beats, fps);
+      notes.push(`music.beatSync: ${grid.bpm} BPM; ${on} of ${plan.scenes.length - 1} cut(s) on the beat (${moved} moved)`);
+    }
+  }
   const shots = wanted.filter((id) => plan.scenes.some((s) => s.shot === id));
 
   const dir = path.resolve(opts.outDir);
@@ -70,7 +87,6 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
   }
   for (const sub of ["assets", "fonts", "vendor"]) mkdirSync(path.join(dir, sub), { recursive: true });
 
-  const notes = [...plan.notes];
   const photoBg: Record<string, string> = {};
   const photo = (abs: string, base: string, label: string) => {
     const r = preparePhoto(abs, path.join(dir, "assets"), base);
@@ -85,10 +101,43 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     photoBg,
   };
   if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
+  const used = new Set(plan.scenes.map((s) => s.shot));
+  if (used.has("clips")) {
+    try {
+      assets.clips = product.clips.map((c, i) => ({ src: prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`), sound: c.sound }));
+    } catch (e) {
+      if (e instanceof ClipError) throw new OpmError(e.message);
+      throw e;
+    }
+  }
+  if (used.has("variants")) assets.variants = product.variants.map((v, i) => photo(v.image.absPath, `variant-${i + 1}`, `variants[${i}].image`));
+  if (used.has("steps")) assets.steps = product.steps.filter((x) => x.image).map((x, i) => photo(x.image!.absPath, `step-${i + 1}`, `steps[${i}].image`));
+  if (used.has("box") && product.box?.image) assets.box = photo(product.box.image.absPath, "box", "box.image");
+  if (used.has("dimensions") && product.dimensions) {
+    const src = product.dimensions.image ? photo(product.dimensions.image.absPath, "dimensions", "dimensions.image") : assets.hero;
+    const info = analyzePhoto(path.join(dir, src));
+    const content = info?.content ?? { x: 0, y: 0, w: 1, h: 1 };
+    // Photos on a card are measured edge to edge of the product, not the card.
+    assets.dims = { src, aspect: info ? info.width / info.height : 1, content };
+    if (!info) notes.push("dimensions: could not measure the photo (SVG, or ffmpeg missing); the measure lines follow the whole image");
+  }
+  if (product.cta?.url) {
+    writeFileSync(path.join(dir, "assets", "qr.svg"), qrSvg(product.cta.url));
+    assets.qr = "assets/qr.svg";
+  }
+  if (product.brand.fonts) {
+    assets.fonts = {};
+    for (const k of ["heading", "body"] as const) {
+      const f = product.brand.fonts[k];
+      if (!f) continue;
+      const name = `brand-${k}${path.extname(f.absPath).toLowerCase()}`;
+      copyFileSync(f.absPath, path.join(dir, "fonts", name));
+      assets.fonts[k] = `fonts/${name}`;
+    }
+  }
 
   copyFileSync(pkgFile("gsap", "dist/gsap.min.js"), path.join(dir, "vendor", "gsap.min.js"));
 
-  const fps = opts.fps ?? 30;
   const fonts = prepareFonts(screenText(product), dir, product.language);
   let music;
   if (product.music) {

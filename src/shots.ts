@@ -1,4 +1,5 @@
-export const SHOT_IDS = ["intro", "gallery", "detail", "specs", "features", "outro"] as const;
+/** Every shot, in the order they appear in a video. */
+export const SHOT_IDS = ["intro", "clips", "gallery", "variants", "detail", "dimensions", "specs", "features", "steps", "box", "outro"] as const;
 export type ShotId = (typeof SHOT_IDS)[number];
 
 export interface ShotInfo {
@@ -10,10 +11,15 @@ export interface ShotInfo {
 
 export const SHOTS: Record<ShotId, ShotInfo> = {
   intro: { id: "intro", title: "Product opener", duration: 3.5, needs: "name, images.hero" },
+  clips: { id: "clips", title: "Your footage", duration: 4.5, needs: "clips (1-3 videos), one scene each" },
   gallery: { id: "gallery", title: "Multi-angle gallery", duration: 4.5, needs: "images.gallery (2-4)" },
+  variants: { id: "variants", title: "Colors and models", duration: 4.5, needs: "variants (2-4)" },
   detail: { id: "detail", title: "Detail close-up", duration: 4, needs: "images.details (1-2)" },
+  dimensions: { id: "dimensions", title: "Size drawing", duration: 4.5, needs: "dimensions (width and/or height)" },
   specs: { id: "specs", title: "Spec card", duration: 4.5, needs: "specs (1-6)" },
   features: { id: "features", title: "Selling-point card", duration: 4.5, needs: "features (1-4)" },
+  steps: { id: "steps", title: "How to use", duration: 5, needs: "steps (2-4)" },
+  box: { id: "box", title: "In the box", duration: 4, needs: "box (1-8 items)" },
   outro: { id: "outro", title: "Brand closer", duration: 3.5, needs: "brand.logo or brand.name, cta (optional)" },
 };
 
@@ -28,6 +34,11 @@ interface ProductLike {
   details: unknown[];
   specs: unknown[];
   features: unknown[];
+  clips?: unknown[];
+  variants?: unknown[];
+  steps?: unknown[];
+  box?: unknown;
+  dimensions?: unknown;
 }
 
 export function shotAvailability(p: ProductLike): ShotAvailability[] {
@@ -47,6 +58,16 @@ export function shotAvailability(p: ProductLike): ShotAvailability[] {
         return p.features.length > 0
           ? { id, available: true }
           : { id, available: false, reason: "no features" };
+      case "clips":
+        return p.clips?.length ? { id, available: true } : { id, available: false, reason: "no clips" };
+      case "variants":
+        return p.variants?.length ? { id, available: true } : { id, available: false, reason: "no variants" };
+      case "steps":
+        return p.steps?.length ? { id, available: true } : { id, available: false, reason: "no steps" };
+      case "box":
+        return p.box ? { id, available: true } : { id, available: false, reason: "no box" };
+      case "dimensions":
+        return p.dimensions ? { id, available: true } : { id, available: false, reason: "no dimensions" };
       default:
         return { id, available: true };
     }

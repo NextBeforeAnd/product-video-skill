@@ -29,13 +29,17 @@ export function previewTimes(meta: ProjectMeta): number[] {
  * Still frames of a generated project without rendering the video: one per scene plus a
  * contact sheet. Returns the folder; the sheet is contact-sheet.jpg inside it.
  */
-export async function previewProject(projectDir: string, outDir?: string, quiet = true): Promise<{ dir: string; sheet: string; frames: string[] }> {
+export async function previewProject(projectDir: string, outDir?: string, quiet = true): Promise<{ dir: string; sheet: string; sheets: string[]; frames: string[] }> {
   const dir = path.resolve(projectDir);
   const meta = readMeta(dir);
   const out = path.resolve(outDir ?? `${dir.replace(/[\\/]+$/, "")}-preview`);
+  rmSync(out, { recursive: true, force: true });
   await runHyperframes(["snapshot", dir, "--at", previewTimes(meta).join(","), "--no-end", "-o", out], { cwd: dir, quiet });
-  const frames = readdirSync(out).filter((f) => f.endsWith(".png")).sort().map((f) => path.join(out, f));
-  return { dir: out, sheet: path.join(out, "contact-sheet.jpg"), frames };
+  const files = readdirSync(out).sort();
+  const frames = files.filter((f) => f.endsWith(".png")).map((f) => path.join(out, f));
+  // More than nine frames are spread over contact-sheet-1.jpg, contact-sheet-2.jpg and so on.
+  const sheets = files.filter((f) => /^contact-sheet.*\.jpg$/.test(f)).map((f) => path.join(out, f));
+  return { dir: out, sheet: sheets[0] ?? path.join(out, "contact-sheet.jpg"), sheets, frames };
 }
 
 /** Cover image (PNG, full resolution) from a rendered MP4, at the project's cover moment. */

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import path from "node:path";
 import { SHOT_IDS, type ShotId } from "./shots.ts";
@@ -20,9 +21,24 @@ export const LIMITS = {
   detailCaption: 70,
   ctaHeadline: 60,
   ctaDetail: 80,
+  clips: 3,
+  clipCaption: 70,
+  variants: 4,
+  variantName: 32,
+  variantNote: 40,
+  steps: 4,
+  stepText: 80,
+  boxItems: 8,
+  boxItem: 40,
+  dimension: 20,
+  promoText: 16,
+  promoDetail: 40,
+  url: 300,
 } as const;
 
 export const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".svg"] as const;
+export const VIDEO_EXTENSIONS = [".mp4", ".mov", ".m4v", ".webm", ".mkv"] as const;
+export const FONT_EXTENSIONS = [".woff2", ".woff", ".ttf", ".otf"] as const;
 
 export interface BrandColors {
   primary: string;
@@ -52,6 +68,8 @@ export const AUDIO_EXTENSIONS = [".mp3", ".m4a", ".aac", ".wav", ".ogg"] as cons
 
 /** Background music. Times are in seconds. */
 export interface Music extends ResolvedImage {
+  /** Move scene cuts onto the beat of the music. */
+  beatSync: boolean;
   volume: number;
   /** Where in the file to start playing. */
   start: number;
@@ -68,23 +86,28 @@ export interface Labels {
   specs: string;
   features: string;
   gallery: string;
+  variants: string;
+  steps: string;
+  box: string;
+  dimensions: string;
+  scan: string;
 }
 
 export const DEFAULT_LABELS: Record<Language, Labels> = {
-  en: { sku: "SKU", closeUp: "Close-up", specs: "Specifications", features: "Key features", gallery: "Every angle" },
-  "zh-CN": { sku: "型号", closeUp: "细节特写", specs: "规格参数", features: "产品卖点", gallery: "多角度展示" },
-  "zh-TW": { sku: "型號", closeUp: "細節特寫", specs: "規格參數", features: "產品賣點", gallery: "多角度展示" },
-  ja: { sku: "型番", closeUp: "ディテール", specs: "仕様", features: "主な特長", gallery: "あらゆる角度から" },
-  ko: { sku: "모델명", closeUp: "디테일", specs: "사양", features: "주요 특징", gallery: "다양한 각도" },
-  es: { sku: "Modelo", closeUp: "En detalle", specs: "Especificaciones", features: "Ventajas clave", gallery: "Desde cada ángulo" },
-  fr: { sku: "Réf.", closeUp: "En détail", specs: "Fiche technique", features: "Points forts", gallery: "Sous tous les angles" },
-  de: { sku: "Art.-Nr.", closeUp: "Im Detail", specs: "Technische Daten", features: "Vorteile", gallery: "Aus jedem Winkel" },
-  pt: { sku: "Ref.", closeUp: "Em detalhe", specs: "Especificações", features: "Destaques", gallery: "De todos os ângulos" },
-  ru: { sku: "Артикул", closeUp: "Детали", specs: "Характеристики", features: "Преимущества", gallery: "Со всех сторон" },
-  ar: { sku: "رقم الطراز", closeUp: "عن قرب", specs: "المواصفات", features: "أبرز المزايا", gallery: "من كل الزوايا" },
+  en: { sku: "SKU", closeUp: "Close-up", specs: "Specifications", features: "Key features", gallery: "Every angle", variants: "Choose yours", steps: "How to use", box: "In the box", dimensions: "Dimensions", scan: "Scan to learn more" },
+  "zh-CN": { sku: "型号", closeUp: "细节特写", specs: "规格参数", features: "产品卖点", gallery: "多角度展示", variants: "多款可选", steps: "使用步骤", box: "包装清单", dimensions: "产品尺寸", scan: "扫码了解更多" },
+  "zh-TW": { sku: "型號", closeUp: "細節特寫", specs: "規格參數", features: "產品賣點", gallery: "多角度展示", variants: "多款可選", steps: "使用步驟", box: "包裝內容", dimensions: "產品尺寸", scan: "掃碼了解更多" },
+  ja: { sku: "型番", closeUp: "ディテール", specs: "仕様", features: "主な特長", gallery: "あらゆる角度から", variants: "カラー・モデル", steps: "使い方", box: "同梱物", dimensions: "サイズ", scan: "詳しくはこちら" },
+  ko: { sku: "모델명", closeUp: "디테일", specs: "사양", features: "주요 특징", gallery: "다양한 각도", variants: "옵션 선택", steps: "사용 방법", box: "구성품", dimensions: "제품 크기", scan: "QR로 자세히 보기" },
+  es: { sku: "Modelo", closeUp: "En detalle", specs: "Especificaciones", features: "Ventajas clave", gallery: "Desde cada ángulo", variants: "Elige el tuyo", steps: "Cómo se usa", box: "En la caja", dimensions: "Medidas", scan: "Escanea para saber más" },
+  fr: { sku: "Réf.", closeUp: "En détail", specs: "Fiche technique", features: "Points forts", gallery: "Sous tous les angles", variants: "Choisissez le vôtre", steps: "Mode d'emploi", box: "Contenu", dimensions: "Dimensions", scan: "Scannez pour en savoir plus" },
+  de: { sku: "Art.-Nr.", closeUp: "Im Detail", specs: "Technische Daten", features: "Vorteile", gallery: "Aus jedem Winkel", variants: "Ihre Auswahl", steps: "So geht's", box: "Lieferumfang", dimensions: "Abmessungen", scan: "Scannen für mehr Infos" },
+  pt: { sku: "Ref.", closeUp: "Em detalhe", specs: "Especificações", features: "Destaques", gallery: "De todos os ângulos", variants: "Escolha o seu", steps: "Como usar", box: "Na caixa", dimensions: "Dimensões", scan: "Leia para saber mais" },
+  ru: { sku: "Артикул", closeUp: "Детали", specs: "Характеристики", features: "Преимущества", gallery: "Со всех сторон", variants: "Варианты", steps: "Как пользоваться", box: "Комплектация", dimensions: "Размеры", scan: "Сканируйте, чтобы узнать больше" },
+  ar: { sku: "رقم الطراز", closeUp: "عن قرب", specs: "المواصفات", features: "أبرز المزايا", gallery: "من كل الزوايا", variants: "اختر ما يناسبك", steps: "طريقة الاستخدام", box: "محتويات العلبة", dimensions: "الأبعاد", scan: "امسح لمعرفة المزيد" },
 };
 
-const LABEL_MAX = 24;
+const LABEL_MAX = 32;
 
 /**
  * On-screen width of a string in "Latin character" units: CJK and other full-width
@@ -101,6 +124,48 @@ export interface Spec {
   value: string;
 }
 
+/** A short piece of the user's own product footage, shown full-frame as one scene. */
+export interface Clip extends ResolvedImage {
+  /** Where in the file the scene starts, in seconds. */
+  start: number;
+  /** Seconds of footage available from `start` (the most the scene can use). */
+  length: number;
+  caption?: string;
+  /** Keep the clip's own sound (otherwise muted). */
+  sound: boolean;
+  /** Pixel size of the source video, when ffprobe could read it. */
+  width?: number;
+  height?: number;
+}
+
+export interface Variant {
+  image: ResolvedImage;
+  name: string;
+  note?: string;
+}
+
+export interface Step {
+  text: string;
+  image?: ResolvedImage;
+}
+
+export interface Dimensions {
+  width?: string;
+  height?: string;
+  depth?: string;
+  weight?: string;
+  image?: ResolvedImage;
+}
+
+/** Brand look adjustments that apply on top of the style. */
+export interface Look {
+  /** Corner radius of cards and photo cards, px. */
+  radius?: number;
+  shadow?: "none" | "soft" | "strong";
+  /** Motion pace on top of the style: calm is slower, lively is faster. */
+  motion?: "calm" | "normal" | "lively";
+}
+
 /** A validated product. Optional fields are absent (never invented) when the input omits them. */
 export interface Product {
   name: string;
@@ -110,13 +175,21 @@ export interface Product {
     name?: string;
     logo?: ResolvedImage;
     colors: BrandColors;
+    fonts?: { heading?: ResolvedImage; body?: ResolvedImage };
+    look?: Look;
   };
   hero: ResolvedImage;
   gallery: ResolvedImage[];
   details: DetailImage[];
   features: string[];
   specs: Spec[];
-  cta?: { headline: string; detail?: string };
+  cta?: { headline: string; detail?: string; url?: string };
+  clips: Clip[];
+  variants: Variant[];
+  steps: Step[];
+  box?: { items: string[]; image?: ResolvedImage };
+  dimensions?: Dimensions;
+  promo?: { text: string; detail?: string };
   shots?: ShotId[];
   language: Language;
   labels: Labels;
@@ -124,6 +197,8 @@ export interface Product {
   /** Target video length in seconds; absent keeps the default length of each shot. */
   duration?: number;
   music?: Music;
+  /** Languages with a translation in product.json (besides `language`). */
+  translations?: Language[];
   /** Directory that relative paths were resolved against. */
   baseDir: string;
 }
@@ -166,6 +241,13 @@ const KNOWN_TOP = new Set([
   "duration",
   "music",
   "brandKit",
+  "clips",
+  "variants",
+  "steps",
+  "box",
+  "dimensions",
+  "promo",
+  "translations",
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
@@ -201,7 +283,11 @@ function applyKit(ctx: Ctx, raw: Record<string, unknown>, kitFile: string, where
   for (const key of KIT_FIELDS) {
     if (kit[key] === undefined) continue;
     let v: unknown = kit[key];
-    if (key === "brand" && isObject(v)) v = { ...v, ...(v.logo !== undefined ? { logo: absPath(v.logo) } : {}) };
+    if (key === "brand" && isObject(v)) {
+      v = { ...v, ...(v.logo !== undefined ? { logo: absPath(v.logo) } : {}) };
+      const fonts = (v as Record<string, unknown>).fonts;
+      if (isObject(fonts)) (v as Record<string, unknown>).fonts = Object.fromEntries(Object.entries(fonts).map(([k, f]) => [k, absPath(f)]));
+    }
     if (key === "music") v = isObject(v) ? { ...v, src: absPath(v.src) } : absPath(v);
     if (key === "brand" && isObject(v) && isObject(raw.brand)) {
       const colors = isObject(v.colors) || isObject(raw.brand.colors) ? { ...(isObject(v.colors) ? v.colors : {}), ...(isObject(raw.brand.colors) ? raw.brand.colors : {}) } : undefined;
@@ -388,8 +474,37 @@ export function normalizeHex(hex: string): string {
   return hex.toUpperCase();
 }
 
+/**
+ * Lay a translation over the product: strings and string lists are replaced, objects merge key by
+ * key, and lists of objects (specs, details, variants, steps, clips) merge item by item, so image
+ * paths and numbers only need to be written once.
+ */
+export function mergeTranslation(base: unknown, over: unknown): unknown {
+  if (over === undefined || over === null) return base;
+  if (Array.isArray(over)) {
+    if (!Array.isArray(base) || !over.some(isObject)) return over;
+    return over.map((o, i) => (isObject(o) && isObject(base[i]) ? mergeTranslation(base[i], o) : o));
+  }
+  if (isObject(over) && isObject(base)) {
+    const out: Record<string, unknown> = { ...base };
+    for (const [k, v] of Object.entries(over)) out[k] = mergeTranslation(base[k], v);
+    return out;
+  }
+  return over;
+}
+
+/** Translatable fields: text only. Paths, colors, numbers and settings stay as in the product. */
+const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand"];
+
+export interface ValidateOptions {
+  /** brand.json to use when the product names none (batch: the folder's brand.json). */
+  defaultKit?: string;
+  /** Make the video in this language, from the product's `translations`. */
+  lang?: string;
+}
+
 /** Validate an already-parsed product object. `baseDir` is where relative asset paths are resolved. */
-export function validateProduct(rawInput: unknown, baseDir: string, opts: { defaultKit?: string } = {}): ValidationResult {
+export function validateProduct(rawInput: unknown, baseDir: string, opts: ValidateOptions = {}): ValidationResult {
   const ctx = new Ctx(path.resolve(baseDir));
   if (!isObject(rawInput)) {
     ctx.err("$", "product.json must contain a JSON object");
@@ -401,6 +516,31 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: { defa
     else raw = applyKit(ctx, raw, raw.brandKit, "brandKit");
   } else if (opts.defaultKit) {
     raw = applyKit(ctx, raw, opts.defaultKit, "brand.json");
+  }
+  const translations: Language[] = [];
+  if (raw.translations !== undefined && raw.translations !== null) {
+    if (!isObject(raw.translations)) {
+      ctx.err("translations", 'must be an object keyed by language, e.g. {"zh-CN": {"name": "..."}}');
+    } else {
+      for (const [lang, t] of Object.entries(raw.translations)) {
+        if (!(LANGUAGES as readonly string[]).includes(lang)) ctx.err(`translations.${lang}`, `unknown language. Use one of ${LANGUAGES.join(", ")}`);
+        else if (!isObject(t)) ctx.err(`translations.${lang}`, "must be an object with the translated fields");
+        else {
+          translations.push(lang as Language);
+          for (const k of Object.keys(t)) if (!TRANSLATABLE.includes(k)) ctx.warn(`translations.${lang}.${k}`, `not a translatable field, ignored. Translatable: ${TRANSLATABLE.join(", ")}`);
+        }
+      }
+    }
+  }
+  const baseLang = typeof raw.language === "string" ? raw.language : "en";
+  if (opts.lang && opts.lang !== baseLang) {
+    const t = isObject(raw.translations) ? raw.translations[opts.lang] : undefined;
+    if (!isObject(t)) {
+      ctx.err("translations", `no "${opts.lang}" translation in this product (has: ${[baseLang, ...translations].join(", ")})`);
+      return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
+    }
+    const picked = Object.fromEntries(Object.entries(t).filter(([k]) => TRANSLATABLE.includes(k)));
+    raw = { ...(mergeTranslation(raw, picked) as Record<string, unknown>), language: opts.lang };
   }
   for (const key of Object.keys(raw)) {
     if (!KNOWN_TOP.has(key)) ctx.warn(key, "unknown field, ignored");
@@ -414,6 +554,8 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: { defa
   // brand
   let brandName: string | undefined;
   let logo: ResolvedImage | undefined;
+  let fonts: Product["brand"]["fonts"];
+  let look: Look | undefined;
   // style comes first: its palette fills brand colors the product does not set
   let style: StyleId = "classic";
   if (raw.style !== undefined && raw.style !== null) {
@@ -431,6 +573,44 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: { defa
     brandName = optString(ctx, brand, "name", "brand.name", LIMITS.brandName);
     logo = resolveImage(ctx, brand.logo, "brand.logo", "logo");
     colors = parseColors(ctx, brand.colors, palette, style);
+    for (const key of Object.keys(brand)) if (!["name", "logo", "colors", "fonts", "look"].includes(key)) ctx.warn(`brand.${key}`, "unknown field, ignored");
+    if (brand.fonts !== undefined && brand.fonts !== null) {
+      if (!isObject(brand.fonts)) ctx.err("brand.fonts", 'must be an object like {"heading": "fonts/Brand-Bold.woff2", "body": "fonts/Brand.woff2"}');
+      else {
+        const f: NonNullable<Product["brand"]["fonts"]> = {};
+        for (const k of Object.keys(brand.fonts)) if (k !== "heading" && k !== "body") ctx.warn(`brand.fonts.${k}`, "unknown field, ignored. Use heading and body");
+        for (const k of ["heading", "body"] as const) {
+          const file = resolveFile(ctx, brand.fonts[k], `brand.fonts.${k}`, FONT_EXTENSIONS, "font");
+          if (file) {
+            const size = statSync(file.absPath).size;
+            if (size > 8 * 1024 * 1024) ctx.warn(`brand.fonts.${k}`, `"${file.input}" is ${(size / 1048576).toFixed(1)} MB; a .woff2 file of the weights you need keeps projects small`);
+            f[k] = file;
+          }
+        }
+        if (f.heading || f.body) fonts = f;
+      }
+    }
+    if (brand.look !== undefined && brand.look !== null) {
+      if (!isObject(brand.look)) ctx.err("brand.look", 'must be an object like {"radius": 12, "shadow": "soft", "motion": "calm"}');
+      else {
+        const l = brand.look;
+        const lk: Look = {};
+        for (const k of Object.keys(l)) if (!["radius", "shadow", "motion"].includes(k)) ctx.warn(`brand.look.${k}`, "unknown field, ignored. Use radius, shadow and motion");
+        if (l.radius !== undefined && l.radius !== null) {
+          if (typeof l.radius !== "number" || !Number.isFinite(l.radius) || l.radius < 0 || l.radius > 60) ctx.err("brand.look.radius", `must be a number of pixels from 0 to 60, got ${JSON.stringify(l.radius)}`);
+          else lk.radius = l.radius;
+        }
+        if (l.shadow !== undefined && l.shadow !== null) {
+          if (l.shadow !== "none" && l.shadow !== "soft" && l.shadow !== "strong") ctx.err("brand.look.shadow", `must be none, soft or strong, got ${JSON.stringify(l.shadow)}`);
+          else lk.shadow = l.shadow;
+        }
+        if (l.motion !== undefined && l.motion !== null) {
+          if (l.motion !== "calm" && l.motion !== "normal" && l.motion !== "lively") ctx.err("brand.look.motion", `must be calm, normal or lively, got ${JSON.stringify(l.motion)}`);
+          else lk.motion = l.motion;
+        }
+        if (Object.keys(lk).length) look = lk;
+      }
+    }
     const ratio = contrast(colors.text, colors.background);
     if (ratio < 4.5) {
       ctx.warn("brand.colors", `text on background contrast is ${ratio.toFixed(1)}:1; 4.5:1 or more reads better`);
@@ -543,8 +723,14 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: { defa
     } else {
       const headline = optString(ctx, raw.cta, "headline", "cta.headline", LIMITS.ctaHeadline);
       const detail = optString(ctx, raw.cta, "detail", "cta.detail", LIMITS.ctaDetail);
-      if (headline) cta = detail ? { headline, detail } : { headline };
-      else if (detail) ctx.err("cta.headline", "is required when cta.detail is set");
+      const url = optString(ctx, raw.cta, "url", "cta.url", LIMITS.url);
+      for (const key of Object.keys(raw.cta)) if (!["headline", "detail", "url"].includes(key)) ctx.warn(`cta.${key}`, "unknown field, ignored");
+      if (url && !/^(https?:\/\/|mailto:|tel:)\S+$/i.test(url)) ctx.err("cta.url", `must start with https://, http://, mailto: or tel:, got ${JSON.stringify(url)}`);
+      if (headline) {
+        cta = { headline };
+        if (detail) cta.detail = detail;
+        if (url) cta.url = url;
+      } else if (detail || url) ctx.err("cta.headline", "is required when cta.detail or cta.url is set");
     }
   }
 
@@ -620,15 +806,22 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: { defa
         return v;
       };
       for (const key of Object.keys(m)) {
-        if (!["src", "volume", "start", "fadeIn", "fadeOut"].includes(key)) ctx.warn(`music.${key}`, "unknown field, ignored");
+        if (!["src", "volume", "start", "fadeIn", "fadeOut", "beatSync"].includes(key)) ctx.warn(`music.${key}`, "unknown field, ignored");
       }
       const volume = num("volume", 0.8, 0, 2);
       const start = num("start", 0, 0, 3600);
       const fadeIn = num("fadeIn", 1, 0, 10);
       const fadeOut = num("fadeOut", 2, 0, 10);
-      if (file) music = { ...file, volume, start, fadeIn, fadeOut };
+      let beatSync = false;
+      if (m.beatSync !== undefined && m.beatSync !== null) {
+        if (typeof m.beatSync !== "boolean") ctx.err("music.beatSync", `must be true or false, got ${JSON.stringify(m.beatSync)}`);
+        else beatSync = m.beatSync;
+      }
+      if (file) music = { ...file, beatSync, volume, start, fadeIn, fadeOut };
     }
   }
+
+  const extra = parseExtras(ctx, raw);
 
   if (ctx.errors.length > 0 || !name || !hero) {
     return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
@@ -644,8 +837,12 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: { defa
     language,
     labels,
     style,
+    ...extra,
     baseDir: ctx.baseDir,
   };
+  if (fonts) product.brand.fonts = fonts;
+  if (look) product.brand.look = look;
+  if (translations.length) product.translations = translations;
   if (duration !== undefined) product.duration = duration;
   if (music) product.music = music;
   if (sku) product.sku = sku;
@@ -657,8 +854,160 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: { defa
   return { ok: true, product, errors: [], warnings: ctx.warnings };
 }
 
+/** Length, width and height of a video file with ffprobe; undefined when ffprobe is missing or cannot read it. */
+export function probeMedia(file: string): { duration: number; width?: number; height?: number; audio: boolean } | undefined {
+  const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height", "-of", "json", file], { encoding: "utf8" });
+  if (r.status !== 0) return undefined;
+  try {
+    const j = JSON.parse(r.stdout);
+    const v = (j.streams ?? []).find((x: { codec_type?: string }) => x.codec_type === "video");
+    const duration = Number(j.format?.duration);
+    if (!v || !Number.isFinite(duration) || duration <= 0) return undefined;
+    return { duration, width: v.width, height: v.height, audio: (j.streams ?? []).some((x: { codec_type?: string }) => x.codec_type === "audio") };
+  } catch {
+    return undefined;
+  }
+}
+
+type Extras = Pick<Product, "clips" | "variants" | "steps" | "box" | "dimensions" | "promo">;
+
+function list(ctx: Ctx, raw: unknown, p: string, max: number, what: string): unknown[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    ctx.err(p, `must be an array of ${what}`);
+    return [];
+  }
+  if (raw.length > max) ctx.err(p, `has ${raw.length} items; at most ${max} are shown`);
+  return raw;
+}
+
+function only(ctx: Ctx, o: Record<string, unknown>, p: string, keys: string[]) {
+  for (const k of Object.keys(o)) if (!keys.includes(k)) ctx.warn(`${p}.${k}`, `unknown field, ignored. Known: ${keys.join(", ")}`);
+}
+
+/** Footage, variants, steps, box contents, dimensions and the promo badge. */
+function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
+  const out: Extras = { clips: [], variants: [], steps: [] };
+
+  list(ctx, raw.clips, "clips", LIMITS.clips, '{"src": "assets/clip.mp4"} objects').forEach((item, i) => {
+    const p = `clips[${i}]`;
+    const o = typeof item === "string" ? { src: item } : item;
+    if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false}');
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound"]);
+    const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
+    if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
+    const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
+    const num = (k: string) => {
+      const v = o[k];
+      if (v === undefined || v === null) return undefined;
+      if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+        ctx.err(`${p}.${k}`, `must be a number of seconds, got ${JSON.stringify(v)}`);
+        return undefined;
+      }
+      return v;
+    };
+    const start = num("start") ?? 0;
+    const want = num("duration");
+    if (o.sound !== undefined && typeof o.sound !== "boolean") ctx.err(`${p}.sound`, "must be true or false");
+    if (!file) return;
+    const info = probeMedia(file.absPath);
+    if (!info) return ctx.err(`${p}.src`, `could not read "${file.input}" as a video. Clips need FFmpeg (ffprobe) and a video stream`);
+    if (start >= info.duration - 0.5) return ctx.err(`${p}.start`, `is ${start}s but "${file.input}" is only ${info.duration.toFixed(1)}s long`);
+    let length = info.duration - start;
+    if (want !== undefined) {
+      if (want < 1.5) ctx.err(`${p}.duration`, "must be at least 1.5 seconds");
+      if (want > length + 0.05) ctx.warn(`${p}.duration`, `${want}s asked but only ${length.toFixed(1)}s of footage from ${start}s; using ${length.toFixed(1)}s`);
+      length = Math.min(length, want);
+    }
+    if (length < 1.5) return ctx.err(p, `only ${length.toFixed(1)}s of footage; a clip needs at least 1.5 seconds`);
+    const sound = o.sound === true;
+    if (sound && !info.audio) ctx.warn(`${p}.sound`, `"${file.input}" has no sound track; it plays silent`);
+    const clip: Clip = { ...file, start, length: Math.round(length * 100) / 100, sound: sound && info.audio };
+    if (caption) clip.caption = caption;
+    if (info.width) clip.width = info.width;
+    if (info.height) clip.height = info.height;
+    out.clips.push(clip);
+  });
+
+  const variants = list(ctx, raw.variants, "variants", LIMITS.variants, '{"image": ..., "name": ...} objects');
+  if (variants.length === 1) ctx.warn("variants", "has one item; the variants shot needs at least 2 and is skipped");
+  variants.forEach((item, i) => {
+    const p = `variants[${i}]`;
+    if (!isObject(item)) return ctx.err(p, 'must be {"image": "assets/red.png", "name": "Red"}');
+    only(ctx, item, p, ["image", "name", "note"]);
+    const image = resolveImage(ctx, item.image, `${p}.image`, "details");
+    if (item.image === undefined || item.image === null || item.image === "") ctx.err(`${p}.image`, "is required");
+    const name = optString(ctx, item, "name", `${p}.name`, LIMITS.variantName);
+    if (!name) ctx.err(`${p}.name`, "is required");
+    const note = optString(ctx, item, "note", `${p}.note`, LIMITS.variantNote);
+    if (image && name && variants.length > 1) out.variants.push(note ? { image, name, note } : { image, name });
+  });
+
+  const steps = list(ctx, raw.steps, "steps", LIMITS.steps, 'strings or {"text": ..., "image": ...} objects');
+  if (steps.length === 1) ctx.warn("steps", "has one item; the steps shot needs at least 2 and is skipped");
+  const stepImages = steps.filter((x) => isObject(x) && x.image).length;
+  if (stepImages > 0 && stepImages < steps.length) ctx.err("steps", "give every step an image, or none");
+  steps.forEach((item, i) => {
+    const p = `steps[${i}]`;
+    const o = typeof item === "string" ? { text: item } : item;
+    if (!isObject(o)) return ctx.err(p, 'must be a string or {"text": ..., "image": ...}');
+    only(ctx, o, p, ["text", "image"]);
+    const text = optString(ctx, o, "text", `${p}.text`, LIMITS.stepText);
+    if (!text) ctx.err(`${p}.text`, "is required");
+    const image = resolveImage(ctx, o.image, `${p}.image`, "details");
+    if (text && steps.length > 1) out.steps.push(image ? { text, image } : { text });
+  });
+
+  if (raw.box !== undefined && raw.box !== null) {
+    const b = Array.isArray(raw.box) ? { items: raw.box } : raw.box;
+    if (!isObject(b)) ctx.err("box", 'must be a list of items or {"items": [...], "image": "assets/box.png"}');
+    else {
+      only(ctx, b, "box", ["items", "image"]);
+      const items: string[] = [];
+      list(ctx, b.items, "box.items", LIMITS.boxItems, "short strings").forEach((it, i) => {
+        const v = optString(ctx, { it }, "it", `box.items[${i}]`, LIMITS.boxItem);
+        if (v) items.push(v);
+      });
+      if (items.length === 0) ctx.err("box.items", "needs at least one item");
+      const image = resolveImage(ctx, b.image, "box.image", "details");
+      if (items.length) out.box = image ? { items, image } : { items };
+    }
+  }
+
+  if (raw.dimensions !== undefined && raw.dimensions !== null) {
+    const d = raw.dimensions;
+    if (!isObject(d)) ctx.err("dimensions", 'must be an object like {"width": "24 cm", "height": "31 cm", "weight": "1.2 kg"}');
+    else {
+      only(ctx, d, "dimensions", ["width", "height", "depth", "weight", "image"]);
+      const dims: Dimensions = {};
+      for (const k of ["width", "height", "depth", "weight"] as const) {
+        const v = typeof d[k] === "number" ? String(d[k]) : d[k];
+        const t = optString(ctx, { v }, "v", `dimensions.${k}`, LIMITS.dimension);
+        if (t) dims[k] = t;
+      }
+      const image = resolveImage(ctx, d.image, "dimensions.image", "hero");
+      if (image) dims.image = image;
+      if (!dims.width && !dims.height) ctx.err("dimensions", "needs at least width or height");
+      else out.dimensions = dims;
+    }
+  }
+
+  if (raw.promo !== undefined && raw.promo !== null) {
+    const pr = typeof raw.promo === "string" ? { text: raw.promo } : raw.promo;
+    if (!isObject(pr)) ctx.err("promo", 'must be a short text or {"text": "-20%", "detail": "This week only"}');
+    else {
+      only(ctx, pr, "promo", ["text", "detail"]);
+      const text = optString(ctx, pr, "text", "promo.text", LIMITS.promoText);
+      const detail = optString(ctx, pr, "detail", "promo.detail", LIMITS.promoDetail);
+      if (!text) ctx.err("promo.text", "is required");
+      else out.promo = detail ? { text, detail } : { text };
+    }
+  }
+  return out;
+}
+
 /** Read and validate a product.json file. Asset paths are resolved relative to the file. */
-export function loadProduct(file: string, overrides?: Record<string, unknown>, opts: { defaultKit?: string } = {}): ValidationResult {
+export function loadProduct(file: string, overrides?: Record<string, unknown>, opts: ValidateOptions = {}): ValidationResult {
   const abs = path.resolve(file);
   if (!existsSync(abs)) {
     return { ok: false, errors: [{ path: "$", message: `product file not found: ${abs}` }], warnings: [] };

@@ -123,6 +123,12 @@ export function screenText(p: {
   specs: { label: string; value: string }[];
   cta?: { headline: string; detail?: string };
   labels: object;
+  clips?: { caption?: string }[];
+  variants?: { name: string; note?: string }[];
+  steps?: { text: string }[];
+  box?: { items: string[] };
+  dimensions?: { width?: string; height?: string; depth?: string; weight?: string };
+  promo?: { text: string; detail?: string };
 }): string {
   return [
     p.name,
@@ -135,6 +141,14 @@ export function screenText(p: {
     p.cta?.headline,
     p.cta?.detail,
     ...(Object.values(p.labels) as string[]),
+    ...(p.clips ?? []).map((c) => c.caption),
+    ...(p.variants ?? []).flatMap((v) => [v.name, v.note]),
+    ...(p.steps ?? []).map((x) => x.text),
+    ...(p.box?.items ?? []),
+    ...Object.values(p.dimensions ?? {}).filter((v) => typeof v === "string"),
+    p.promo?.text,
+    p.promo?.detail,
+    "0123456789",
   ]
     .filter(Boolean)
     .join("\n");

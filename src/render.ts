@@ -14,6 +14,8 @@ export interface RenderOptions {
   fps?: number;
   workers?: number;
   quiet?: boolean;
+  /** HyperFrames resolution preset or WIDTHxHEIGHT, for output above 1080p (the layout is unchanged). */
+  resolution?: string;
 }
 
 /** Absolute path of the pinned HyperFrames CLI entry point in node_modules. */
@@ -57,6 +59,7 @@ export async function renderProject(projectDir: string, opts: RenderOptions): Pr
   const args = ["render", dir, "-o", out, "--quality", quality];
   if (opts.fps) args.push("--fps", String(opts.fps));
   if (opts.workers) args.push("--workers", String(opts.workers));
+  if (opts.resolution) args.push("--resolution", opts.resolution);
   await runHyperframes(args, { cwd: dir, quiet: opts.quiet });
   if (!existsSync(out)) throw new OpmError(`render finished but ${out} was not written`);
   return out;

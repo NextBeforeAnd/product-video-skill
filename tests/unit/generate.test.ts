@@ -57,9 +57,9 @@ test("landscape and portrait are laid out separately, not cropped from one anoth
   // portrait keeps detail captions in the safe area above the cards
   assert.match(pt["compositions/02-detail.html"]!, /detail-captions/);
   assert.doesNotMatch(l["compositions/02-detail.html"]!, /detail-captions/);
-  // images are always fitted whole, never cropped to fill
+  // product photos are always fitted whole, never cropped to fill (only your own footage fills the frame)
   assert.match(l["index.html"]!, /object-fit: contain/);
-  assert.doesNotMatch(l["index.html"]! + pt["index.html"]!, /object-fit: cover/);
+  assert.doesNotMatch(l["index.html"]! + pt["index.html"]!, /\.product-img[^}]*object-fit: cover/);
 });
 
 test("fields that were not provided never appear in the video", () => {

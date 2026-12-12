@@ -8,7 +8,9 @@ import { STYLES, STYLE_IDS } from "./styles.ts";
 import { SHOTS, SHOT_IDS, shotAvailability, type ShotId } from "./shots.ts";
 import { generateProject, OpmError, HYPERFRAMES_VERSION, type GeneratedProject } from "./project.ts";
 import { renderProject, probeVideo, runHyperframes, checkProject, type Quality, type CheckReport } from "./render.ts";
-import type { Format } from "./template.ts";
+import { FORMATS, type Format } from "./template.ts";
+import { availableParallelism } from "node:os";
+import { exportVideo, EXPORT_FORMATS, type ExportFormat } from "./export.ts";
 import { measureFit } from "./fit.ts";
 import { PRESETS } from "./presets.ts";
 import { importTable } from "./import.ts";
@@ -96,6 +98,64 @@ function overrides(values: Record<string, unknown>): Record<string, unknown> {
   return o;
 }
 
+interface Loaded {
+  lang: string;
+  product: Product;
+}
+
+/**
+ * Load a product once per language asked for with --lang ("all": its own language and every
+ * translation). Throws with every validation error, so batch can report it and go on.
+ */
+function loadLangs(file: string, values: Record<string, unknown>, kit?: string): { items: Loaded[]; warnings: string[] } {
+  const first = loadProduct(file, overrides(values), { defaultKit: kit });
+  const warnings = first.warnings.map((w) => `${w.path}: ${w.message}`);
+  if (!first.ok || !first.product) throw new ValidationFailed(first);
+  const base = first.product;
+  const want = values.lang as string | undefined;
+  if (!want) return { items: [{ lang: base.language, product: base }], warnings };
+  const langs: string[] = [];
+  for (const l of want.split(",").map((x) => x.trim()).filter(Boolean)) {
+    const add = l === "all" ? [base.language, ...(base.translations ?? [])] : [l];
+    for (const a of add) if (!langs.includes(a)) langs.push(a);
+  }
+  const items: Loaded[] = [];
+  for (const lang of langs) {
+    if (lang === base.language) {
+      items.push({ lang, product: base });
+      continue;
+    }
+    if (!(LANGUAGES as readonly string[]).includes(lang)) fail(`--lang: unknown language "${lang}". Use ${LANGUAGES.join(", ")} or all`);
+    const r = loadProduct(file, overrides(values), { defaultKit: kit, lang });
+    if (!r.ok || !r.product) throw new ValidationFailed(r, lang);
+    items.push({ lang, product: r.product });
+  }
+  return { items, warnings };
+}
+
+class ValidationFailed extends Error {
+  result: ReturnType<typeof loadProduct>;
+  constructor(r: ReturnType<typeof loadProduct>, lang?: string) {
+    super(`${lang ? `[${lang}] ` : ""}${r.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
+    this.result = r;
+  }
+}
+
+function loadLangsOrExit(file: string | undefined, values: Record<string, unknown>): Loaded[] {
+  if (!file) fail("missing <product.json> argument");
+  try {
+    const r = loadLangs(file, values);
+    if (r.warnings.length) process.stderr.write(`${r.warnings.map((w) => `  warning ${w}`).join("\n")}\n`);
+    return r.items;
+  } catch (e) {
+    if (e instanceof ValidationFailed) {
+      process.stderr.write(`✗ ${path.resolve(file)} has ${e.result.errors.length} error(s):\n${formatIssues(e.result)}\n`);
+      process.exit(1);
+    }
+    throw e;
+  }
+}
+
 function loadOrExit(file: string | undefined, values: Record<string, unknown> = {}): Product {
   if (!file) fail("missing <product.json> argument");
   const r = loadProduct(file, overrides(values));
@@ -158,36 +218,126 @@ function defaultOut(productFile: string): string {
   return path.join("opm-out", dir);
 }
 
-function generateAll(product: Product, productFile: string, values: Record<string, unknown>, outDir?: string): GeneratedProject[] {
+const FPS = [24, 25, 30, 50, 60];
+
+function parseFps(v: unknown): number | undefined {
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!FPS.includes(n)) fail(`--fps must be one of ${FPS.join(", ")}`);
+  return n;
+}
+
+/** --resolution: 1080p (default), 1440p or 4k, as a HyperFrames preset for each format. */
+function resolutionFor(v: unknown, f: Format): string | undefined {
+  if (v === undefined || v === "1080p") return undefined;
+  const scale = v === "4k" ? 2 : v === "1440p" ? 4 / 3 : undefined;
+  if (!scale) fail(`--resolution must be 1080p, 1440p or 4k`);
+  const { width, height } = FORMATS[f];
+  if (f === "feed") return `${Math.round(width * scale)}x${Math.round(height * scale)}`;
+  return `${f}-${v}`;
+}
+
+function parseExports(v: unknown): ExportFormat[] {
+  if (v === undefined) return [];
+  const out: ExportFormat[] = [];
+  for (const x of String(v).split(",").map((y) => y.trim().toLowerCase()).filter(Boolean)) {
+    if (x === "mp4") continue;
+    if (!(EXPORT_FORMATS as readonly string[]).includes(x)) fail(`--export must be a comma list of mp4, ${EXPORT_FORMATS.join(", ")}`);
+    if (!out.includes(x as ExportFormat)) out.push(x as ExportFormat);
+  }
+  return out;
+}
+
+function parseOnly(v: unknown): "cover" | "preview" | undefined {
+  if (v === undefined) return undefined;
+  if (v !== "cover" && v !== "preview") fail(`--only must be cover or preview`);
+  return v;
+}
+
+/** Check every option before any work starts, so a typo does not fail after minutes of rendering. */
+function checkOptions(values: Record<string, unknown>) {
+  parseFormats(values.format as string | undefined, values.preset as string | undefined);
+  parseShots(values.shots as string | undefined);
+  parseQuality(values.quality as string | undefined);
+  parseFps(values.fps);
+  resolutionFor(values.resolution, "landscape");
+  parseExports(values.export);
+  parseOnly(values.only);
+}
+
+function generateAll(items: Loaded[], productFile: string, values: Record<string, unknown>, outDir?: string, log: (s: string) => void = console.log): GeneratedProject[] {
   const formats = parseFormats(values.format as string | undefined, values.preset as string | undefined);
   const out = outDir ?? (values.out as string | undefined) ?? defaultOut(productFile);
   const shots = parseShots(values.shots as string | undefined);
-  return formats.map((format, i) => {
-    const dir = formats.length > 1 ? path.join(out, format) : out;
-    const g = generateProject(product, { outDir: dir, format, shots, force: Boolean(values.force) });
-    console.log(`✓ ${format} project: ${g.dir}  (${g.width}x${g.height}, ${g.duration}s, ${product.style}, scenes: ${g.scenes.join(", ")})`);
-    if (i === 0) for (const n of g.notes) console.log(`  note: ${n}`);
-    return g;
-  });
+  const fps = parseFps(values.fps);
+  const projects: GeneratedProject[] = [];
+  for (const { lang, product } of items) {
+    const base = items.length > 1 ? path.join(out, lang) : out;
+    formats.forEach((format, i) => {
+      const dir = formats.length > 1 ? path.join(base, format) : base;
+      const g = generateProject(product, { outDir: dir, format, shots, fps, force: Boolean(values.force) });
+      log(`✓ ${format}${items.length > 1 ? ` ${lang}` : ""} project: ${g.dir}  (${g.width}x${g.height}, ${g.duration}s, ${product.style}, scenes: ${g.scenes.join(", ")})`);
+      if (i === 0) for (const n of g.notes) log(`  note: ${n}`);
+      projects.push(g);
+    });
+  }
+  return projects;
 }
 
-/** generate + check + render for one product. Throws instead of exiting so batch can go on. */
-async function makeOne(product: Product, productFile: string, values: Record<string, unknown>, outDir?: string): Promise<{ projects: GeneratedProject[]; files: string[] }> {
-  const projects = generateAll(product, productFile, values, outDir);
+interface MakeOptions {
+  outDir?: string;
+  kit?: string;
+  /** Render without HyperFrames' progress output and with this many workers (batch --jobs). */
+  quiet?: boolean;
+  workers?: number;
+  log?: (s: string) => void;
+}
+
+/** validate + generate + check + render (or cover/preview) for one product. Throws so batch can go on. */
+async function makeOne(productFile: string, values: Record<string, unknown>, o: MakeOptions = {}): Promise<{ projects: GeneratedProject[]; files: string[]; warnings: string[]; name: string }> {
+  const log = o.log ?? console.log;
+  const { items, warnings } = loadLangs(productFile, values, o.kit);
+  const projects = generateAll(items, productFile, values, o.outDir, log);
   if (!values["skip-check"]) {
     for (const g of projects) {
-      if (!(await fullCheck(g.dir))) throw new OpmError(`layout check failed for ${g.dir}; fix the text or pass --skip-check to render anyway`);
+      if (!(await fullCheck(g.dir, false, o.quiet))) throw new OpmError(`layout check failed for ${g.dir}; fix the text or pass --skip-check to render anyway`);
     }
   }
   const files: string[] = [];
-  if (values["generate-only"]) return { projects, files };
+  const name = items[0]!.product.name;
+  if (values["generate-only"]) return { projects, files, warnings, name };
+  const only = parseOnly(values.only);
   for (const g of projects) {
-    const file = await renderProject(g.dir, { output: `${g.dir}.mp4`, quality: parseQuality(values.quality as string | undefined) });
-    report(file);
+    if (only === "cover") {
+      const cover = await coverFromProject(g.dir, `${g.dir}-cover.png`);
+      log(`✓ ${cover}  (cover, no render)`);
+      files.push(cover);
+      continue;
+    }
+    if (only === "preview") {
+      const r = await previewProject(g.dir);
+      for (const sh of r.sheets) log(`✓ ${sh}  (preview, no render)`);
+      files.push(...r.sheets);
+      continue;
+    }
+    const file = await renderProject(g.dir, {
+      output: `${g.dir}.mp4`,
+      quality: parseQuality(values.quality as string | undefined),
+      fps: parseFps(values.fps),
+      resolution: resolutionFor(values.resolution, g.format),
+      quiet: o.quiet,
+      workers: o.workers,
+    });
+    report(file, log);
     files.push(file);
-    files.push(writeCover(g.dir, file));
+    files.push(writeCover(g.dir, file, log));
+    for (const x of parseExports(values.export)) {
+      const e = exportVideo(file, x);
+      log(`✓ ${e}`);
+      files.push(e);
+    }
   }
-  return { projects, files };
+  return { projects, files, warnings, name };
 }
 
 interface BatchRow {
@@ -204,59 +354,97 @@ interface BatchRow {
 async function batch(folder: string, values: Record<string, unknown>): Promise<boolean> {
   const root = path.resolve(folder);
   if (!existsSync(root) || !statSync(root).isDirectory()) fail(`${root} is not a folder`);
-  parseFormats(values.format as string | undefined, values.preset as string | undefined);
-  parseShots(values.shots as string | undefined);
-  parseQuality(values.quality as string | undefined);
-  const items = readdirSync(root, { withFileTypes: true })
+  checkOptions(values);
+  let items = readdirSync(root, { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(path.join(root, d.name, "product.json")))
     .map((d) => d.name)
     .sort();
   if (items.length === 0) fail(`no product folders found: expected ${path.join(root, "<name>", "product.json")}`);
   const out = path.resolve((values.out as string | undefined) ?? path.join("opm-out", path.basename(root)));
   mkdirSync(out, { recursive: true });
-  console.log(`batch: ${items.length} product(s) in ${root} → ${out}`);
-  const rows: BatchRow[] = [];
-  for (const [n, name] of items.entries()) {
-    const file = path.join(root, name, "product.json");
-    console.log(`\n[${n + 1}/${items.length}] ${name}`);
-    const row: BatchRow = { folder: name, ok: false, formats: [], files: [], warnings: [] };
-    rows.push(row);
-    const kit = path.join(root, "brand.json");
-    const r = loadProduct(file, overrides(values), { defaultKit: existsSync(kit) ? kit : undefined });
-    row.warnings = r.warnings.map((w) => `${w.path}: ${w.message}`);
-    if (!r.ok || !r.product) {
-      row.error = r.errors.map((e) => `${e.path}: ${e.message}`).join("; ");
-      process.stderr.write(`✗ ${name}: ${r.errors.length} error(s)\n${formatIssues(r)}\n`);
-      continue;
-    }
-    row.name = r.product.name;
-    try {
-      const { projects, files } = await makeOne(r.product, file, values, path.join(out, name));
-      row.ok = true;
-      row.duration = projects[0]?.duration;
-      row.formats = projects.map((g) => g.format);
-      row.files = files.map((f) => path.relative(out, f));
-      row.warnings.push(...(projects[0]?.notes ?? []));
-    } catch (e) {
-      row.error = (e as Error).message.split("\n")[0];
-      process.stderr.write(`✗ ${name}: ${(e as Error).message}\n`);
+  const reportFile = path.join(out, "batch-report.json");
+  let previous: BatchRow[] = [];
+  if (values["retry-failed"]) {
+    if (!existsSync(reportFile)) fail(`--retry-failed: no earlier report at ${reportFile}`);
+    previous = (JSON.parse(readFileSync(reportFile, "utf8")) as { products: BatchRow[] }).products;
+    const done = new Set(previous.filter((r) => r.ok).map((r) => r.folder));
+    items = items.filter((n) => !done.has(n));
+    console.log(`batch --retry-failed: ${done.size} product(s) already done, ${items.length} to run`);
+    if (items.length === 0) {
+      console.log("✓ nothing to retry");
+      return previous.every((r) => r.ok);
     }
   }
-  const failed = rows.filter((r) => !r.ok);
-  writeFileSync(path.join(out, "batch-report.json"), JSON.stringify({ folder: root, ok: failed.length === 0, products: rows }, null, 2) + "\n");
+  const jobs = values.jobs === undefined ? 1 : Number(values.jobs);
+  if (!Number.isInteger(jobs) || jobs < 1 || jobs > 16) fail("--jobs must be a whole number from 1 to 16");
+  const parallel = jobs > 1 && !values["generate-only"];
+  // HyperFrames runs one render at a time per user unless told otherwise; split the CPU instead.
+  if (parallel) process.env.HYPERFRAMES_RENDER_LOCK = "off";
+  const workers = parallel ? Math.max(1, Math.floor(availableParallelism() / jobs)) : undefined;
+  const kitFile = path.join(root, "brand.json");
+  const kit = existsSync(kitFile) ? kitFile : undefined;
+  console.log(`batch: ${items.length} product(s) in ${root} → ${out}${parallel ? ` (${jobs} at a time, ${workers} render worker(s) each)` : ""}`);
+  const rows: BatchRow[] = [];
+  let finished = 0;
+  const started = Date.now();
+  const runOne = async (name: string) => {
+    const file = path.join(root, name, "product.json");
+    const row: BatchRow = { folder: name, ok: false, formats: [], files: [], warnings: [] };
+    rows.push(row);
+    const lines: string[] = [];
+    const log = parallel ? (l: string) => lines.push(l) : console.log;
+    if (!parallel) console.log(`\n[${rows.length}/${items.length}] ${name}`);
+    try {
+      const r = await makeOne(file, values, { outDir: path.join(out, name), kit, quiet: parallel, workers, log });
+      row.ok = true;
+      row.name = r.name;
+      row.warnings = r.warnings;
+      row.duration = r.projects[0]?.duration;
+      row.formats = [...new Set(r.projects.map((g) => g.format))];
+      row.files = r.files.map((f) => path.relative(out, f));
+      row.warnings.push(...(r.projects[0]?.notes ?? []));
+    } catch (e) {
+      if (e instanceof ValidationFailed) {
+        row.warnings = e.result.warnings.map((w) => `${w.path}: ${w.message}`);
+        row.error = e.message;
+        process.stderr.write(`✗ ${name}: ${e.result.errors.length} error(s)\n${formatIssues(e.result)}\n`);
+      } else {
+        row.error = (e as Error).message.split("\n")[0];
+        process.stderr.write(`✗ ${name}: ${(e as Error).message}\n`);
+      }
+    }
+    finished++;
+    if (parallel) {
+      const failedSoFar = rows.filter((r) => !r.ok && r.error).length;
+      const secs = Math.round((Date.now() - started) / 1000);
+      console.log(`[${finished}/${items.length} done${failedSoFar ? `, ${failedSoFar} failed` : ""}, ${secs}s] ${row.ok ? "✓" : "✗"} ${name}`);
+    }
+  };
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(parallel ? jobs : 1, queue.length) }, async () => {
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) await runOne(next);
+  }));
+  // Keep earlier successes when retrying, in folder order.
+  const byFolder = new Map(previous.map((r) => [r.folder, r]));
+  for (const r of rows) byFolder.set(r.folder, r);
+  const all = [...byFolder.values()].sort((a, b) => a.folder.localeCompare(b.folder));
+  const failed = all.filter((r) => !r.ok);
+  writeFileSync(reportFile, JSON.stringify({ folder: root, ok: failed.length === 0, products: all }, null, 2) + "\n");
   const md = [
     `# Batch report`,
     ``,
-    `${rows.length - failed.length} of ${rows.length} product(s) done. Source: \`${root}\``,
+    `${all.length - failed.length} of ${all.length} product(s) done. Source: \`${root}\``,
     ``,
     `| Folder | Product | Result | Length | Files |`,
     `| --- | --- | --- | --- | --- |`,
-    ...rows.map((r) => `| ${r.folder} | ${(r.name ?? "").replace(/\|/g, "\\|")} | ${r.ok ? "ok" : `failed: ${(r.error ?? "").replace(/\|/g, "\\|")}`} | ${r.duration ? `${r.duration}s` : ""} | ${r.files.join("<br>")} |`),
+    ...all.map((r) => `| ${r.folder} | ${(r.name ?? "").replace(/\|/g, "\\|")} | ${r.ok ? "ok" : `failed: ${(r.error ?? "").replace(/\|/g, "\\|")}`} | ${r.duration ? `${r.duration}s` : ""} | ${r.files.join("<br>")} |`),
     ``,
-    ...rows.filter((r) => r.warnings.length).flatMap((r) => [`## ${r.folder}: notes`, ``, ...r.warnings.map((w) => `- ${w}`), ``]),
+    ...(failed.length ? [`Run again for the failed ones only: \`opm batch ${path.relative(process.cwd(), root) || "."} --out ${path.relative(process.cwd(), out) || "."} --retry-failed\` (with the same options).`, ``] : []),
+    ...all.filter((r) => r.warnings.length).flatMap((r) => [`## ${r.folder}: notes`, ``, ...r.warnings.map((w) => `- ${w}`), ``]),
   ].join("\n");
   writeFileSync(path.join(out, "batch-report.md"), md);
-  console.log(`\n${failed.length ? "✗" : "✓"} batch: ${rows.length - failed.length}/${rows.length} done. Report: ${path.join(out, "batch-report.md")}`);
+  console.log(`\n${failed.length ? "✗" : "✓"} batch: ${all.length - failed.length}/${all.length} done. Report: ${path.join(out, "batch-report.md")}`);
+  if (failed.length) console.log(`  retry the failed ones: opm batch ${folder} --out ${path.relative(process.cwd(), out) || "."} --retry-failed`);
   return failed.length === 0;
 }
 
@@ -275,6 +463,13 @@ async function main(argv: string[]) {
       at: { type: "string" },
       preset: { type: "string", short: "p" },
       brand: { type: "string" },
+      lang: { type: "string", short: "l" },
+      fps: { type: "string" },
+      resolution: { type: "string" },
+      export: { type: "string", short: "e" },
+      only: { type: "string" },
+      jobs: { type: "string", short: "j" },
+      "retry-failed": { type: "boolean" },
       quality: { type: "string", short: "q" },
       force: { type: "boolean" },
       json: { type: "boolean" },
@@ -298,21 +493,35 @@ async function main(argv: string[]) {
       return;
     }
     case "generate": {
-      const p = loadOrExit(arg, values);
-      generateAll(p, arg!, values);
+      checkOptions(values);
+      generateAll(loadLangsOrExit(arg, values), arg!, values);
       return;
     }
     case "render": {
       if (!arg) fail("missing <project-dir> argument");
+      checkOptions(values);
       const out = values.output ?? `${path.resolve(arg).replace(/[\\/]+$/, "")}.mp4`;
-      const file = await renderProject(arg, { output: out, quality: parseQuality(values.quality) });
+      let format: Format = "landscape";
+      try {
+        format = readMeta(arg).format as Format;
+      } catch {
+        // older project: no meta.json; --resolution then assumes 16:9
+      }
+      const file = await renderProject(arg, { output: out, quality: parseQuality(values.quality), fps: parseFps(values.fps), resolution: resolutionFor(values.resolution, format) });
       report(file);
       writeCover(arg, file);
+      for (const x of parseExports(values.export)) console.log(`✓ ${exportVideo(file, x)}`);
       return;
     }
     case "make": {
-      const p = loadOrExit(arg, values);
-      await makeOne(p, arg!, values);
+      checkOptions(values);
+      loadLangsOrExit(arg, values);
+      try {
+        await makeOne(arg!, values);
+      } catch (e) {
+        if (e instanceof ValidationFailed) fail(e.message);
+        throw e;
+      }
       return;
     }
     case "import": {
@@ -351,7 +560,8 @@ async function main(argv: string[]) {
     case "preview": {
       if (!arg) fail("missing <project-dir> argument");
       const r = await previewProject(arg, values.out as string | undefined);
-      console.log(`✓ ${r.frames.length} frame(s) in ${r.dir}\n  contact sheet: ${r.sheet}`);
+      console.log(`✓ ${r.frames.length} frame(s) in ${r.dir}`);
+      for (const sh of r.sheets) console.log(`  contact sheet: ${sh}`);
       return;
     }
     case "cover": {
@@ -410,7 +620,7 @@ function printCheck(dir: string, r: CheckReport, quiet = false): boolean {
 }
 
 /** HyperFrames' check plus a text-fit measurement in Chrome. */
-async function fullCheck(dir: string, json = false): Promise<boolean> {
+async function fullCheck(dir: string, json = false, quiet = false): Promise<boolean> {
   const report = await checkProject(dir);
   let fit: Awaited<ReturnType<typeof measureFit>> = [];
   let fitError: string | undefined;
@@ -421,7 +631,12 @@ async function fullCheck(dir: string, json = false): Promise<boolean> {
   }
   const bad = fit.filter((f) => !f.ok);
   if (json) console.log(JSON.stringify({ ...report, textFit: { ok: bad.length === 0 && !fitError, overflow: bad, error: fitError } }, null, 2));
-  let ok = printCheck(dir, report, json);
+  let ok = printCheck(dir, report, json || quiet);
+  if (bad.length) ok = false;
+  if (quiet) {
+    if (!ok) process.stderr.write(`✗ check failed: ${dir} (run opm check ${dir} for details)\n`);
+    return ok;
+  }
   if (!json) {
     if (fitError) process.stderr.write(`  ! text fit  not measured: ${fitError}\n`);
     else process.stderr.write(`  ${bad.length ? "✗" : "✓"} text fit  ${fit.length - bad.length}/${fit.length} text boxes fit\n`);
@@ -433,7 +648,7 @@ async function fullCheck(dir: string, json = false): Promise<boolean> {
 }
 
 /** Cover PNG next to the MP4, taken from the rendered video at the project's cover moment. */
-function writeCover(projectDir: string, video: string): string {
+function writeCover(projectDir: string, video: string, log: (s: string) => void = console.log): string {
   let at = 2.5;
   try {
     at = readMeta(projectDir).coverAt;
@@ -442,16 +657,16 @@ function writeCover(projectDir: string, video: string): string {
   }
   const out = video.replace(/\.mp4$/i, "") + "-cover.png";
   coverFromVideo(video, at, out);
-  console.log(`✓ ${out}  (cover)`);
+  log(`✓ ${out}  (cover)`);
   return out;
 }
 
-function report(file: string) {
+function report(file: string, log: (s: string) => void = console.log) {
   try {
     const v = probeVideo(file);
-    console.log(`✓ ${file}  (${v.width}x${v.height}, ${v.duration.toFixed(2)}s, ${v.fps.toFixed(2)} fps, ${v.codec})`);
+    log(`✓ ${file}  (${v.width}x${v.height}, ${v.duration.toFixed(2)}s, ${v.fps.toFixed(2)} fps, ${v.codec})`);
   } catch {
-    console.log(`✓ ${file}`);
+    log(`✓ ${file}`);
   }
 }
 

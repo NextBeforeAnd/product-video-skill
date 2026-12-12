@@ -47,7 +47,21 @@ export function analyzePhoto(file: string): PhotoInfo | undefined {
   let clear = 0;
   for (let i = 3; i < px.length; i += 4) if (px[i]! < 250) clear++;
   const info: PhotoInfo = { width: w, height: h, transparent: clear > w * h * 0.005 };
-  if (info.transparent) return info;
+  if (info.transparent) {
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (px[(y * w + x) * 4 + 3]! > 24) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 >= x0 && y1 >= y0) info.content = { x: x0 / w, y: y0 / h, w: (x1 - x0 + 1) / w, h: (y1 - y0 + 1) / h };
+    return info;
+  }
   // Border ring, two pixels deep.
   const ring: number[][] = [];
   for (let x = 0; x < w; x++) for (const y of [0, 1, h - 2, h - 1]) if (y >= 0 && y < h) ring.push(at(x, y));
