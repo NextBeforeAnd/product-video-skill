@@ -2,7 +2,7 @@
 // in Chrome, and render MP4s. Slow (several minutes). Run with: npm run test:render
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -90,6 +90,13 @@ const cases: [string, Format, Record<string, unknown>?][] = [
   ["tests/fixtures/long-v05/product.json", "square"],
   ["tests/fixtures/long-v05/product.json", "feed"],
   ["tests/fixtures/long-v05/product.json", "landscape", { style: "minimal" }],
+  // v0.6: reviews, certs, model comparison, before/after, custom HTML scene, theme, QR logo, bumper
+  ["examples/tidewren-bottle-pro/product.json", "landscape"],
+  ["examples/tidewren-bottle-pro/product.json", "portrait"],
+  ["examples/tidewren-bottle-pro/product.json", "square"],
+  ["examples/tidewren-bottle-pro/product.json", "feed"],
+  ["examples/tidewren-bottle-pro/product.json", "portrait", { lang: "zh-CN" }],
+  ["examples/tidewren-bottle-pro/product.json", "feed", { lang: "zh-CN" }],
 ];
 
 for (const [rel, format, overrides] of cases) {
@@ -238,4 +245,22 @@ test("render smoke: MCP make_video previews, then renders with progress notifica
   } finally {
     await client.close();
   }
+});
+
+test("render smoke: v0.6 version at 4:5 4K, with the closing bumper video, the check after render and the post pack", async () => {
+  const out = path.join(work, "pro-4k");
+  const cli = path.join(root, "dist/cli.js");
+  const r = spawnSync(process.execPath, [cli, "make", "examples/tidewren-bottle-pro/product.json", "--format", "feed", "--versions", "short", "--resolution", "4k", "--quality", "draft", "--out", out, "--force"], { cwd: root, encoding: "utf8" });
+  assert.equal(r.status, 0, (r.stderr + r.stdout).slice(-3000));
+  assert.match(r.stdout, /quality (ok|\d+ finding)/);
+  const v = probeVideo(`${out}.mp4`);
+  assert.equal(v.width, 2160);
+  assert.equal(v.height, 2700);
+  for (const ext of [".srt", ".vtt", "-post.txt"]) assert.ok(existsSync(`${out}${ext}`), ext);
+  // The bumper is the last 2.5 s: its frame must show the logo, centered, not a blank or a shifted picture.
+  const png = path.join(work, "pro-4k-last.png");
+  spawnSync("ffmpeg", ["-v", "error", "-y", "-sseof", "-0.3", "-i", `${out}.mp4`, "-frames:v", "1", "-vf", "crop=iw/2:ih/2:iw/4:ih/4,signalstats,metadata=print:file=" + png + ".txt", "-f", "null", "-"]);
+  const stats = readFileSync(png + ".txt", "utf8");
+  const ymin = Number(/YMIN=([\d.]+)/.exec(stats)?.[1]);
+  assert.ok(ymin < 120, `the middle of the last frame has dark logo pixels (YMIN ${ymin})`);
 });

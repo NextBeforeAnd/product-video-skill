@@ -610,7 +610,7 @@ function compare(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
     HEAD_MOTION,
     `tl.fromTo(S+" .cmp-head .cmp-cell",{opacity:0,y:-20},{opacity:1,y:0,duration:0.5,stagger:0.1,ease:"power2.out"},T+0.3)`,
     `tl.fromTo(S+" .cmp-row .rule",{scaleX:0},{scaleX:1,duration:0.5,stagger:0.1,ease:"power2.inOut"},T+0.5)`,
-    `tl.fromTo(S+" .cmp-row:not(.cmp-head)",{opacity:0,x:-30},{opacity:1,x:0,duration:0.5,stagger:0.12,ease:"power2.out"},T+0.6)`,
+    `tl.fromTo(S+" .cmp-row:not(.cmp-head)",{opacity:0,y:24},{opacity:1,y:0,duration:0.5,stagger:0.12,ease:"power2.out"},T+0.6)`,
     `tl.fromTo(S+" .compare-hero .product-img",{opacity:0,y:80},{opacity:1,y:0,duration:1,ease:"power3.out"},T+0.2)`,
   ];
   return { html, motion };
