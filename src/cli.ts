@@ -638,6 +638,7 @@ async function main(argv: string[]) {
     case "init": {
       const file = path.resolve(arg ?? "product.json");
       if (existsSync(file) && !values.force) fail(`${file} exists. Pass --force to overwrite.`);
+      mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify(STARTER, null, 2) + "\n");
       console.log(`✓ wrote ${file}. Fill it in, put images next to it, then run: opm validate ${path.relative(process.cwd(), file)}`);
       return;

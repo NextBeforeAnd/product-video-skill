@@ -43,6 +43,16 @@ Demo videos of the example products are attached to the [releases](../../release
 
 Requirements: Node.js 22.19 or newer, FFmpeg, and Chrome or Chromium (HyperFrames finds an installed Chrome or downloads one on first render).
 
+From npm, without cloning:
+
+```bash
+npx -y product-video-skill doctor                     # checks Node.js, FFmpeg and Chrome
+npx -y product-video-skill init my-product/product.json
+npx -y product-video-skill make my-product/product.json --out out/my-product
+```
+
+Or install it once with `npm install -g product-video-skill` and run `opm` instead of `npx -y product-video-skill`. The npm package holds the CLI only; the examples below are in the repository:
+
 ```bash
 git clone https://github.com/NextBeforeAnd/product-video-skill.git
 cd product-video-skill
@@ -372,7 +382,22 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `import_products`, `batch_render`, `review_page` and `doctor`. Long renders send progress notifications when the app asks for them.
 
-Add it to an app that reads an `mcpServers` JSON config (for example Claude Desktop), with the absolute path of your clone:
+Add it to an app that reads an `mcpServers` JSON config (for example Claude Desktop):
+
+```json
+{
+  "mcpServers": {
+    "product-video": {
+      "command": "npx",
+      "args": ["-y", "product-video-skill", "mcp"]
+    }
+  }
+}
+```
+
+On Windows, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]` if the app cannot start `npx` directly. In Claude Code: `claude mcp add product-video -- npx -y product-video-skill mcp`.
+
+From a clone instead of npm, use the absolute path of `dist/cli.js`:
 
 ```json
 {
@@ -385,7 +410,7 @@ Add it to an app that reads an `mcpServers` JSON config (for example Claude Desk
 }
 ```
 
-In Claude Code: `claude mcp add product-video -- node /absolute/path/to/product-video-skill/dist/cli.js mcp`.
+In Claude Code, from a clone: `claude mcp add product-video -- node /absolute/path/to/product-video-skill/dist/cli.js mcp`.
 
 Give the tools absolute paths. The server can read and write any file your user account can, like the CLI, so add it only to apps you trust. A render takes one to two minutes per format; some apps give up on a tool call sooner, and then `generate_project` followed by `render_project` one format at a time helps.
 

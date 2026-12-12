@@ -40,6 +40,10 @@ test("MCP server: lists its tools, saves and validates a product, generates a pr
     assert.ok(r.isError);
     assert.match(text(r), /exists/);
 
+    r = await client.callTool({ name: "init_product", arguments: { path: path.join(dir, "new", "folder", "product.json") } });
+    assert.ok(!r.isError, text(r));
+    assert.ok(existsSync(path.join(dir, "new", "folder", "product.json")), "init creates missing folders");
+
     r = await client.callTool({ name: "list_shots", arguments: { product: path.join(dir, "product.json") } });
     assert.match(text(r), /gallery/);
 

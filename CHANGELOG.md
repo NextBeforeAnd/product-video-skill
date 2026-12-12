@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Available on npm: `npx -y product-video-skill ...` or `npm install -g product-video-skill`. The README
+  shows the npx setup for MCP apps.
+- `opm init` (and the `init_product` MCP tool) creates the folder when it does not exist yet.
+
 ## 0.5.0
 
 - `opm mcp`: a local MCP server over stdio with tools to write, validate, preview, check, render,

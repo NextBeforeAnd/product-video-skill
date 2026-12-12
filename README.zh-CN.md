@@ -43,6 +43,16 @@ v0.5 新镜头（`examples/tidewren-bottle-plus`）：自己拍的视频、多�
 
 环境要求：Node.js 22.19 或更新版本、FFmpeg，以及 Chrome 或 Chromium（HyperFrames 会使用已安装的 Chrome，没有的话首次渲染时自动下载）。
 
+不用克隆仓库，直接从 npm 运行：
+
+```bash
+npx -y product-video-skill doctor                     # 检查 Node.js、FFmpeg 和 Chrome
+npx -y product-video-skill init my-product/product.json
+npx -y product-video-skill make my-product/product.json --out out/my-product
+```
+
+也可以 `npm install -g product-video-skill` 装一次，之后用 `opm` 代替 `npx -y product-video-skill`。npm 包里只有命令行工具，下面用到的样例在仓库里：
+
 ```bash
 git clone https://github.com/NextBeforeAnd/product-video-skill.git
 cd product-video-skill
@@ -373,7 +383,22 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`import_products`、`batch_render`、`review_page` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
 
-在读取 `mcpServers` JSON 配置的应用里（例如 Claude Desktop）加入下面的内容，路径换成你本地仓库的绝对路径：
+在读取 `mcpServers` JSON 配置的应用里（例如 Claude Desktop）加入：
+
+```json
+{
+  "mcpServers": {
+    "product-video": {
+      "command": "npx",
+      "args": ["-y", "product-video-skill", "mcp"]
+    }
+  }
+}
+```
+
+在 Windows 上，如果应用无法直接启动 `npx`，改用 `"command": "cmd"` 和 `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]`。在 Claude Code 里：`claude mcp add product-video -- npx -y product-video-skill mcp`。
+
+如果用克隆下来的仓库而不是 npm，写 `dist/cli.js` 的绝对路径：
 
 ```json
 {
@@ -386,7 +411,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 }
 ```
 
-在 Claude Code 里：`claude mcp add product-video -- node /absolute/path/to/product-video-skill/dist/cli.js mcp`。
+在 Claude Code 里用克隆的仓库：`claude mcp add product-video -- node /absolute/path/to/product-video-skill/dist/cli.js mcp`。
 
 请给工具传绝对路径。和命令行一样，这个服务能读写你的用户账号能访问的所有文件，所以只加到你信任的应用里。每种画幅渲染要一到两分钟；有些应用等待工具调用的时间更短，这时可以先 `generate_project`，再逐个画幅 `render_project`。
 
