@@ -78,12 +78,29 @@ export function scaledFeedCopy(src: string, dest: string, size: { width: number;
   writeFileSync(file, html);
 }
 
+/** Before a render (and before the first render downloads Chrome): FFmpeg and FFprobe must run. */
+export function requireFfmpeg(): void {
+  const missing = (["ffmpeg", "ffprobe"] as const).filter((tool) => {
+    const custom = process.env[`HYPERFRAMES_${tool.toUpperCase()}_PATH`];
+    return spawnSync(custom || tool, ["-version"], { stdio: "ignore" }).status !== 0;
+  });
+  if (!missing.length) return;
+  const how =
+    process.platform === "win32"
+      ? "Install it with: winget install --id Gyan.FFmpeg -e   then open a new terminal window and run the command again."
+      : process.platform === "darwin"
+        ? "Install it with: brew install ffmpeg"
+        : "Install it with your package manager, for example: sudo apt install ffmpeg";
+  throw new OpmError(`${missing.join(" and ")} not found, and rendering needs FFmpeg (FFprobe comes with it). ${how} "opm doctor" checks everything rendering needs.`);
+}
+
 /** Render a generated project folder to an MP4 with the pinned HyperFrames CLI. */
 export async function renderProject(projectDir: string, opts: RenderOptions): Promise<string> {
   const dir = path.resolve(projectDir);
   if (!existsSync(path.join(dir, "index.html"))) {
     throw new OpmError(`${dir} has no index.html. Run "opm generate" first.`);
   }
+  requireFfmpeg();
   const out = path.resolve(opts.output);
   mkdirSync(path.dirname(out), { recursive: true });
   const quality = opts.quality ?? "standard";

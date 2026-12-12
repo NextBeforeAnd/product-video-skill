@@ -547,3 +547,15 @@ test("Shopify: a long 'heading<br>explanation' bullet keeps its heading as the s
   assert.ok(d.notes.some((n) => n.includes('shortened to its first line: "Blue light (415 nm)"')), d.notes.join("\n"));
   assert.ok(d.notes.some((n) => n.includes("left out")), "a long bullet with no heading is still left out");
 });
+
+test("render: a missing FFmpeg is reported before the render starts, with how to install it", async () => {
+  const { requireFfmpeg } = await import("../../src/render.ts");
+  const saved = process.env.HYPERFRAMES_FFMPEG_PATH;
+  process.env.HYPERFRAMES_FFMPEG_PATH = path.join(tmpdir(), "no-such-ffmpeg-here");
+  try {
+    assert.throws(() => requireFfmpeg(), /ffmpeg[\s\S]*not found[\s\S]*Install it with/);
+  } finally {
+    if (saved === undefined) delete process.env.HYPERFRAMES_FFMPEG_PATH;
+    else process.env.HYPERFRAMES_FFMPEG_PATH = saved;
+  }
+});
