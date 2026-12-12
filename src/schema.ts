@@ -616,6 +616,8 @@ export interface ValidateOptions {
   lang?: string;
   /** Make this version, from the product's `versions`. */
   version?: string;
+  /** Fields set on the command line: a version does not change them. */
+  keep?: string[];
 }
 
 /** Validate an already-parsed product object. `baseDir` is where relative asset paths are resolved. */
@@ -679,7 +681,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
       ctx.err("versions", `no version "${opts.version}" in this product (has: ${versionNames.join(", ") || "none"})`);
       return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
     }
-    const picked = Object.fromEntries(Object.entries(v).filter(([k]) => VERSIONABLE.includes(k)));
+    const picked = Object.fromEntries(Object.entries(v).filter(([k]) => VERSIONABLE.includes(k) && !(opts.keep ?? []).includes(k)));
     raw = { ...raw, ...picked };
   }
   for (const key of Object.keys(raw)) {
@@ -1182,10 +1184,13 @@ export function loadProduct(file: string, overrides?: Record<string, unknown>, o
       warnings: [],
     };
   }
+  let keep: string[] = [];
   if (overrides && typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
-    raw = { ...raw, ...Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined)) };
+    const set = Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined));
+    keep = Object.keys(set);
+    raw = { ...raw, ...set };
   }
-  return validateProduct(raw, path.dirname(abs), opts);
+  return validateProduct(raw, path.dirname(abs), { ...opts, keep: [...(opts.keep ?? []), ...keep] });
 }
 
 export function formatIssues(result: ValidationResult): string {

@@ -17,9 +17,9 @@ export function qrSvg(text: string, ecc: "M" | "H" = "M"): string {
 }
 
 /** The dark/light module matrix of the QR code (for tests). */
-export function qrMatrix(text: string): boolean[][] {
+export function qrMatrix(text: string, ecc: "M" | "H" = "M"): boolean[][] {
   qrcode.stringToBytes = utf8;
-  const qr = qrcode(0, "M");
+  const qr = qrcode(0, ecc);
   qr.addData(text, "Byte");
   qr.make();
   const n = qr.getModuleCount();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { writeFileSync, existsSync, readFileSync, readdirSync, mkdirSync, statSync } from "node:fs";
+import { writeFileSync, existsSync, readFileSync, readdirSync, mkdirSync, statSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Product } from "./schema.ts";
@@ -17,6 +17,7 @@ import { importTable } from "./import.ts";
 import { detectShop, importShop } from "./shop.ts";
 import { readTable } from "./table.ts";
 import { serveView, writeView } from "./view.ts";
+import { qcLines, qcVideo, type QcResult } from "./quality.ts";
 import { coverFromProject, coverFromVideo, previewProject, readMeta } from "./preview.ts";
 
 const VERSION: string = JSON.parse(
@@ -41,6 +42,7 @@ Usage:
   opm doctor
   opm shots [product.json]
   opm init [product.json]
+  opm qc <video.mp4>... [--preset NAME] [--json]
   opm view [folder] [--port 4173] [--no-serve]
   opm mcp
 
@@ -59,6 +61,8 @@ Commands:
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
+  qc         Check rendered videos: black or frozen picture, a flat first frame, loudness and peaks,
+             and platform length and size limits (--preset). make and batch run it after each render.
   view       Read-only page of the videos, covers, scene timelines, preview frames and batch report in a
              folder (default opm-out): writes opm-view.html there and serves it on 127.0.0.1.
   mcp        Run as an MCP server over stdio, so AI tools can make videos on this machine.
@@ -114,6 +118,8 @@ function overrides(values: Record<string, unknown>): Record<string, unknown> {
 
 interface Loaded {
   lang: string;
+  /** Version name from product.json "versions" ("main" is the product as written). */
+  version: string;
   product: Product;
 }
 
@@ -127,24 +133,41 @@ function loadLangs(file: string, values: Record<string, unknown>, kit?: string):
   if (!first.ok || !first.product) throw new ValidationFailed(first);
   const base = first.product;
   const want = values.lang as string | undefined;
-  if (!want) return { items: [{ lang: base.language, product: base }], warnings };
   const langs: string[] = [];
-  for (const l of want.split(",").map((x) => x.trim()).filter(Boolean)) {
+  for (const l of (want ?? base.language).split(",").map((x) => x.trim()).filter(Boolean)) {
     const add = l === "all" ? [base.language, ...(base.translations ?? [])] : [l];
     for (const a of add) if (!langs.includes(a)) langs.push(a);
   }
+  for (const l of langs) if (!(LANGUAGES as readonly string[]).includes(l)) fail(`--lang: unknown language "${l}". Use ${LANGUAGES.join(", ")} or all`);
+  const versions = pickVersions(values.versions as string | undefined, base.versions ?? []);
   const items: Loaded[] = [];
-  for (const lang of langs) {
-    if (lang === base.language) {
-      items.push({ lang, product: base });
-      continue;
+  for (const version of versions) {
+    for (const lang of langs) {
+      if (lang === base.language && version === "main") {
+        items.push({ lang, version, product: base });
+        continue;
+      }
+      // Overrides from the command line still win over a version's own settings.
+      const r = loadProduct(file, overrides(values), { defaultKit: kit, lang: lang === base.language ? undefined : lang, version: version === "main" ? undefined : version });
+      if (!r.ok || !r.product) throw new ValidationFailed(r, version === "main" ? lang : `${version} ${lang}`);
+      items.push({ lang, version, product: r.product });
     }
-    if (!(LANGUAGES as readonly string[]).includes(lang)) fail(`--lang: unknown language "${lang}". Use ${LANGUAGES.join(", ")} or all`);
-    const r = loadProduct(file, overrides(values), { defaultKit: kit, lang });
-    if (!r.ok || !r.product) throw new ValidationFailed(r, lang);
-    items.push({ lang, product: r.product });
   }
   return { items, warnings };
+}
+
+/** --versions: "all" (default: the product as written plus every version), "main", or a comma list. */
+function pickVersions(v: string | undefined, defined: string[]): string[] {
+  if (v === undefined || v === "all") return ["main", ...defined];
+  const out: string[] = [];
+  for (const x of v.split(",").map((y) => y.trim()).filter(Boolean)) {
+    if (x === "all") {
+      for (const d of ["main", ...defined]) if (!out.includes(d)) out.push(d);
+    } else if (x !== "main" && !defined.includes(x)) {
+      fail(`--versions: no version "${x}" in this product (has: main${defined.length ? ", " + defined.join(", ") : ""})`);
+    } else if (!out.includes(x)) out.push(x);
+  }
+  return out.length ? out : ["main"];
 }
 
 class ValidationFailed extends Error {
@@ -291,12 +314,16 @@ function generateAll(items: Loaded[], productFile: string, values: Record<string
   const shots = parseShots(values.shots as string | undefined);
   const fps = parseFps(values.fps);
   const projects: GeneratedProject[] = [];
-  for (const { lang, product } of items) {
-    const base = items.length > 1 ? path.join(out, lang) : out;
+  const manyVersions = new Set(items.map((x) => x.version)).size > 1;
+  const manyLangs = new Set(items.map((x) => x.lang)).size > 1;
+  for (const { lang, version, product } of items) {
+    let base = manyVersions ? path.join(out, version) : out;
+    if (manyLangs) base = path.join(base, lang);
+    const tag = [manyVersions ? version : "", manyLangs ? lang : ""].filter(Boolean).join(" ");
     formats.forEach((format, i) => {
       const dir = formats.length > 1 ? path.join(base, format) : base;
       const g = generateProject(product, { outDir: dir, format, shots, fps, force: Boolean(values.force) });
-      log(`✓ ${format}${items.length > 1 ? ` ${lang}` : ""} project: ${g.dir}  (${g.width}x${g.height}, ${g.duration}s, ${product.style}, scenes: ${g.scenes.join(", ")})`);
+      log(`✓ ${format}${tag ? ` ${tag}` : ""} project: ${g.dir}  (${g.width}x${g.height}, ${g.duration}s, ${product.theme?.name ? `theme ${product.theme.name}` : product.style}, scenes: ${g.scenes.join(", ")})`);
       if (i === 0) for (const n of g.notes) log(`  note: ${n}`);
       projects.push(g);
     });
@@ -314,7 +341,7 @@ interface MakeOptions {
 }
 
 /** validate + generate + check + render (or cover/preview) for one product. Throws so batch can go on. */
-async function makeOne(productFile: string, values: Record<string, unknown>, o: MakeOptions = {}): Promise<{ projects: GeneratedProject[]; files: string[]; warnings: string[]; name: string }> {
+async function makeOne(productFile: string, values: Record<string, unknown>, o: MakeOptions = {}): Promise<{ projects: GeneratedProject[]; files: string[]; warnings: string[]; name: string; qc: QcResult[] }> {
   const log = o.log ?? console.log;
   const { items, warnings } = loadLangs(productFile, values, o.kit);
   const projects = generateAll(items, productFile, values, o.outDir, log);
@@ -324,8 +351,9 @@ async function makeOne(productFile: string, values: Record<string, unknown>, o: 
     }
   }
   const files: string[] = [];
+  const qc: QcResult[] = [];
   const name = items[0]!.product.name;
-  if (values["generate-only"]) return { projects, files, warnings, name };
+  if (values["generate-only"]) return { projects, files, warnings, name, qc };
   const only = parseOnly(values.only);
   for (const g of projects) {
     if (only === "cover") {
@@ -351,19 +379,38 @@ async function makeOne(productFile: string, values: Record<string, unknown>, o: 
     report(file, log);
     files.push(file);
     files.push(writeCover(g.dir, file, log));
+    for (const [from, to] of [["captions.srt", `${g.dir}.srt`], ["captions.vtt", `${g.dir}.vtt`], ["post.txt", `${g.dir}-post.txt`]] as const) {
+      if (existsSync(path.join(g.dir, from))) {
+        copyFileSync(path.join(g.dir, from), to);
+        files.push(to);
+      }
+    }
+    log(`✓ ${g.dir}.srt, .vtt and -post.txt (subtitles and post text)`);
+    if (!values["skip-qc"]) {
+      const platforms = String(values.preset ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const r = qcVideo(file, platforms);
+      for (const l of qcLines(r)) log(`  ${l}`);
+      qc.push(r);
+    }
     for (const x of parseExports(values.export)) {
       const e = exportVideo(file, x);
       log(`✓ ${e}`);
       files.push(e);
     }
   }
-  return { projects, files, warnings, name };
+  return { projects, files, warnings, name, qc };
 }
 
 interface BatchRow {
   folder: string;
   name?: string;
   ok: boolean;
+  /** Versions made (product.json "versions"), each with its length. */
+  versions?: { name: string; duration: number }[];
+  /** Quality findings after the render (warnings and errors). */
+  quality?: string[];
+  /** Skipped because nothing changed since the last run. */
+  unchanged?: boolean;
   duration?: number;
   formats: string[];
   files: string[];
@@ -423,6 +470,9 @@ async function batch(folder: string, values: Record<string, unknown>): Promise<b
       row.formats = [...new Set(r.projects.map((g) => g.format))];
       row.files = r.files.map((f) => path.relative(out, f));
       row.warnings.push(...(r.projects[0]?.notes ?? []));
+      const vs = [...new Map(r.projects.map((g) => [g.version, g.duration])).entries()];
+      if (vs.length > 1) row.versions = vs.map(([name, duration]) => ({ name, duration }));
+      if (r.qc.length) row.quality = r.qc.flatMap((q) => q.findings.filter((f) => f.level !== "info").map((f) => `${path.relative(out, q.file)}: ${f.message}`));
     } catch (e) {
       if (e instanceof ValidationFailed) {
         row.warnings = e.result.warnings.map((w) => `${w.path}: ${w.message}`);
@@ -455,11 +505,12 @@ async function batch(folder: string, values: Record<string, unknown>): Promise<b
     ``,
     `${all.length - failed.length} of ${all.length} product(s) done. Source: \`${root}\``,
     ``,
-    `| Folder | Product | Result | Length | Files |`,
-    `| --- | --- | --- | --- | --- |`,
-    ...all.map((r) => `| ${r.folder} | ${(r.name ?? "").replace(/\|/g, "\\|")} | ${r.ok ? "ok" : `failed: ${(r.error ?? "").replace(/\|/g, "\\|")}`} | ${r.duration ? `${r.duration}s` : ""} | ${r.files.join("<br>")} |`),
+    `| Folder | Product | Result | Length | Quality | Files |`,
+    `| --- | --- | --- | --- | --- | --- |`,
+    ...all.map((r) => `| ${r.folder} | ${(r.name ?? "").replace(/\|/g, "\\|")} | ${r.ok ? (r.unchanged ? "ok (unchanged, skipped)" : "ok") : `failed: ${(r.error ?? "").replace(/\|/g, "\\|")}`} | ${r.versions ? r.versions.map((v) => `${v.name} ${v.duration}s`).join("<br>") : r.duration ? `${r.duration}s` : ""} | ${r.quality === undefined ? "" : r.quality.length ? `${r.quality.length} finding(s)` : "ok"} | ${r.files.join("<br>")} |`),
     ``,
     ...(failed.length ? [`Run again for the failed ones only: \`opm batch ${path.relative(process.cwd(), root) || "."} --out ${path.relative(process.cwd(), out) || "."} --retry-failed\` (with the same options).`, ``] : []),
+    ...all.filter((r) => r.quality?.length).flatMap((r) => [`## ${r.folder}: quality`, ``, ...r.quality!.map((w) => `- ${w}`), ``]),
     ...all.filter((r) => r.warnings.length).flatMap((r) => [`## ${r.folder}: notes`, ``, ...r.warnings.map((w) => `- ${w}`), ``]),
   ].join("\n");
   writeFileSync(path.join(out, "batch-report.md"), md);
@@ -484,6 +535,7 @@ async function main(argv: string[]) {
       preset: { type: "string", short: "p" },
       brand: { type: "string" },
       lang: { type: "string", short: "l" },
+      versions: { type: "string" },
       fps: { type: "string" },
       resolution: { type: "string" },
       export: { type: "string", short: "e" },
@@ -497,6 +549,7 @@ async function main(argv: string[]) {
       force: { type: "boolean" },
       json: { type: "boolean" },
       "skip-check": { type: "boolean" },
+      "skip-qc": { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -610,6 +663,24 @@ async function main(argv: string[]) {
         const mark = a ? (a.available ? "✓" : "–") : " ";
         console.log(`${mark} ${id.padEnd(9)} ${String(s.duration).padStart(4)}s  ${s.title.padEnd(20)} needs: ${s.needs}${a && !a.available ? `  (${a.reason})` : ""}`);
       }
+      return;
+    }
+    case "qc": {
+      if (!arg) fail("missing <video.mp4> argument");
+      const files = positionals.slice(1);
+      const platforms = String(values.preset ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      let bad = 0;
+      for (const f of files) {
+        if (!existsSync(f)) fail(`${f} not found`);
+        const r = qcVideo(path.resolve(f), platforms);
+        if (values.json) console.log(JSON.stringify(r, null, 2));
+        else {
+          console.log(path.resolve(f));
+          for (const l of qcLines(r)) console.log(`  ${l}`);
+        }
+        if (!r.ok) bad++;
+      }
+      if (bad) process.exit(1);
       return;
     }
     case "view": {
