@@ -56,11 +56,38 @@ test("view: the local server is read-only, stays inside the folder and serves by
     assert.equal(part.status, 206);
     assert.equal(part.headers.get("content-range"), "bytes 4-7/16");
     assert.equal(await part.text(), "4567");
-    assert.equal((await fetch(`${url}secret.txt`)).status, 404, "only media, images and pages");
+    assert.equal((await fetch(`${url}secret.txt`)).status, 404, "only media, images, subtitles, post text and pages");
+    writeFileSync(path.join(dir, "en", "portrait-post.txt"), "TITLE\nx");
+    assert.equal((await fetch(`${url}en/portrait-post.txt`)).status, 200);
     assert.equal((await fetch(`${url}..%2F..%2Fetc%2Fpasswd`)).status, 404);
     assert.equal((await fetch(`${url}%2e%2e/%2e%2e/etc/hostname.json`)).status, 404);
     assert.equal((await fetch(url, { method: "POST", body: "x" })).status, 405);
   } finally {
     server.close();
   }
+});
+
+test("view: shows version, theme, subtitles and post text, and offers side-by-side comparison", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "opm-view-v-"));
+  for (const v of ["main", "short"]) {
+    const p = path.join(dir, v, "en", "feed");
+    mkdirSync(p, { recursive: true });
+    writeFileSync(path.join(p, "meta.json"), JSON.stringify({ name: "Bottle", format: "feed", style: "minimal", theme: "Harbor", language: "en", version: v, duration: 9, scenes: [] }));
+    writeFileSync(path.join(p, "captions.vtt"), "WEBVTT\n");
+    writeFileSync(path.join(p, "captions.srt"), "1\n");
+    writeFileSync(path.join(p, "post.txt"), "TITLE\n");
+    writeFileSync(path.join(dir, v, "en", "feed.mp4"), "mp4");
+    writeFileSync(path.join(dir, v, "en", "feed.vtt"), "WEBVTT\n");
+    writeFileSync(path.join(dir, v, "en", "feed-post.txt"), "TITLE\n");
+  }
+  const d = scanFolder(dir);
+  assert.deepEqual(d.items.map((i) => [i.key, i.version, i.theme]), [["main/en/feed", "main", "Harbor"], ["short/en/feed", "short", "Harbor"]]);
+  const it = d.items[0]!;
+  assert.equal(it.vtt, "main/en/feed.vtt", "the file next to the video comes first");
+  assert.equal(it.srt, "main/en/feed/captions.srt", "else the project's own");
+  assert.equal(it.post, "main/en/feed-post.txt");
+  const html = viewHtml(d);
+  assert.match(html, /Compare side by side/);
+  assert.match(html, /chips\("version", "Version"\)/);
+  assert.match(html, /kind: "subtitles"/);
 });

@@ -75,7 +75,7 @@ Languages: ${LANGUAGES.join(", ")}
 Formats: landscape (16:9), portrait (9:16), square (1:1), feed (4:5)
 Presets: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.note})`).join("\n         ")}
 --duration: ${MIN_DURATION}-${MAX_DURATION} seconds; shots are dropped or added and stretched to fit.
-Render options: --quality draft|standard|high, --resolution 1080p|1440p|4k (not 4:5), --export gif,webm
+Render options: --quality draft|standard|high, --resolution 1080p|1440p|4k (4:5: 1440x1800 or 2160x2700), --export gif,webm
 --lang: languages from product.json "translations" (all = every one); one project per language.
 Renders with hyperframes@${HYPERFRAMES_VERSION} on this machine. No account or API key needed.`;
 
@@ -270,8 +270,7 @@ function resolutionFor(v: unknown, f: Format): string | undefined {
   if (v === undefined || v === "1080p") return undefined;
   const scale = v === "4k" ? 2 : v === "1440p" ? 4 / 3 : undefined;
   if (!scale) fail(`--resolution must be 1080p, 1440p or 4k`);
-  // HyperFrames has no 4:5 preset above 1080p.
-  if (f === "feed") throw new OpmError(`--resolution ${v} is not available for 4:5 (feed); render 4:5 at 1080p (1080x1350)`);
+  // HyperFrames has no 4:5 preset above 1080p; render.ts scales the page itself.
   return `${f}-${v}`;
 }
 

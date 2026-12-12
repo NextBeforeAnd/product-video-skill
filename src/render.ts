@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { OpmError } from "./project.ts";
@@ -14,7 +15,10 @@ export interface RenderOptions {
   fps?: number;
   workers?: number;
   quiet?: boolean;
-  /** HyperFrames resolution preset or WIDTHxHEIGHT, for output above 1080p (the layout is unchanged). */
+  /**
+   * HyperFrames resolution preset for output above 1080p (the layout is unchanged),
+   * or feed-1440p / feed-4k for 4:5, which HyperFrames has no preset for.
+   */
   resolution?: string;
 }
 
@@ -47,6 +51,33 @@ export function runHyperframes(args: string[], opts: { cwd: string; quiet?: bool
   });
 }
 
+/** 4:5 sizes above 1080x1350: HyperFrames has no 4:5 preset, so the page itself is scaled. */
+export const FEED_SCALE: Record<string, { width: number; height: number; scale: number }> = {
+  "feed-1440p": { width: 1440, height: 1800, scale: 4 / 3 },
+  "feed-4k": { width: 2160, height: 2700, scale: 2 },
+};
+
+/**
+ * Copy a 4:5 project and make only its top composition larger, with the whole picture scaled
+ * by a CSS transform. Scenes keep their 1080x1350 layout, so text and positions are unchanged,
+ * and Chrome draws text and vector shapes sharply at the larger size. Photos and video clips
+ * are drawn from their own pixels, so they are only as sharp as the files you gave.
+ */
+export function scaledFeedCopy(src: string, dest: string, size: { width: number; height: number; scale: number }): void {
+  cpSync(src, dest, { recursive: true });
+  const file = path.join(dest, "index.html");
+  let html = readFileSync(file, "utf8");
+  const root = /(<div id="root"[^>]*?)data-width="1080" data-height="1350"/;
+  if (!root.test(html)) throw new OpmError(`${src} is not a 4:5 (1080x1350) project, so it cannot be rendered at 4:5 ${size.width}x${size.height}`);
+  html = html.replace(root, `$1data-width="${size.width}" data-height="${size.height}"`);
+  html = html.replace(/<meta name="viewport" content="width=1080, height=1350" \/>/, `<meta name="viewport" content="width=${size.width}, height=${size.height}" />`);
+  const css = `      html, body { width: ${size.width}px !important; height: ${size.height}px !important; }\n      #root { transform: scale(${+size.scale.toFixed(6)}); transform-origin: 0 0; }\n    </style>`;
+  const end = html.indexOf("</style>");
+  if (end < 0) throw new OpmError(`${file} has no <style> block`);
+  html = html.slice(0, end) + css.trimStart() + html.slice(end + "</style>".length);
+  writeFileSync(file, html);
+}
+
 /** Render a generated project folder to an MP4 with the pinned HyperFrames CLI. */
 export async function renderProject(projectDir: string, opts: RenderOptions): Promise<string> {
   const dir = path.resolve(projectDir);
@@ -59,8 +90,20 @@ export async function renderProject(projectDir: string, opts: RenderOptions): Pr
   const args = ["render", dir, "-o", out, "--quality", quality];
   if (opts.fps) args.push("--fps", String(opts.fps));
   if (opts.workers) args.push("--workers", String(opts.workers));
-  if (opts.resolution) args.push("--resolution", opts.resolution);
-  await runHyperframes(args, { cwd: dir, quiet: opts.quiet });
+  let work = dir;
+  let tmp: string | undefined;
+  const feed = opts.resolution ? FEED_SCALE[opts.resolution] : undefined;
+  if (feed) {
+    tmp = mkdtempSync(path.join(os.tmpdir(), "opm-feed-"));
+    work = path.join(tmp, "project");
+    scaledFeedCopy(dir, work, feed);
+    args[1] = work;
+  } else if (opts.resolution) args.push("--resolution", opts.resolution);
+  try {
+    await runHyperframes(args, { cwd: work, quiet: opts.quiet });
+  } finally {
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+  }
   if (!existsSync(out)) throw new OpmError(`render finished but ${out} was not written`);
   return out;
 }

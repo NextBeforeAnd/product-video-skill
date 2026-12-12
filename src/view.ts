@@ -21,12 +21,19 @@ export interface ViewItem {
   format?: string;
   style?: string;
   language?: string;
+  /** Version name from the product's versions, when it has them. */
+  version?: string;
+  theme?: string;
   duration?: number;
   scenes: ViewScene[];
   project?: string;
   video?: string;
   cover?: string;
   extras: string[];
+  /** Subtitles (.vtt for the player, .srt) and the post text written next to the video or in the project. */
+  vtt?: string;
+  srt?: string;
+  post?: string;
   frames: string[];
   sheets: string[];
   size?: number;
@@ -39,6 +46,8 @@ export interface BatchRow {
   error?: string;
   duration?: number;
   files: string[];
+  /** One line per video from the check after render, when it ran. */
+  quality?: string[];
 }
 
 export interface ViewData {
@@ -95,6 +104,9 @@ export function scanFolder(folder: string): ViewData {
       if (typeof m.format === "string") it.format = m.format;
       if (typeof m.style === "string") it.style = m.style;
       if (typeof m.language === "string") it.language = m.language;
+      if (typeof m.version === "string") it.version = m.version;
+      if (typeof m.theme === "string") it.theme = m.theme;
+      else if (m.theme && typeof m.theme === "object" && typeof (m.theme as { name?: unknown }).name === "string") it.theme = (m.theme as { name: string }).name;
       if (typeof m.duration === "number") it.duration = m.duration;
       if (Array.isArray(m.scenes)) it.scenes = m.scenes as ViewScene[];
     } catch {
@@ -112,6 +124,14 @@ export function scanFolder(folder: string): ViewData {
     const cover = `${base}-cover.png`;
     if (existsSync(cover)) it.cover = rel(root, cover);
     for (const ext of ["gif", "webm"]) if (existsSync(`${base}.${ext}`)) it.extras.push(rel(root, `${base}.${ext}`));
+    const first = (...files: string[]) => files.find((f) => existsSync(f));
+    const proj = it.project ? path.join(root, it.project) : undefined;
+    const vtt = first(`${base}.vtt`, ...(proj ? [path.join(proj, "captions.vtt")] : []));
+    const srt = first(`${base}.srt`, ...(proj ? [path.join(proj, "captions.srt")] : []));
+    const post = first(`${base}-post.txt`, ...(proj ? [path.join(proj, "post.txt")] : []));
+    if (vtt) it.vtt = rel(root, vtt);
+    if (srt) it.srt = rel(root, srt);
+    if (post) it.post = rel(root, post);
     const prev = `${base}-preview`;
     if (existsSync(prev) && statSync(prev).isDirectory()) {
       const files = readdirSync(prev).sort();
@@ -186,6 +206,19 @@ th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--lin
 tr:last-child td { border-bottom: 0; }
 .ok { color: var(--ok); } .bad { color: var(--bad); }
 .empty { padding: 32px; color: var(--muted); }
+.pick { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.cmpbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 999px; padding: 8px 10px 8px 18px; display: flex; gap: 12px; align-items: center; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 5; }
+.cmpbar button, .cmp-top button { border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; background: var(--bg); color: var(--ink); }
+.cmpbar button[disabled] { opacity: .5; cursor: default; }
+.cmp { position: fixed; inset: 0; background: rgba(10,11,13,.96); color: #eee; z-index: 10; display: flex; flex-direction: column; }
+.cmp-top { display: flex; gap: 10px; align-items: center; padding: 12px 18px; flex-wrap: wrap; }
+.cmp-top input[type=range] { flex: 1; min-width: 160px; }
+.cmp-top .t { font-variant-numeric: tabular-nums; min-width: 110px; }
+.cmp-grid { flex: 1; display: grid; gap: 12px; padding: 0 18px 18px; min-height: 0; }
+.cmp-cell { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.cmp-cell video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; border-radius: 8px; }
+.cmp-cell .cap { font-size: 13px; padding: 6px 2px 0; color: #ccc; display: flex; gap: 10px; flex-wrap: wrap; }
+.cmp-cell .cap b { color: #fff; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -199,7 +232,7 @@ tr:last-child td { border-bottom: 0; }
 <script id="data" type="application/json">${json}</script>
 <script>
 const D = JSON.parse(document.getElementById("data").textContent);
-const COLORS = { intro:"#1f5f8b", clips:"#7a4fb5", gallery:"#2f8f83", variants:"#b5527a", detail:"#c0782a", dimensions:"#5b6b2f", specs:"#3b6fb6", features:"#a8452f", spotlight:"#a8452f", steps:"#2f7f4f", box:"#8a6d3b", outro:"#333a44" };
+const COLORS = { intro:"#1f5f8b", clips:"#7a4fb5", gallery:"#2f8f83", variants:"#b5527a", detail:"#c0782a", dimensions:"#5b6b2f", specs:"#3b6fb6", features:"#a8452f", spotlight:"#a8452f", steps:"#2f7f4f", box:"#8a6d3b", outro:"#333a44", beforeafter:"#9a5b2e", compare:"#35628a", reviews:"#b0862a", certs:"#2f6f6a", custom:"#6a4f8f", "brand-in":"#20242a", "brand-out":"#20242a" };
 const url = (p) => p.split("/").map(encodeURIComponent).join("/");
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v === undefined || v === null || v === false) continue; if (k === "text") e.textContent = v; else e.setAttribute(k, v === true ? "" : v); } for (const k of kids) if (k) e.append(k); return e; };
 const fmt = (f) => (f ? (D.formatLabel[f] || f) : "");
@@ -212,12 +245,12 @@ if (D.batch) {
   const s = document.getElementById("batch");
   s.hidden = false;
   const done = D.batch.filter((r) => r.ok).length;
-  const t = el("table", {}, el("tr", {}, el("th", { text: "Product" }), el("th", { text: "Result" }), el("th", { text: "Length" })));
-  for (const r of D.batch) t.append(el("tr", {}, el("td", { text: (r.name || "") + " (" + r.folder + ")" }), el("td", { class: r.ok ? "ok" : "bad", text: r.ok ? "ok" : "failed: " + (r.error || "") }), el("td", { text: r.duration ? r.duration + " s" : "" })));
+  const t = el("table", {}, el("tr", {}, el("th", { text: "Product" }), el("th", { text: "Result" }), el("th", { text: "Length" }), el("th", { text: "Quality check" })));
+  for (const r of D.batch) t.append(el("tr", {}, el("td", { text: (r.name || "") + " (" + r.folder + ")" }), el("td", { class: r.ok ? "ok" : "bad", text: r.ok ? "ok" : "failed: " + (r.error || "") }), el("td", { text: r.duration ? r.duration + " s" : "" }), el("td", { text: (r.quality || []).join("\\n"), style: "white-space:pre-line" })));
   s.append(el("p", { text: "Batch report: " + done + " of " + D.batch.length + " product(s) done" }), t);
 }
 
-const filters = { format: new Set(), language: new Set() };
+const filters = { format: new Set(), language: new Set(), version: new Set() };
 function chips(kind, label) {
   const order = Object.keys(D.formatLabel);
   const rank = (v) => (kind === "format" && order.includes(v) ? order.indexOf(v) : 99);
@@ -233,12 +266,14 @@ function chips(kind, label) {
 }
 chips("format", "Format");
 chips("language", "Language");
+chips("version", "Version");
 
 function card(it) {
   const media = el("div", { class: "media" });
   let video;
   if (it.video) {
     video = el("video", { src: url(it.video), poster: it.cover ? url(it.cover) : undefined, controls: true, preload: "metadata", playsinline: true });
+    if (it.vtt) video.append(el("track", { kind: "subtitles", src: url(it.vtt), srclang: it.language || "en", label: it.language || "Subtitles" }));
     media.append(video);
   } else if (it.sheets.length) {
     media.append(el("img", { src: url(it.sheets[0]), alt: "contact sheet", loading: "lazy" }));
@@ -250,7 +285,7 @@ function card(it) {
   const body = el("div", { class: "body" });
   body.append(el("div", { class: "title", text: it.name }));
   const meta = el("div", { class: "meta" });
-  for (const s of [fmt(it.format), it.language, it.style, it.duration ? it.duration.toFixed(1) + " s" : "", it.scenes.length ? it.scenes.length + " scenes" : "", it.size ? mb(it.size) : ""]) if (s) meta.append(el("span", { text: s }));
+  for (const s of [fmt(it.format), it.language, it.version ? "version " + it.version : "", it.theme ? "theme " + it.theme : it.style, it.duration ? it.duration.toFixed(1) + " s" : "", it.scenes.length ? it.scenes.length + " scenes" : "", it.size ? mb(it.size) : ""]) if (s) meta.append(el("span", { text: s }));
   body.append(meta);
   if (it.scenes.length && it.duration) {
     const tl = el("div", { class: "timeline" });
@@ -273,8 +308,17 @@ function card(it) {
   if (it.video) links.append(el("a", { href: url(it.video), download: true, text: "MP4" }));
   for (const x of it.extras) links.append(el("a", { href: url(x), download: true, text: x.split(".").pop().toUpperCase() }));
   if (it.cover) links.append(el("a", { href: url(it.cover), target: "_blank", text: "Cover" }));
+  if (it.srt) links.append(el("a", { href: url(it.srt), download: true, text: "SRT" }));
+  if (it.vtt) links.append(el("a", { href: url(it.vtt), download: true, text: "VTT" }));
+  if (it.post) links.append(el("a", { href: url(it.post), target: "_blank", text: "Post text" }));
   for (const [i, s] of it.sheets.entries()) links.append(el("a", { href: url(s), target: "_blank", text: it.sheets.length > 1 ? "Contact sheet " + (i + 1) : "Contact sheet" }));
   if (links.childNodes.length) body.append(links);
+  if (it.video) {
+    const box = el("input", { type: "checkbox" });
+    box.checked = picked.has(it.key);
+    box.onchange = () => { box.checked ? picked.add(it.key) : picked.delete(it.key); if (picked.size > 4) { picked.delete(it.key); box.checked = false; } bar(); };
+    body.append(el("label", { class: "pick" }, box, document.createTextNode("Compare side by side")));
+  }
   body.append(el("div", { class: "path", text: it.project ? it.project + "/" : it.video }));
   return el("article", { class: "card" }, media, body);
 }
@@ -282,9 +326,71 @@ function card(it) {
 function render() {
   const grid = document.getElementById("grid");
   grid.replaceChildren();
-  const shown = D.items.filter((i) => (!filters.format.size || filters.format.has(i.format)) && (!filters.language.size || filters.language.has(i.language)));
+  const shown = D.items.filter((i) => ["format", "language", "version"].every((k) => !filters[k].size || filters[k].has(i[k])));
   if (!shown.length) grid.append(el("div", { class: "empty", text: D.items.length ? "Nothing matches the filters." : "No videos or projects in this folder yet." }));
   for (const it of shown) grid.append(card(it));
+}
+// Side-by-side comparison: pick 2 to 4 videos, then play and seek them together.
+const picked = new Set();
+function bar() {
+  let b = document.getElementById("cmpbar");
+  if (!picked.size) { if (b) b.remove(); return; }
+  if (!b) { b = el("div", { class: "cmpbar", id: "cmpbar" }); document.body.append(b); }
+  const go = el("button", { type: "button", text: "Compare" });
+  go.disabled = picked.size < 2;
+  go.onclick = compare;
+  const clear = el("button", { type: "button", text: "Clear" });
+  clear.onclick = () => { picked.clear(); bar(); render(); };
+  b.replaceChildren(el("span", { text: picked.size + " of up to 4 picked" + (picked.size < 2 ? " (pick one more)" : "") }), go, clear);
+}
+function compare() {
+  const items = D.items.filter((i) => picked.has(i.key));
+  const shell = el("div", { class: "cmp", role: "dialog", "aria-label": "Compare videos" });
+  const play = el("button", { type: "button", text: "Play" });
+  const restart = el("button", { type: "button", text: "Restart" });
+  const sound = el("select", { "aria-label": "Sound from" }, el("option", { value: "-1", text: "Sound off" }), ...items.map((it, i) => el("option", { value: String(i), text: "Sound: " + (i + 1) })));
+  const seek = el("input", { type: "range", min: "0", step: "0.01", value: "0", "aria-label": "Time" });
+  const time = el("span", { class: "t", text: "0.0 s" });
+  const close = el("button", { type: "button", text: "Close" });
+  const grid = el("div", { class: "cmp-grid", style: "grid-template-columns:repeat(" + (items.length === 4 ? 2 : items.length) + ",minmax(0,1fr))" });
+  const vids = items.map((it, i) => {
+    const v = el("video", { src: url(it.video), preload: "auto", playsinline: true, muted: true });
+    v.muted = true;
+    if (it.vtt) v.append(el("track", { kind: "subtitles", src: url(it.vtt), srclang: it.language || "en", label: it.language || "Subtitles" }));
+    grid.append(el("div", { class: "cmp-cell" }, v, el("div", { class: "cap" }, el("b", { text: (i + 1) + ". " + it.name }), ...[fmt(it.format), it.language, it.version ? "version " + it.version : "", it.theme || it.style, it.duration ? it.duration.toFixed(1) + " s" : "", it.video].filter(Boolean).map((t) => el("span", { text: t })))));
+    return v;
+  });
+  const longest = () => Math.max(...vids.map((v) => (isFinite(v.duration) ? v.duration : 0)));
+  const setTime = (t) => { for (const v of vids) v.currentTime = Math.min(t, isFinite(v.duration) ? Math.max(0, v.duration - 0.01) : t); };
+  let playing = false;
+  const lead = () => vids.reduce((a, v) => (isFinite(v.duration) && v.duration > (isFinite(a.duration) ? a.duration : 0) ? v : a), vids[0]);
+  play.onclick = () => {
+    playing = !playing;
+    play.textContent = playing ? "Pause" : "Play";
+    if (playing) { const t = lead().currentTime; for (const v of vids) { if (t < v.duration - 0.05) { v.currentTime = t; v.play().catch(() => {}); } } }
+    else for (const v of vids) v.pause();
+  };
+  restart.onclick = () => { setTime(0); if (playing) for (const v of vids) v.play().catch(() => {}); };
+  sound.onchange = () => vids.forEach((v, i) => (v.muted = String(i) !== sound.value));
+  seek.oninput = () => setTime(Number(seek.value));
+  const tick = () => {
+    if (!shell.isConnected) return;
+    const L = lead();
+    seek.max = String(longest() || 0);
+    if (document.activeElement !== seek) seek.value = String(L.currentTime);
+    time.textContent = L.currentTime.toFixed(1) + " / " + (longest() || 0).toFixed(1) + " s";
+    // keep the others within a frame or two of the longest one
+    if (playing) for (const v of vids) if (v !== L && !v.paused && Math.abs(v.currentTime - L.currentTime) > 0.08 && L.currentTime < v.duration) v.currentTime = L.currentTime;
+    if (playing && vids.every((v) => v.ended || v.paused)) { playing = false; play.textContent = "Play"; }
+    requestAnimationFrame(tick);
+  };
+  const done = () => { for (const v of vids) v.pause(); shell.remove(); document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape") done(); else if (e.key === " " && e.target === document.body) { e.preventDefault(); play.click(); } };
+  close.onclick = done;
+  document.addEventListener("keydown", key);
+  shell.append(el("div", { class: "cmp-top" }, play, restart, seek, time, sound, close), grid);
+  document.body.append(shell);
+  requestAnimationFrame(tick);
 }
 render();
 </script>
@@ -317,6 +423,9 @@ const TYPES: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".json": "application/json; charset=utf-8",
   ".md": "text/plain; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".srt": "text/plain; charset=utf-8",
+  ".vtt": "text/vtt; charset=utf-8",
 };
 
 /**
@@ -353,7 +462,9 @@ export function serveView(folder: string, port = 4173): Promise<{ server: http.S
     }
     const file = path.resolve(root, `.${pathname}`);
     const type = TYPES[path.extname(file).toLowerCase()];
-    if (!type || !inside(file)) {
+    // Plain text only for the post text that opm writes, not any .txt in the folder.
+    const textOk = path.extname(file).toLowerCase() !== ".txt" || /(^|-)post\.txt$/i.test(path.basename(file));
+    if (!type || !textOk || !inside(file)) {
       res.writeHead(404).end();
       return;
     }
