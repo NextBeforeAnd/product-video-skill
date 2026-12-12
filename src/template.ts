@@ -739,6 +739,7 @@ function baseCss(p: Product, f: Format, families: string[]): string {
         color: var(--text); font-family: ${stack}; }
       .scene { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
       .stage { position: absolute; inset: 0; }
+      .drift { position: absolute; inset: -10% -30%; pointer-events: none; background: radial-gradient(32% 55% at 50% 50%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 72%); }
       .fit { overflow: hidden; overflow-wrap: break-word; flex: none; padding-bottom: 0.1em; text-wrap: pretty; }
       .product-img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
       .hero-frame, .gallery-frame { position: absolute; container-type: size; }
@@ -1239,7 +1240,13 @@ export function buildComposition(input: RenderInput): Composition {
     const file = `compositions/${pad2(i)}-${id}.html`;
     const S = `[data-composition-id="${id}"]`;
     // Tweens go through fromTo()/to() below, which skip targets this product does not have.
-    const motion = scene.motion.map((m) => `        ${styleMotion(m, style, rtl).replace(/^tl\.(fromTo|to)\(/, "$1(")};`);
+    // The slow push-in grows with the scene, so a long scene (a voiceover can lengthen one) keeps moving.
+    const motion = scene.motion.map((m) => `        ${styleMotion(m, style, rtl).replace(/^tl\.(fromTo|to)\(/, "$1(").replace(/\{scale:1\.(\d+),duration:D-/, (_x, f: string) => `{scale:1+0.${f}*Math.max(1,D/6),duration:D-`)};`);
+    // A scene longer than any built-in length (a voiceover lengthened it): a soft glow of the accent
+    // color drifts across the background, so the picture does not stand still while the voice speaks.
+    // Text and photos stay where they are (safe areas and type sizes are unchanged).
+    const drift = d > 8 && sc.shot !== "clips";
+    if (drift) motion.push(`        fromTo(S+" .drift",{xPercent:-22},{xPercent:22,duration:D-0.8,ease:"sine.inOut"},T+0.4);`);
     if (i < scenes.length - 1 && exit) {
       motion.push(`        to(S+" .stage",${exit},T+D-0.38);`);
     }
@@ -1247,7 +1254,7 @@ export function buildComposition(input: RenderInput): Composition {
     files[file] = `<!-- ${title}. Times below are relative to the start of this scene. -->
 <template id="${id}-template">
   <div data-composition-id="${id}" data-width="${width}" data-height="${height}" data-duration="${d}">
-    <div class="scene shot-${sc.shot} fmt-${f}${th ? " has-theme" : ""}">
+    <div class="scene shot-${sc.shot} fmt-${f}${th ? " has-theme" : ""}">${drift ? `\n      <div class="drift" aria-hidden="true"></div>` : ""}
       <div class="stage">${scene.html}
       </div>
     </div>

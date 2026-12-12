@@ -29,6 +29,8 @@ export const GAP = 0.22;
 export const TAIL = 0.35;
 /** A scene that cannot get longer (video clips) may speak this much faster before sentences are left out. */
 const MAX_TEMPO = 1.25;
+/** Seconds a scene may run past its longest length for its narration. */
+const GROW = 4;
 const RATE = 48000;
 
 // ---------------------------------------------------------------------------------------------
@@ -169,7 +171,8 @@ export function sceneNarration(p: Product, sc: Scene, all: Scene[]): Line[] {
       say(p.features[i]);
       break;
     case "specs":
-      say(join(lang, p.specs.slice(0, 3).map((s) => `${s.label} ${s.value}`)));
+      // One sentence per spec, so a short scene can drop the last ones.
+      for (const x of p.specs.slice(0, 3)) say(`${x.label} ${x.value}`);
       break;
     case "variants":
       if (p.variants.length) say(`${p.labels.variants}: ${join(lang, p.variants.map((x) => x.name))}`);
@@ -653,13 +656,42 @@ export function narrate(p: Product, scenes: Scene[], target: number | undefined)
   const clips = synthesize(flat.map((l) => l.say), v, p.language, rv).map((c, n) => ({ ...c, text: flat[n]!.show }));
   let k = 0;
   const byScene = narration.map((ls) => ls.map(() => clips[k++]!));
+  const tailOf = (i: number) => (i === scenes.length - 1 ? TAIL + 0.4 : TAIL);
+  const needOf = (xs: VoiceClip[], i: number) => (xs.length ? LEAD + xs.reduce((a, c) => a + c.duration, 0) + GAP * (xs.length - 1) + tailOf(i) : 0);
+  const scripted = (sc: Scene) => v.script[sc.id] !== undefined || v.script[sc.shot] !== undefined;
+  // A scene may grow a little past its longest; beyond that its picture would stand still. Sentences
+  // the scene has no room for are left out (the first one always stays).
+  scenes.forEach((sc, i) => {
+    const tm = timingOf(sc);
+    if (tm.max - tm.min < 1e-6 || sc.shot === "clips") return;
+    const cap = tm.max + GROW;
+    const before = byScene[i]!.length;
+    while (byScene[i]!.length > 1 && needOf(byScene[i]!, i) > cap) byScene[i]!.pop();
+    if (byScene[i]!.length < before) notes.push(`voiceover: ${sc.id}: ${before - byScene[i]!.length} sentence(s) left out to keep the scene moving${scripted(sc) ? `; shorten voiceover.script["${sc.id}"]` : ""}`);
+  });
+  // A target length: the narration of less important scenes goes before the video runs long.
+  if (target !== undefined) {
+    const est = () => scenes.reduce((a, sc, i) => a + Math.max(timingOf(sc).min, needOf(byScene[i]!, i)), 0);
+    const order = ["specs", "detail", "steps", "box", "certs", "variants", "beforeafter", "dimensions", "gallery", "compare", "reviews", "custom", "features", "spotlight"];
+    const dropped: string[] = [];
+    for (const shot of order) {
+      if (est() <= target * 1.05) break;
+      const idx = scenes.map((sc, i) => (sc.shot === shot && byScene[i]!.length && !scripted(sc) ? i : -1)).filter((i) => i >= 0).reverse();
+      for (const i of idx) {
+        if (est() <= target * 1.05) break;
+        byScene[i] = [];
+        dropped.push(scenes[i]!.id);
+      }
+    }
+    if (dropped.length) notes.push(`voiceover: no narration in ${dropped.join(", ")} to stay near ${target} s`);
+  }
   let longer = 0;
   scenes.forEach((sc, i) => {
     let cs = byScene[i]!;
     if (!cs.length) return;
     const tm = timingOf(sc);
-    const tail = i === scenes.length - 1 ? TAIL + 0.4 : TAIL;
-    const need = (xs: VoiceClip[]) => LEAD + xs.reduce((a, c) => a + c.duration, 0) + GAP * (xs.length - 1) + tail;
+    const tail = tailOf(i);
+    const need = (xs: VoiceClip[]) => needOf(xs, i);
     const fixed = tm.max - tm.min < 1e-6 || sc.shot === "clips";
     if (fixed && need(cs) > tm.max + 1e-6) {
       const room = tm.max - LEAD - tail - GAP * (cs.length - 1);

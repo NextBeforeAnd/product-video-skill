@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, cpSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -111,7 +111,7 @@ test("narration per scene: from the copy, nothing added; spotlights take the sel
   assert.deepEqual(by.gallery, []);
   assert.deepEqual(by.features, []);
   assert.deepEqual(by["spotlight-2"], ["Powder-coated grip finish."]);
-  assert.deepEqual(by.specs, ["Capacity 750 ml, Material 18/8 stainless steel, Size Ø 78 × 265 mm."]);
+  assert.deepEqual(by.specs, ["Capacity 750 ml.", "Material 18/8 stainless steel.", "Size Ø 78 × 265 mm."]);
   assert.deepEqual(by.outro, ["Order a sample today."]);
   // Without spotlights the features scene says them all; the CTA detail (an e-mail address) is not read.
   const p2 = validateProduct(bottle({ voiceover: true }), base).product!;
@@ -176,7 +176,7 @@ test("voiceover end to end with a command engine: scenes fit the voice, subtitle
   const calls = path.join(out, "calls.txt");
   try {
     const vo = { engine: "command", command: `${q(process.execPath)} ${q(fake)} {out} ${q(calls)}`, script: { outro: "Request a sample today. Mail us for prices." } };
-    const p = validateProduct(bottle({ voiceover: vo, duration: 20 }), base).product!;
+    const p = validateProduct(bottle({ voiceover: vo, duration: 30 }), base).product!;
     const g = generateProject(p, { outDir: path.join(out, "a"), format: "landscape" });
     const meta = JSON.parse(readFileSync(path.join(g.dir, "meta.json"), "utf8"));
     const lines = meta.voiceover.lines as { scene: string; start: number; end: number; text: string }[];
@@ -213,6 +213,31 @@ test("voiceover end to end with a command engine: scenes fit the voice, subtitle
     // Without the voiceover the subtitles are the text on screen again.
     const g2 = generateProject(p, { outDir: path.join(out, "c"), format: "square", noVoiceover: true });
     assert.ok(!readFileSync(path.join(g2.dir, "index.html"), "utf8").includes('id="voice"'));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("voiceover in a short video: less important scenes stay quiet; a long scene keeps moving", { skip: !hasFfmpeg && "needs ffmpeg" }, () => {
+  const out = tmp();
+  try {
+    const vo = { engine: "command", command: `${q(process.execPath)} ${q(fake)} {out}` };
+    const p = validateProduct(bottle({ voiceover: vo, duration: 15, music: undefined }), base).product!;
+    const g = generateProject(p, { outDir: path.join(out, "a"), format: "portrait" });
+    assert.ok(g.notes.some((n) => /voiceover: no narration in .*specs/.test(n)), g.notes.join("\n"));
+    assert.ok(g.duration <= 15 * 1.15, String(g.duration));
+    const meta = JSON.parse(readFileSync(path.join(g.dir, "meta.json"), "utf8"));
+    assert.ok(meta.voiceover.lines.some((l: { scene: string }) => l.scene === "intro"));
+    assert.ok(meta.voiceover.lines.some((l: { scene: string }) => l.scene === "outro"));
+    // Your own long line: the scene grows past its usual length, and a glow drifts across it.
+    const long = "Double-wall vacuum insulation keeps cold drinks cold and hot drinks hot through a long day outdoors, on the trail or at work.";
+    const p2 = validateProduct(bottle({ voiceover: { ...vo, script: { specs: long } }, music: undefined, shots: ["intro", "specs", "outro"] }), base).product!;
+    const g2 = generateProject(p2, { outDir: path.join(out, "b"), format: "square" });
+    const specs = JSON.parse(readFileSync(path.join(g2.dir, "meta.json"), "utf8")).scenes.find((s: { id: string }) => s.id === "specs");
+    assert.ok(specs.duration > 8, String(specs.duration));
+    const html = readFileSync(path.join(g2.dir, "compositions", readdirSync(path.join(g2.dir, "compositions")).find((f) => f.includes("specs"))!), "utf8");
+    assert.match(html, /<div class="drift"/);
+    assert.match(html, /fromTo\(S\+" \.drift"/);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

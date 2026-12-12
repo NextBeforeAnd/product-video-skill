@@ -9,7 +9,10 @@ Voiceover and cut-outs, both on your own computer.
   lines per scene in `voiceover.script` (translatable). Each sentence is synthesized on its own and
   placed in its scene: scenes get longer where the voice needs time (and others shorter, within their
   limits, to stay near `--duration`), the subtitles are the spoken sentences at the times they are
-  spoken, and the music is turned down under the voice (`duck`). Numbers and units are spoken in words;
+  spoken, and the music is turned down under the voice (`duck`). A scene grows at most 4 s past its
+  longest (sentences that do not fit are left out); in a short video the narration of less important
+  scenes (specs first) is left out; scenes longer than 8 s get a slow glow drifting across the
+  background so the picture keeps moving. The slow push-in on photos now grows with the scene length. Numbers and units are spoken in words;
   the subtitles keep them as written. Video clip scenes keep their length: the line is read up to 25%
   faster, or sentences are left out with a note. The voice track is normalized and mixed with the
   music by HyperFrames; `meta.json` lists each sentence and its time.

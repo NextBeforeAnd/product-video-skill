@@ -219,7 +219,8 @@ With `"beatSync": true` the tempo and beats of the music are detected with FFmpe
 
 `"voiceover": true` (or `--voiceover on`) adds a narration in the video's language, read from the product's own copy: the name and tagline in the opener, the close-up captions, the first three specs, each selling point, and the call to action. Nothing is added, and web and e-mail addresses are not read out. Each sentence is spoken separately and placed in its scene, so:
 
-- a scene that needs more time for its sentences gets longer (with a `--duration`, other scenes get shorter within their limits to stay close to it; a note says when the narration needs more time than asked for);
+- a scene that needs more time for its sentences gets longer, by up to 4 seconds past its usual longest; sentences that still do not fit are left out with a note. A scene longer than 8 seconds gets a soft glow of the accent color drifting across its background, so the picture keeps moving while the voice speaks;
+- with a `--duration`, other scenes get shorter within their limits, and in a short video the narration of the less important scenes (specs first, then close-ups and the other detail scenes, then selling points) is left out until it fits; the opener and closer always speak;
 - the subtitles (`.srt`, `.vtt`) are the spoken sentences, shown exactly while they are spoken;
 - the music is turned down to `duck` (default 0.35 of its volume) under the voice, with short ramps;
 - the voice is normalized to a steady loudness; the check after rendering measures the mix.
