@@ -1,0 +1,109 @@
+// `opm setup`, `opm voice` and `opm cutout`: install and try the optional local AI add-ons.
+import { copyFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+import { addonStatus, AddonError, CUTOUT_MODELS, DEFAULT_CUTOUT_MODEL, installCutoutModel, installRuntime, installVoiceModel, installedVoiceModels, VOICE_MODELS } from "./addons.ts";
+import { cutoutPhotos, CutoutError } from "./cutout.ts";
+import { LANGUAGES, type Language, type Voiceover } from "./schema.ts";
+import { resolveVoice, synthesize, systemVoices, VoiceError, VOICE_ENGINES } from "./voice.ts";
+
+export class CommandError extends Error {}
+
+function wrap<T>(f: () => T): T {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof AddonError || e instanceof VoiceError || e instanceof CutoutError) throw new CommandError(e.message);
+    throw e;
+  }
+}
+
+export async function setupCommand(what: string | undefined, rest: string[], values: Record<string, unknown>, log: (s: string) => void): Promise<void> {
+  const from = values.from as string | undefined;
+  try {
+    if (!what || what === "list" || values.list) {
+      for (const l of addonStatus()) log(l);
+      log(`\nInstall: opm setup voice [${Object.keys(VOICE_MODELS).join("|")}]   opm setup cutout [--model ${Object.keys(CUTOUT_MODELS).join("|")}]`);
+      return;
+    }
+    if (what === "voice") {
+      const ids = rest.length ? rest : ["kokoro"];
+      for (const id of ids) if (!VOICE_MODELS[id]) throw new CommandError(`unknown voice model "${id}". Available: ${Object.keys(VOICE_MODELS).join(", ")}`);
+      if (from && ids.length > 1) throw new CommandError("--from takes one model at a time");
+      installRuntime("voice", log);
+      for (const id of ids) await installVoiceModel(id, log, from);
+      log(`Voice ready. Add "voiceover": true to product.json (or --voiceover on); "opm voice test \\"Hello\\"" to listen.`);
+      return;
+    }
+    if (what === "cutout") {
+      const id = (values.model as string | undefined) ?? DEFAULT_CUTOUT_MODEL;
+      if (!CUTOUT_MODELS[id]) throw new CommandError(`unknown cut-out model "${id}". Available: ${Object.keys(CUTOUT_MODELS).join(", ")}`);
+      installRuntime("cutout", log);
+      await installCutoutModel(id, log, from);
+      log(`Background removal ready. Add "cutout": true to product.json (or --cutout); "opm cutout photo.jpg" to try one photo.`);
+      return;
+    }
+    throw new CommandError(`opm setup: unknown add-on "${what}". Use: opm setup [list|voice|cutout]`);
+  } catch (e) {
+    if (e instanceof AddonError) throw new CommandError(e.message);
+    throw e;
+  }
+}
+
+export function voiceCommand(sub: string | undefined, rest: string[], values: Record<string, unknown>, log: (s: string) => void): void {
+  const lang = (values.lang as string | undefined) ?? "en";
+  if (!(LANGUAGES as readonly string[]).includes(lang)) throw new CommandError(`--lang: unknown language "${lang}". Use ${LANGUAGES.join(", ")}`);
+  const engine = (values.engine as string | undefined) ?? "auto";
+  if (!(VOICE_ENGINES as readonly string[]).includes(engine)) throw new CommandError(`--engine must be one of ${VOICE_ENGINES.join(", ")}`);
+  const v: Voiceover = { engine: engine as Voiceover["engine"], speed: 1, volume: 1, duck: 0.35, script: {}, ...(values.voice ? { voice: values.voice as string } : {}) };
+  if (!sub || sub === "list") {
+    const sys = systemVoices();
+    log(`System voices (${process.platform === "darwin" ? "macOS say" : process.platform === "win32" ? "Windows speech" : "espeak-ng"}): ${sys.length ? "" : "none"}`);
+    for (const s of sys.filter((x) => !values.lang || x.locale.replace("_", "-").startsWith(lang.slice(0, 2)) || x.locale === lang)) log(`  ${s.name.padEnd(28)} ${s.locale}`);
+    log("Local voices (opm setup voice NAME):");
+    for (const [id, m] of Object.entries(VOICE_MODELS)) log(`  ${installedVoiceModels().includes(id) ? "✓" : "–"} ${id.padEnd(9)} ${Object.keys(m.speakers).join(", ").padEnd(12)} ${m.note}`);
+    for (const l of values.lang ? [lang as Language] : (["en", "zh-CN", "ja", "ar"] as Language[])) {
+      try {
+        log(`${l}: ${resolveVoice(v, l).label}`);
+      } catch (e) {
+        log(`${l}: ${(e as Error).message}`);
+      }
+    }
+    return;
+  }
+  if (sub === "test") {
+    const text = rest.join(" ").trim();
+    if (!text) throw new CommandError('opm voice test "Text to say" [--lang zh-CN] [--voice NAME] [-o voice.wav]');
+    wrap(() => {
+      const rv = resolveVoice(v, lang as Language);
+      const [clip] = synthesize([text], v, lang as Language, rv);
+      const out = path.resolve((values.output as string | undefined) ?? "voice-test.wav");
+      mkdirSync(path.dirname(out), { recursive: true });
+      copyFileSync(clip!.file, out);
+      log(`✓ ${out} (${clip!.duration.toFixed(2)} s, ${rv.label})`);
+    });
+    return;
+  }
+  throw new CommandError(`opm voice: unknown command "${sub}". Use: opm voice list | opm voice test "text"`);
+}
+
+export function cutoutCommand(files: string[], values: Record<string, unknown>, log: (s: string) => void): void {
+  if (!files.length) throw new CommandError("opm cutout <photo>... [--out DIR] [--model isnet|birefnet|u2netp]");
+  wrap(() => {
+    const model = values.model as string | undefined;
+    const t = Date.now();
+    const res = cutoutPhotos(files, model ?? undefined);
+    for (const r of res) {
+      if (!r.out) {
+        log(`✗ ${r.file}: ${r.error}`);
+        continue;
+      }
+      const dir = values.out ? path.resolve(values.out as string) : path.dirname(r.file);
+      mkdirSync(dir, { recursive: true });
+      const dest = path.join(dir, `${path.basename(r.file, path.extname(r.file))}-cutout.png`);
+      copyFileSync(r.out, dest);
+      log(`✓ ${dest}${r.cached ? " (cached)" : ""}`);
+    }
+    log(`  ${((Date.now() - t) / 1000).toFixed(1)} s`);
+    if (res.some((r) => !r.out)) process.exitCode = 1;
+  });
+}

@@ -36,6 +36,7 @@ Usage:
   opm generate <product.json> [--out DIR] [--format landscape|portrait|square|feed|both|all] [--preset NAME] [--shots a,b,c]
                [--duration 15|30|60] [--style classic|minimal|industrial|premium] [--force]
                [--lang en,zh-CN|all] [--versions all|main|NAME,NAME] [--fps 30|60]
+               [--voiceover on|off] [--voice NAME] [--cutout]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
                [--fps 30|60] [--resolution 1080p|1440p|4k] [--export gif,webm] [--skip-qc]
   opm make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
@@ -51,6 +52,9 @@ Usage:
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
   opm doctor
+  opm setup [list] | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
+  opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
+  opm cutout <photo>... [--out DIR] [--model NAME]
   opm shots [product.json]
   opm init [product.json]
   opm qc <video.mp4>... [--preset NAME] [--json]
@@ -82,7 +86,12 @@ Commands:
   check      Layout, text overflow, safe-area and contrast check of a generated project. Exit code 1 on errors.
   preview    Still frame of every scene plus a contact sheet, in seconds, without rendering.
   cover      Cover image (PNG) from a project without rendering. make and render also write one.
-  doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering.
+  doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering, and list the add-ons.
+  setup      Install an optional local AI add-on into ~/.opm (OPM_HOME): voice (a voice runtime and
+             voice models: Kokoro for English and Mandarin, Piper voices for other languages) or
+             cutout (background removal). Everything else works without them.
+  voice      List the voices this computer has, or say a line to try one.
+  cutout     Cut the product out of photos (transparent PNG next to each, or in --out).
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
   qc         Check rendered videos: black or frozen picture, a flat first frame, loudness and peaks,
@@ -100,6 +109,10 @@ Formats: landscape (16:9), portrait (9:16), square (1:1), feed (4:5)
 Presets: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.note})`).join("\n         ")}
 --duration: ${MIN_DURATION}-${MAX_DURATION} seconds; shots are dropped or added and stretched to fit.
 Render options: --quality draft|standard|high, --resolution 1080p|1440p|4k (4:5: 1440x1800 or 2160x2700), --export gif,webm
+Voiceover: "voiceover": true in product.json, or --voiceover on|off and --voice NAME. A local voice model
+           (opm setup voice) or the system voice (macOS, Windows; espeak-ng on Linux) reads the copy;
+           subtitles follow the voice and the music is turned down under it.
+Cut-outs: "cutout": true (photos without a plain background) or "all", or --cutout (opm setup cutout).
 --lang: languages from product.json "translations" (all = every one); one project per language.
 --versions: versions from product.json "versions" (default all: the product as written, "main", plus each).
 batch --changed-only: skip products whose product.json, files and options did not change since the last run.
@@ -143,6 +156,11 @@ function overrides(values: Record<string, unknown>): Record<string, unknown> {
     if (!Number.isFinite(n)) fail(`--duration must be a number of seconds, got "${values.duration}"`);
     o.duration = n;
   }
+  if (values.voiceover !== undefined) {
+    if (values.voiceover !== "on" && values.voiceover !== "off") fail(`--voiceover must be on or off`);
+    o.voiceover = values.voiceover === "on";
+  }
+  if (values.cutout) o.cutout = true;
   return o;
 }
 
@@ -158,7 +176,8 @@ interface Loaded {
  * translation). Throws with every validation error, so batch can report it and go on.
  */
 function loadLangs(file: string, values: Record<string, unknown>, kit?: string): { items: Loaded[]; warnings: string[] } {
-  const first = loadProduct(file, overrides(values), { defaultKit: kit });
+  const voice = values.voice as string | undefined;
+  const first = loadProduct(file, overrides(values), { defaultKit: kit, ...(voice ? { voice } : {}) });
   const warnings = first.warnings.map((w) => `${w.path}: ${w.message}`);
   if (!first.ok || !first.product) throw new ValidationFailed(first);
   const base = first.product;
@@ -178,7 +197,7 @@ function loadLangs(file: string, values: Record<string, unknown>, kit?: string):
         continue;
       }
       // Overrides from the command line still win over a version's own settings.
-      const r = loadProduct(file, overrides(values), { defaultKit: kit, lang: lang === base.language ? undefined : lang, version: version === "main" ? undefined : version });
+      const r = loadProduct(file, overrides(values), { defaultKit: kit, ...(voice ? { voice } : {}), lang: lang === base.language ? undefined : lang, version: version === "main" ? undefined : version });
       if (!r.ok || !r.product) throw new ValidationFailed(r, version === "main" ? lang : `${version} ${lang}`);
       items.push({ lang, version, product: r.product });
     }
@@ -225,7 +244,7 @@ function loadLangsOrExit(file: string | undefined, values: Record<string, unknow
 
 function loadOrExit(file: string | undefined, values: Record<string, unknown> = {}): Product {
   if (!file) fail("missing <product.json> argument");
-  const r = loadProduct(file, overrides(values));
+  const r = loadProduct(file, overrides(values), values.voice ? { voice: values.voice as string } : {});
   if (!r.ok || !r.product) {
     process.stderr.write(`✗ ${path.resolve(file)} has ${r.errors.length} error(s):\n${formatIssues(r)}\n`);
     process.exit(1);
@@ -385,7 +404,7 @@ function generateAll(items: Loaded[], productFile: string, values: Record<string
     const tag = [manyVersions ? version : "", manyLangs ? lang : ""].filter(Boolean).join(" ");
     formats.forEach((format, i) => {
       const dir = formats.length > 1 ? path.join(base, format) : base;
-      const g = generateProject(product, { outDir: dir, format, shots, fps, force: Boolean(values.force) });
+      const g = generateProject(product, { outDir: dir, format, shots, fps, force: Boolean(values.force), noVoiceover: values.voiceover === "off" });
       log(`✓ ${format}${tag ? ` ${tag}` : ""} project: ${g.dir}  (${g.width}x${g.height}, ${g.duration}s, ${product.theme?.name ? `theme ${product.theme.name}` : product.style}, scenes: ${g.scenes.join(", ")})`);
       if (i === 0) for (const n of g.notes) log(`  note: ${n}`);
       projects.push(g);
@@ -631,6 +650,12 @@ async function main(argv: string[]) {
       ref: { type: "string" },
       from: { type: "string" },
       name: { type: "string" },
+      voiceover: { type: "string" },
+      voice: { type: "string" },
+      engine: { type: "string" },
+      cutout: { type: "boolean" },
+      model: { type: "string" },
+      list: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -780,6 +805,9 @@ async function main(argv: string[]) {
     }
     case "doctor": {
       await runHyperframes(["doctor"], { cwd: process.cwd() });
+      const { addonStatus } = await import("./addons.ts");
+      console.log("\nOptional add-ons (opm setup):");
+      for (const l of addonStatus()) console.log(`  ${l}`);
       return;
     }
     case "shots": {
@@ -826,6 +854,20 @@ async function main(argv: string[]) {
       }
       console.log(`  open ${s.url} (read-only, this computer only). Ctrl+C to stop.`);
       await new Promise<void>((resolve) => process.once("SIGINT", () => { s.server.close(); resolve(); }));
+      return;
+    }
+    case "setup":
+    case "voice":
+    case "cutout": {
+      const { setupCommand, voiceCommand, cutoutCommand, CommandError } = await import("./addcmd.ts");
+      try {
+        if (cmd === "setup") await setupCommand(arg, positionals.slice(2), values, console.log);
+        else if (cmd === "voice") voiceCommand(arg, positionals.slice(2), values, console.log);
+        else cutoutCommand(positionals.slice(1), values, console.log);
+      } catch (e) {
+        if (e instanceof CommandError) fail(e.message);
+        throw e;
+      }
       return;
     }
     case "mcp": {

@@ -61,6 +61,8 @@ export interface RenderInput {
   fonts?: { css: string; families: string[] };
   /** Background music, already copied (and looped if needed) into the project. */
   music?: Pick<Music, "volume" | "start" | "fadeIn" | "fadeOut"> & { src: string };
+  /** Voiceover track, as long as the video, already placed and mixed. */
+  voice?: { src: string; volume: number };
 }
 
 export function esc(s: string): string {
@@ -1276,6 +1278,9 @@ ${motion.join("\n")}
     mounts.push(
       `      <audio id="music" src="${esc(m.src)}" data-start="0" data-duration="${duration}" data-media-start="${m.start}" data-volume="${m.volume}" data-fade-in="${Math.min(m.fadeIn, duration / 2)}" data-fade-out="${Math.min(m.fadeOut, duration / 2)}" data-track-index="1"></audio>`,
     );
+  }
+  if (input.voice) {
+    mounts.push(`      <audio id="voice" src="${esc(input.voice.src)}" data-start="0" data-duration="${duration}" data-media-start="0" data-volume="${input.voice.volume}" data-track-index="2"></audio>`);
   }
   const families = input.fonts?.families ?? [];
   const layout = f === "feed" ? squareCss() + feedCss() : by(f, landscapeCss(), portraitCss(), squareCss());

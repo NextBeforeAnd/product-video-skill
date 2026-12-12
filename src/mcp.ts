@@ -100,6 +100,9 @@ const genShape = {
   lang: z.string().optional().describe(`Languages from the product's translations: one code, a comma list, or "all". Codes: ${LANGUAGES.join(", ")}`),
   versions: z.string().optional().describe('Versions from the product\'s "versions": "all" (default: main plus every version), "main", or a comma list of names'),
   force: z.boolean().optional().describe("Overwrite an existing output folder"),
+  voiceover: z.enum(["on", "off"]).optional().describe('Narration read from the copy, with subtitles timed to the voice and the music turned down under it. "on" also works when product.json has no "voiceover"; "off" leaves it out'),
+  voice: z.string().optional().describe('Voice for the narration: a local voice model ("kokoro", "kokoro:5", "piper-de"; see list_voices) or a system voice name. Turns the voiceover on'),
+  cutout: z.boolean().optional().describe("Cut the product out of photos that have no plain background (needs the cut-out add-on: opm setup cutout; without it the photos are used as they are)"),
 };
 
 const renderShape = {
@@ -127,6 +130,9 @@ function genArgs(a: Record<string, unknown>): string[] {
   s("--fps", a.fps);
   s("--resolution", a.resolution);
   if (Array.isArray(a.export) && a.export.length) s("--export", a.export.join(","));
+  s("--voiceover", a.voiceover);
+  s("--voice", a.voice);
+  if (a.cutout) out.push("--cutout");
   if (a.force) out.push("--force");
   if (a.skip_qc) out.push("--skip-qc");
   return out;
@@ -447,6 +453,31 @@ export function createServer(): McpServer {
       inputSchema: { folder: z.string().describe("Output folder, e.g. the --out of make or batch") },
     },
     async (a, extra) => textResult(await runOpm(["view", abs(a.folder), "--no-serve"], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "list_voices",
+    {
+      title: "List voices",
+      description: "Voices this computer can narrate with (system voices and installed local voice models), which one each language would use, and the optional add-ons that are installed (voice, cut-out). Install add-ons with the CLI: opm setup voice kokoro, opm setup cutout.",
+      inputSchema: { lang: z.string().optional().describe(`Only this language: ${LANGUAGES.join(", ")}`) },
+      annotations: { readOnlyHint: true },
+    },
+    async (a, extra) => {
+      const voices = await runOpm(["voice", "list", ...(a.lang ? ["--lang", a.lang] : [])], { signal: extra.signal });
+      const setup = await runOpm(["setup", "list"], { signal: extra.signal });
+      return textResult({ ...voices, output: `${voices.output}\n\n${setup.output}` } as typeof voices);
+    },
+  );
+
+  server.registerTool(
+    "cutout_photos",
+    {
+      title: "Cut out product photos",
+      description: "Remove the background of product photos on this computer (local AI model, add-on installed with: opm setup cutout). Writes <name>-cutout.png (transparent, cropped to the product) next to each photo or into out.",
+      inputSchema: { photos: z.array(z.string()).min(1).describe("Absolute paths of the photos"), out: z.string().optional(), model: z.enum(["isnet", "birefnet", "u2netp"]).optional() },
+    },
+    async (a, extra) => textResult(await runOpm(["cutout", ...a.photos.map(abs), ...(a.out ? ["--out", abs(a.out)] : []), ...(a.model ? ["--model", a.model] : [])], { signal: extra.signal })),
   );
 
   server.registerTool(

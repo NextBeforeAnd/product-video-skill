@@ -71,6 +71,16 @@ Workflow commands (0.7), only when the user asks for them:
   them for `theme`, `customScenes[].file`, `bumpers`, `music` and `brandKit` when the user's team has
   a template. Install one (`template add <url>`) only when the user gives the source.
 
+Voiceover and cut-outs (0.8), only when the user asks for them:
+- Narration: add `"voiceover": true` (or `--voiceover on`). It reads the copy already in product.json;
+  own lines go in `voiceover.script` (by scene id or shot), only from the material. Check
+  `node dist/cli.js voice list --lang <lang>` and tell the user which voice was used (system voices
+  for ja, ko and zh-TW sound robotic on Linux). Better local voices: `node dist/cli.js setup voice kokoro`
+  (English, Mandarin) or `setup voice piper-de` etc., a download the user should agree to.
+- Cluttered photos: `node dist/cli.js setup cutout` once (179 MB download, ask first), check one photo
+  with `node dist/cli.js cutout <photo>`, then `"cutout": true` or `--cutout`. Report the `cutout:`
+  notes; without the add-on the photos are used as they are.
+
 The editable projects are in `<out>/<format>/`; after hand edits run
 `node dist/cli.js check <out>/<format>` and `node dist/cli.js render <out>/<format>`.
 More detail and ready-made prompts: `docs/agents.md`.

@@ -18,7 +18,8 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **自己的品牌和镜头：** 一个可在多个产品间共用的主题文件（配色、动效、转场、CSS），用 HTML 和 CSS 自己写的镜头，片头片尾放自己的 Logo 动画或结束画面。另有客户评价、认证标志、型号对比表和前后对比划变。
 - **拿来就能发：** 每条视频渲染后都会自动检查（黑屏或画面静止、首帧空白、响度、平台时长限制），并附带 SRT 和 WebVTT 字幕，以及含标题、描述和话题标签的发布文案。同一产品可一次出多个版本（例如 15 秒和 30 秒，或两种风格），在预览页上并排对比。
 - **接入现有工作流（v0.7）：** 直接从 Shopify 或 WooCommerce 店铺拉取商品，店铺里改了就重新出片；监听素材文件夹，放进新产品就自动出片；按平台整理的分发包（视频、按平台尺寸的封面、按字数限制裁好的文案、字幕、上传表）；团队模板（主题、镜头、片头片尾、音乐、品牌设置）放在一个 git 仓库里共用。
-- **本地运行。** 不需要账号、订阅或 AI API Key。直接使用你的真实产品图，不会重新生成产品。
+- **配音和抠图（v0.8）：** 用视频的语言、由你电脑上的语音朗读文案生成旁白，字幕跟着配音走，配音时背景音乐自动压低；在桌面、货架上拍的产品照，可以用本地 AI 模型（可选安装）抠出产品，效果接近棚拍图。
+- **本地运行。** 不需要账号、订阅或 AI API Key。语音和抠图模型都在你的电脑上运行。不会重新生成或重画产品。
 
 | 16:9 | 9:16 |
 | --- | --- |
@@ -139,7 +140,26 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 ### 产品图
 
-透明背景的抠图 PNG 效果最好：产品直接立在画面上，带柔和的光晕和投影。纯色背景拍的照片（大多数工厂图和电商平台图是白色或灰色背景）也能用：装了 FFmpeg 时，`generate` 会识别纯色背景，裁掉产品四周多余的空白（保留一点边距），再把照片放在同色的圆角卡片上，不会在彩色或深色背景上出现一块突兀的白框。每裁一张图都会打印一条提示。背景复杂的图和场景图按原样缩放显示。不用 AI 抠图，也不会重画产品。
+透明背景的抠图 PNG 效果最好：产品直接立在画面上，带柔和的光晕和投影。纯色背景拍的照片（大多数工厂图和电商平台图是白色或灰色背景）也能用：装了 FFmpeg 时，`generate` 会识别纯色背景，裁掉产品四周多余的空白（保留一点边距），再把照片放在同色的圆角卡片上，不会在彩色或深色背景上出现一块突兀的白框。每裁一张图都会打印一条提示。背景复杂的图和场景图按原样缩放显示，除非你开启抠图（见下文）。不会重画产品。
+
+### 复杂背景抠图（可选插件）
+
+在桌面、货架或车间里拍的产品照，可以在你的电脑上用背景去除模型抠出产品：
+
+```bash
+opm setup cutout                 # 只需一次：把 ONNX Runtime 和 IS-Net 模型（179 MB）装到 ~/.opm
+opm cutout photo.jpg             # 先试一张：在照片旁边写出 photo-cutout.png
+```
+
+然后在 `product.json` 里加上 `"cutout": true`（或命令行加 `--cutout`）：产品本身的照片（主图、多角度图、款式图、包装图、尺寸图）中没有纯色背景的，会被抠出、裁到产品四周，像棚拍抠图一样摆放。`"cutout": "all"` 连纯色背景的照片也抠。细节特写和使用步骤图保持原样。结果缓存在 `~/.opm/cache`，其他画幅、语言和版本直接复用。`generate` 会为每张抠过的图打印提示。没有安装插件时照片按原样使用，并提示怎么安装。
+
+| 模型（`--model`） | 大小 | |
+| --- | --- | --- |
+| `isnet`（默认） | 179 MB | IS-Net 通用版，产品边缘干净。Apache-2.0。 |
+| `birefnet` | 224 MB | BiRefNet lite：细节更好（毛发、绑带），更慢。MIT。 |
+| `u2netp` | 4.6 MB | U-2-Net 小模型：快、体积小，边缘较粗。Apache-2.0。 |
+
+模型会找画面中间附近的主体；离产品较远、也被识别出来的其他东西会被去掉，但紧贴产品的东西（瓶子旁边的杯子、上方的搁板）可能会留下。渲染前看一下抠图结果（`opm cutout` 或预览帧），不对时换一个模型或换一张照片。模型是 [rembg](https://github.com/danielgatis/rembg) 发布的 ONNX 导出版，从 GitHub 下载；`--from 文件` 可以安装你自己下载好的模型。装了多个模型时用 `OPM_CUTOUT_MODEL` 指定。
 
 ## 镜头
 
@@ -192,9 +212,44 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 ### 背景音乐
 
-使用你自己有权使用的音乐文件（`.mp3`、`.m4a`、`.aac`、`.wav` 或 `.ogg`）。从文件的第 `start` 秒开始播放，音量为 `volume`（0 到 2，默认 0.8），开头用 `fadeIn` 秒淡入（默认 1），在视频结尾前用 `fadeOut` 秒淡出（默认 2）。音乐比视频短时，会用 FFmpeg 循环补满；比视频长时，在视频结束处截断。不做配音。
+使用你自己有权使用的音乐文件（`.mp3`、`.m4a`、`.aac`、`.wav` 或 `.ogg`）。从文件的第 `start` 秒开始播放，音量为 `volume`（0 到 2，默认 0.8），开头用 `fadeIn` 秒淡入（默认 1），在视频结尾前用 `fadeOut` 秒淡出（默认 2）。音乐比视频短时，会用 FFmpeg 循环补满；比视频长时，在视频结束处截断。有配音时，说话期间背景音乐会自动压低（见下文）。
 
 写 `"beatSync": true` 时，会用 FFmpeg 检测音乐的速度和节拍，把每个镜头切换点移到最近的节拍上（最多移动 0.45 秒），前提是前后两个镜头都还在各自的时长范围内；总时长不变。`generate` 会报告检测到的 BPM 以及有多少个切换点落在节拍上。没有稳定节奏的音乐会保持原计划，并给出提示。鼓点或音符起音清楚的音乐检测效果最好。
+
+### 配音
+
+`"voiceover": true`（或 `--voiceover on`）用视频的语言加一段旁白，内容来自产品自己的文案：开场读产品名和副标题，然后是细节图说明、前三条规格、每条卖点和结尾的行动号召。不会添加任何内容，网址和邮箱不会被读出来。每句话单独合成、放进它所在的镜头，所以：
+
+- 某个镜头的句子需要更多时间时，这个镜头会自动加长（指定了 `--duration` 时，其他镜头在各自范围内缩短，尽量贴近目标时长；旁白需要的时间超过目标时会给出提示）；
+- 字幕（`.srt`、`.vtt`）就是念出来的句子，说到哪句显示哪句；
+- 说话时背景音乐压低到 `duck`（默认为音乐音量的 0.35），有短暂的渐变；
+- 配音响度统一，渲染后的检查会测量混音后的整体响度。
+
+自己写的台词放在 `"script"` 里，按镜头 id（`spotlight-2`、`clip-1`、`custom-<id>`）或镜头类型（`intro`、`detail`、`specs`、`features`、`outro` 等）填写；`""` 或 `false` 表示这个镜头不说话。翻译写在 `translations.<语言>.voiceover.script`。数字和单位会读成文字（"750 ml" 读作"七百五十毫升"），字幕里仍保持原样。视频素材镜头不能比素材本身长，所以它的台词最多加快 25%，再放不下就省略句子并给出提示。
+
+```json
+"voiceover": {
+  "engine": "auto",
+  "voice": "kokoro",
+  "speed": 1,
+  "duck": 0.3,
+  "script": { "outro": "欢迎索取样品。", "gallery": false }
+}
+```
+
+语音引擎（`engine`）：
+
+| 引擎 | 谁来读 | 需要什么 |
+| --- | --- | --- |
+| `system` | 电脑自带的语音：macOS 的 `say`、Windows 语音、Linux 上的 espeak-ng | macOS 和 Windows 不需要额外安装（对应语言的语音要在系统设置里装好）；Linux 需要 `apt install espeak-ng` |
+| `local` | 在你电脑上运行的自然神经网络语音：Kokoro（英文、普通话）和 Piper 语音（德、西、法、葡、俄、阿拉伯文、英文、普通话） | `opm setup voice kokoro`（147 MB）或 `opm setup voice piper-de`（每个 67 MB） |
+| `command` | 任何能写出 WAV 文件的程序，比如 [Piper](https://github.com/OHF-Voice/piper1-gpl)：`"command": "piper -m voices/en_US-amy-medium.onnx -f {out}"`。文本从标准输入传入，也可用 `{text}` / `{textFile}`；另有 `{lang}`、`{voice}`、`{speed}` | 该程序 |
+| `http` | 兼容 OpenAI 的 `/v1/audio/speech` 接口：你电脑上的语音服务（`"url": "http://127.0.0.1:8880/v1/audio/speech"`），或用 `OPENAI_API_KEY`（或 `OPM_TTS_API_KEY`）里的密钥调用 OpenAI | 可选；密钥只从环境变量读取 |
+| `auto`（默认） | 装了能说这种语言的本地语音模型就用它，否则用系统语音 | |
+
+`voice` 指定声音：本地模型（`kokoro`、`kokoro:5` 表示第 5 号说话人、`piper-de`）、系统语音名（`Tingting`、`Microsoft Huihui Desktop`、`cmn`）或接口的声音名。命令行用 `--voice 名字` 设置。`opm voice list` 列出这台电脑上的语音以及每种语言会用哪个；`opm voice test "你好" --lang zh-CN` 生成一个 WAV 试听。念过的句子缓存在 `~/.opm/cache/voice`（或 `$OPM_HOME`），其他画幅和下次运行不会重新合成。工程里的 `meta.json` 列出每句话和它的时间，`assets/voice.m4a` 是配音音轨。
+
+日文、韩文和繁体中文暂时没有本地语音模型，使用系统语音（macOS：Kyoko、Yuna、Meijia；Windows：对应语言的语音包；Linux：espeak-ng，听起来比较机械）。发布前请找母语者听一遍。
 
 ### 更多镜头
 
@@ -366,6 +421,9 @@ node dist/cli.js cover <工程目录> [-o FILE.png] [--at 秒数]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
 node dist/cli.js doctor
+node dist/cli.js setup [list] | voice [模型...] | cutout [--model 名字] [--from 文件]
+node dist/cli.js voice list [--lang 语言] | test "文字" [--lang 语言] [--voice 名字] [--engine 引擎] [-o 文件.wav]
+node dist/cli.js cutout <照片>... [--out 目录] [--model 名字]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
 node dist/cli.js mcp
 ```
@@ -382,7 +440,7 @@ node dist/cli.js mcp
 
 尺寸依据各平台截至 2026 年 12 月公布的推荐规格（[汇总](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)）。预设只决定画幅，时长和风格仍按你的设置。
 
-generate 的选项还包括 `--lang`（见[多语言](#多语言)）、`--versions`（见[多版本](#多版本)）和 `--fps 24|25|30|50|60`（默认 30）。渲染选项：
+generate 的选项还包括 `--voiceover on|off` 和 `--voice 名字`（见[配音](#配音)）、`--cutout`（见[复杂背景抠图](#复杂背景抠图可选插件)）、`--lang`（见[多语言](#多语言)）、`--versions`（见[多版本](#多版本)）和 `--fps 24|25|30|50|60`（默认 30）。渲染选项：
 
 - `--quality draft|standard|high`。
 - `--resolution 1080p|1440p|4k`：16:9、9:16 和 1:1 可以渲染成宽（或高）2560 或 3840 像素，4:5 可以渲染成 1440x1800 或 2160x2700。布局不变，由 Chrome 用更高的像素密度绘制，所以文字和图形清晰；产品照片和视频片段的清晰度取决于你提供的原文件。
@@ -637,7 +695,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` 会在本机通过 stdio 运行一个 [Model Context Protocol](https://modelcontextprotocol.io) 服务，支持 MCP 的 AI 应用就能直接在你的电脑上出片。它不开任何网络服务，每个工具调用的都是上面介绍的 `opm` 命令。
 
-工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`、`versions`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`check_video`（渲染后的检查）、`import_products`、`batch_render`（也支持 `changed_only` 和 `pack`）、`distribution_pack`、`shop_pull`、`list_templates`、`review_page` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
+工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`、`versions`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`check_video`（渲染后的检查）、`import_products`、`batch_render`（也支持 `changed_only` 和 `pack`）、`distribution_pack`、`shop_pull`、`list_templates`、`list_voices`、`cutout_photos`、`review_page` 和 `doctor`。`make_video`、`generate_project` 和 `batch_render` 支持 `voiceover`、`voice` 和 `cutout` 参数。渲染较长时，如果应用请求进度，会发送进度通知。
 
 在读取 `mcpServers` JSON 配置的应用里（例如 Claude Desktop）加入：
 
@@ -682,6 +740,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 - [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus)：用到 v0.5 的所有字段：一段视频片段（`assets/bottle-turn.mp4`，用 FFmpeg 从插画生成）、四种颜色（从插画改色得到）、尺寸标注、使用步骤、包装清单、促销角标、二维码、品牌标题字体（Playfair Display，SIL 开源字体许可，和许可证一起放在 `fonts/`）、更舒缓的动效、对齐节拍的音乐，以及一份中文翻译。
 - [`examples/tidewren-bottle-pro`](examples/tidewren-bottle-pro)：用到 v0.6 的所有字段：前后对比照片、型号对比、两条**示例**评价和三个**示例**认证（明确标注的占位内容，请换成真实的）、一个用 HTML 写的镜头（`scenes/warranty.html`）、结尾 Logo 动画（`assets/logo-sting.mp4`，用 FFmpeg 生成）、带 Logo 的二维码、话题标签、`Harbor` 主题（`themes/`）、两个版本（`short`、`classic`）和一份中文翻译。
 - [`examples/opm-templates/harbor`](examples/opm-templates/harbor) 和 [`examples/tidewren-bottle-team`](examples/tidewren-bottle-team)：一个团队模板（主题、HTML 镜头、Logo 动画、音乐和品牌设置），以及通过 `"@harbor/..."` 引用它的产品。
+- [`examples/tidewren-bottle-voice`](examples/tidewren-bottle-voice)：v0.8 字段：带自定义结尾台词的配音（含中文翻译），以及 `"cutout": true` 加一张背景杂乱的桌面主图。这张桌面照片是插画（`art/desk.svg`），由 `scripts/make-desk-photo.mjs` 把水壶放上去合成，不是真实照片。
 - [`examples/shop`](examples/shop)：Shopify 和 WooCommerce 的 `shop.json` 样例（店铺地址是占位的）。
 - [`examples/catalog`](examples/catalog)：一家虚构经销商的产品表（`products.csv`）和品牌设置（`brand.json`），用于演示 `import` 和 `batch`。
 
@@ -694,7 +753,7 @@ npm test             # 单元测试：校验、缺失字段、错误路径、图
 npm run test:render  # 端到端：HyperFrames 布局检查、在 Chrome 里测量文字是否放得下、真实渲染 MP4（几分钟）
 ```
 
-渲染测试覆盖样例和这些极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；`premium` 风格的长文字西班牙文产品；`minimal` 风格的俄文产品；只有产品名、一张图、两条卖点和一行规格的产品；每种风格的 60 秒版本；15 秒和 30 秒版本；长文字的日文、韩文和繁体中文产品；以及白底和灰底拍摄的产品图。适用的画幅（包括 4:5）都会测；另有一条带循环背景音乐的阿拉伯文渲染，检查音轨和淡入淡出；还有一次 `make`，检查 4:5 的 MP4、封面图和 `preview`；另一次以 4:5 4K 渲染 v0.6 样例的一个版本，检查片尾画面、渲染后检查以及字幕和文案文件。单元测试覆盖新字段、主题文件、自定义镜头规则、镜头编排、字幕、带 Logo 的二维码（用 jsQR 解码）、对生成的测试视频做渲染后检查，以及 `--changed-only`。v0.7 的测试从本地模拟的 Shopify（GraphQL、客户端凭据授权、分页）和 WooCommerce（REST、款式、单位）服务拉取商品，检查改动识别、`product.edits.json`、手改文件和已下架商品；端到端跑 `shop sync` 和 `watch --once`（只生成工程）；用测试视频生成分发包（封面尺寸、文案长度、字幕、zip）；并从文件夹、`.zip` 和 git 仓库安装团队模板。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
+渲染测试覆盖样例和这些极端情况：89 个字符的英文产品名加长规格和长说明；每个字段都写到上限的中文产品；`premium` 风格的长文字西班牙文产品；`minimal` 风格的俄文产品；只有产品名、一张图、两条卖点和一行规格的产品；每种风格的 60 秒版本；15 秒和 30 秒版本；长文字的日文、韩文和繁体中文产品；以及白底和灰底拍摄的产品图。适用的画幅（包括 4:5）都会测；另有一条带循环背景音乐的阿拉伯文渲染，检查音轨和淡入淡出；还有一次 `make`，检查 4:5 的 MP4、封面图和 `preview`；另一次以 4:5 4K 渲染 v0.6 样例的一个版本，检查片尾画面、渲染后检查以及字幕和文案文件。单元测试覆盖新字段、主题文件、自定义镜头规则、镜头编排、字幕、带 Logo 的二维码（用 jsQR 解码）、对生成的测试视频做渲染后检查，以及 `--changed-only`。v0.7 的测试从本地模拟的 Shopify（GraphQL、客户端凭据授权、分页）和 WooCommerce（REST、款式、单位）服务拉取商品，检查改动识别、`product.edits.json`、手改文件和已下架商品；端到端跑 `shop sync` 和 `watch --once`（只生成工程）；用测试视频生成分发包（封面尺寸、文案长度、字幕、zip）；并从文件夹、`.zip` 和 git 仓库安装团队模板。v0.8 的单元测试用一个替身语音程序，覆盖配音字段、从文案生成旁白、数字和单位的读法、句子在镜头内的时间、跟随配音的字幕、背景音乐压低、缓存和视频素材镜头，以及没装插件时的抠图请求；v0.8 的渲染测试在装了对应插件时，用系统语音和本地语音渲染配音视频，并用插件从复杂背景里抠出产品（CI 在 Linux 上安装 espeak-ng、一个 Piper 语音和小号抠图模型，在 macOS 和 Windows 上分别用 `say` 和 Windows 语音渲染）。只要出现文字溢出、文字被截断、竖版文字超出安全区或对比度低于 WCAG AA，测试就会失败；同时检查 MP4 的分辨率和时长。
 
 ## 平台情况
 
@@ -711,9 +770,10 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - 语言：只支持上面列出的十一种，暂不支持希伯来文、印地文、泰文和越南文。工具不翻译产品文字。
 - v0.5 新镜头在阿拉伯文下只用测试文字做过从右到左的版面检查，没有阿拉伯文样例。
 - 阿拉伯文、日文和韩文排版通过了自动布局测试，并人工看过画面，但没有请母语读者审阅。
-- 只能识别纯色背景（边缘是同一种颜色）的产品图，不用 AI 抠图。处理产品图需要 FFmpeg；没有 FFmpeg 时按原图使用。
+- 只能自动识别纯色背景（边缘是同一种颜色）。复杂背景只能用可选的抠图插件去除，紧贴产品的东西可能会被保留，请检查结果。处理产品图需要 FFmpeg；没有 FFmpeg 时按原图使用。
 - Excel 只支持 `.xlsx`（不支持旧的 `.xls`），只读第一个工作表的单元格值。
-- 只有背景音乐：没有配音和音效。节拍对齐只移动镜头切换点，不改变镜头内部的动画。
+- 没有音效。节拍对齐只移动镜头切换点，不改变镜头内部的动画。
+- 配音：本地神经网络语音覆盖英文、普通话、德、西、法、葡、俄和阿拉伯文；日文、韩文和繁体中文使用系统语音。英文和普通话的旁白用语音识别逐句核对过，英文也人工听过；其他语言没有请母语者审听。品牌名和生僻词可能读错：在 `voiceover.script` 里按读音写。字幕按句（长句拆成两段）对齐，不是逐字对齐。
 - 四种风格预设、十六种内置镜头。布局会根据文字量调整，但不是自由排版；其他需求可以用 HTML 写自定义镜头。自定义镜头和主题 CSS 可能破坏布局：改完请跑 `check`（`make` 会自动跑）。
 - 客户评价和认证标志按你写的原样显示；工具无法核实评价是否真实、认证是否有效。
 - 渲染后的检查只测量文件（黑屏、静止、响度、限制），不判断内容。平台限制以 2026 年 12 月为准。
@@ -721,7 +781,7 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - 店铺：支持 Shopify 和 WooCommerce，可以读导出表，也可以连 API（只读、定时拉取，没有 Webhook）。API 导入是用本地模拟服务测试的，没有连真实店铺测过。其他平台请用通用表格列名。不提供机器翻译。
 - 分发包只准备文件和文案，不会替你上传或定时发布。
 - 默认输出 1080p；所有画幅最高可到 4K（4:5 为 2160x2700），最高 60 fps。4:5 高于 1080p 时通过缩放页面绘制，渲染比其他画幅慢（约为 4:5 1080p 的两倍时间）。
-- 暂不做：在线服务、账号系统、在线剪辑器、配音、模板商城、代你发布到平台。
+- 暂不做：在线服务、账号系统、在线剪辑器、模板商城、代你发布到平台、克隆真人声音。
 
 ## 许可证
 
@@ -736,5 +796,6 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - [fflate](https://github.com/101arrowz/fflate)（MIT）在 `import` 时解压 `.xlsx` 文件，解压模板 `.zip`，并生成分发包的 `.zip`。
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，作者 Kazuhiko Arase（MIT），用于生成二维码。QR Code 是 DENSO WAVE INCORPORATED 的注册商标。
 - [Playfair Display](https://github.com/clauseggers/Playfair)，作者 Claus Eggers Sørensen（SIL Open Font License 1.1），只作为示例品牌字体放在 `examples/tidewren-bottle-plus/fonts/`。
+- 可选插件只在执行 `opm setup` 时下载到 `~/.opm`，不包含在安装包里：[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8（Apache-2.0；其构建包含 [espeak-ng](https://github.com/espeak-ng/espeak-ng)，GPL-3.0），配合 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)（Apache-2.0）和 [Piper](https://github.com/rhasspy/piper) 语音（每个语音的许可见其 `MODEL_CARD`）；[ONNX Runtime](https://github.com/microsoft/onnxruntime)（MIT），配合 rembg 导出的 IS-Net（Apache-2.0）、BiRefNet（MIT）或 U-2-Net（Apache-2.0）模型。
 - [jsQR](https://github.com/cozmo/jsQR)（Apache-2.0）只在测试里用于解码二维码，不包含在安装包中。
 - [Puppeteer](https://github.com/puppeteer/puppeteer)（Apache-2.0）在 `check` 时用 Chrome 测量文字。

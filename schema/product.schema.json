@@ -385,9 +385,15 @@
         }
       ]
     },
+    "voiceover": {
+      "$ref": "#/$defs/voiceover"
+    },
+    "cutout": {
+      "$ref": "#/$defs/cutout"
+    },
     "brandKit": {
       "type": "string",
-      "description": "Path to a shared brand.json (brand, style, language, labels, music, duration, cta, shots, theme, bumpers, certs, hashtags, customScenes), or \"@team\" for a team template's brand kit. Values in this file win over the kit; brand colors merge one by one."
+      "description": "Path to a shared brand.json (brand, style, language, labels, music, duration, cta, shots, theme, bumpers, certs, hashtags, customScenes, voiceover, cutout), or \"@team\" for a team template's brand kit. Values in this file win over the kit; brand colors merge one by one."
     },
     "clips": {
       "type": "array",
@@ -1144,6 +1150,12 @@
               "maxLength": 30
             },
             "description": "Hashtags for the post text, without #."
+          },
+          "voiceover": {
+            "$ref": "#/$defs/voiceover"
+          },
+          "cutout": {
+            "$ref": "#/$defs/cutout"
           }
         }
       }
@@ -1175,6 +1187,103 @@
     "hex": {
       "type": "string",
       "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+    },
+    "voiceover": {
+      "description": "Narration read aloud from the product's copy (name, tagline, selling points, a few specs, call to action), or from your own script, by a voice on this computer. Each sentence is placed in its scene; scenes get longer where the voice needs it, the subtitles follow the voice and the music is turned down under it. true uses the defaults; a string is a voice name.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "enum": [
+                "auto",
+                "system",
+                "local",
+                "command",
+                "http"
+              ],
+              "default": "auto",
+              "description": "auto: a local voice model that speaks the language (opm setup voice), else the system voice. system: macOS say, Windows speech, espeak-ng on Linux. local: Kokoro / Piper voices. command: your own program. http: an OpenAI-compatible /v1/audio/speech endpoint (a local server, or a hosted one with OPENAI_API_KEY / OPM_TTS_API_KEY)."
+            },
+            "voice": {
+              "type": "string",
+              "description": "Local voice model (\"kokoro\", \"kokoro:5\" for speaker 5, \"piper-de\"), a system voice name (\"Samantha\", \"Microsoft Zira Desktop\", \"en-us\") or an API voice (\"alloy\")."
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 2,
+              "default": 1
+            },
+            "volume": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2,
+              "default": 1,
+              "description": "Voice track level (the track is normalized to -16 LUFS)."
+            },
+            "duck": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.35,
+              "description": "Music level while the voice speaks, as a fraction of music.volume."
+            },
+            "script": {
+              "type": "object",
+              "description": "Your own lines, by scene id (spotlight-2, clip-1, custom-<id>) or shot (intro, detail, specs, features, outro, ...). \"\" or false: silence in that scene. Up to 400 characters per scene. Translate it in translations.<lang>.voiceover.script.",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 400
+                  },
+                  {
+                    "const": false
+                  }
+                ]
+              }
+            },
+            "command": {
+              "type": "string",
+              "description": "engine command: a program that writes a WAV file to {out}. The text is on stdin and in {text} / {textFile}; also {lang}, {voice}, {speed}. Example: piper --model voices/en_US-amy-medium.onnx --output_file {out}"
+            },
+            "url": {
+              "type": "string",
+              "description": "engine http: the speech endpoint (default https://api.openai.com/v1/audio/speech)."
+            },
+            "model": {
+              "type": "string",
+              "description": "engine http: the model (default gpt-4o-mini-tts)."
+            },
+            "instructions": {
+              "type": "string",
+              "description": "engine http: speaking style instructions, for models that take them."
+            }
+          }
+        }
+      ]
+    },
+    "cutout": {
+      "description": "Cut the product out of its photos with the local background removal add-on (opm setup cutout): true for photos without a plain background, \"all\" for every photo that is not already transparent. Applies to the hero, gallery, variant, box and size-drawing photos. Without the add-on the photos are used as they are.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "enum": [
+            "cluttered",
+            "all"
+          ]
+        }
+      ]
     }
   }
 }

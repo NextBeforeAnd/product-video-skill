@@ -48,6 +48,17 @@ Rendering happens on your machine.
 - The distribution pack (`opm pack`, `--pack`) only prepares files; say that nothing was uploaded.
 - Team templates: use `"@name/item"` references from `opm template list`; install a template only from
   a source the user gives.
+- Voiceover (`"voiceover": true` or `--voiceover on`) only when the user asks for narration. By default
+  it reads the product's own copy; write `voiceover.script` lines only from the material, and keep
+  numbers and names as given (spell a brand name by its sound only in the script, and say so). Run
+  `opm voice list` to see which voice each language gets and tell the user. Never use a voice that
+  imitates a real person. `engine: "http"` with a hosted API only when the user asks for it and has
+  set the key in the environment; never ask for a key in the chat or write one into a file.
+- Add-ons (`opm setup voice`, `opm setup cutout`) download runtimes and models (67-224 MB each) into
+  `~/.opm`: run them only when the user agrees to the download.
+- Cut-outs (`"cutout": true` or `--cutout`) only for the user's own photos. Look at the cut-out
+  (`opm cutout photo.jpg` or `opm preview`) before rendering, and tell the user if something next to
+  the product was kept or part of the product was cut away.
 
 ## Claude Code
 
@@ -100,6 +111,10 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js watch inbox/ --once --out out/` | Make videos for product folders (and spreadsheets) that are new or changed in `inbox/` |
 | `node dist/cli.js pack out/ --platforms tiktok,reels,shorts` | Upload folders per platform: video, cover, caption, subtitles, `uploads.csv` |
 | `node dist/cli.js template list` | Team templates and the `"@name/item"` references they offer |
+| `node dist/cli.js make input/product.json --voiceover on` | A narration from the copy, subtitles timed to the voice, music turned down under it |
+| `node dist/cli.js voice list --lang zh-CN` | Which voice a language would use; `voice test "text"` writes a WAV to listen to |
+| `node dist/cli.js setup voice kokoro` / `setup cutout` | Install the local voice or background removal add-on into `~/.opm` |
+| `node dist/cli.js cutout photo.jpg` | Cut the product out of one photo, to check before `--cutout` |
 
 If `check` (or the check inside `make`) reports text that does not fit, shorten that field in
 `product.json` and run again. Do not shrink the fonts or edit the templates.
@@ -114,4 +129,5 @@ tools"). The same rules apply: build the product data only from the material giv
 `validate_product`, look at `make_video` with `only: "preview"` (or `preview_project`) before rendering,
 and fix every layout error before `make_video` or `render_project`. Pass absolute paths. `distribution_pack`
 sorts rendered videos per platform, `shop_pull` updates product folders from a store (credentials must be in
-the server's environment), and `list_templates` shows the team template references.
+the server's environment), and `list_templates` shows the team template references. `list_voices` shows the
+voices and add-ons, `cutout_photos` cuts out photos, and `make_video` takes `voiceover`, `voice` and `cutout`.

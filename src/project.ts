@@ -14,6 +14,8 @@ import { MusicError, prepareMusic } from "./music.ts";
 import { preparePhoto } from "./photos.ts";
 import { prepareCustomScene } from "./custom.ts";
 import { buildCues, postData, postText, toSrt, toVtt } from "./publish.ts";
+import { duckMusic, narrate, placeClips, voiceCues, VoiceError, writeVoiceTrack, type Placed } from "./voice.ts";
+import { cutoutMissing, cutoutModel, cutoutPhotos, CutoutError, wantsCutout } from "./cutout.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -29,6 +31,8 @@ export interface GenerateOptions {
   fps?: number;
   /** Overwrite an existing project folder. */
   force?: boolean;
+  /** Leave out the voiceover even when product.json has one. */
+  noVoiceover?: boolean;
 }
 
 export interface GeneratedProject {
@@ -76,6 +80,17 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
   });
   const fps = opts.fps ?? 30;
   const notes = [...plan.notes];
+  let narration: ReturnType<typeof narrate> | undefined;
+  if (product.voiceover && !opts.noVoiceover) {
+    try {
+      narration = narrate(product, plan.scenes, opts.duration ?? product.duration);
+    } catch (e) {
+      if (e instanceof VoiceError) throw new OpmError(e.message);
+      throw e;
+    }
+    notes.push(...narration.notes);
+    plan.duration = Math.round(plan.scenes.reduce((a, s) => a + s.duration, 0) * 1000) / 1000;
+  }
   if (product.music?.beatSync) {
     const grid = detectBeats(product.music.absPath, product.music.start, plan.duration + 1);
     if (!grid) notes.push("music.beatSync: could not read the music with ffmpeg; cuts were left as planned");
@@ -93,9 +108,36 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     throw new OpmError(`${dir} already exists and is not empty. Pass --force to overwrite it (your edits there will be lost).`);
   }
   for (const sub of ["assets", "fonts", "vendor"]) mkdirSync(path.join(dir, sub), { recursive: true });
+  const used = new Set(plan.scenes.map((s) => s.shot));
+
+  // Photos of the product itself (not close-ups or how-to steps) lose a busy background when asked.
+  const cut = new Map<string, string>();
+  if (product.cutout) {
+    const cands = [product.hero.absPath, ...product.gallery.map((g) => g.absPath)];
+    if (used.has("variants")) cands.push(...product.variants.map((v) => v.image.absPath));
+    if (used.has("box") && product.box?.image) cands.push(product.box.image.absPath);
+    if (used.has("dimensions") && product.dimensions?.image) cands.push(product.dimensions.image.absPath);
+    const want = [...new Set(cands)].filter((f) => wantsCutout(f, product.cutout!));
+    const missing = want.length ? cutoutMissing() : undefined;
+    if (missing) notes.push(`cutout: ${missing}; ${want.length} photo(s) used as they are`);
+    else if (want.length) {
+      try {
+        const model = cutoutModel();
+        for (const r of cutoutPhotos(want, model)) {
+          if (r.out) cut.set(r.file, r.out);
+          else notes.push(`cutout: ${path.basename(r.file)}: ${r.error}; used as it is`);
+        }
+        if (cut.size) notes.push(`cutout: background removed from ${cut.size} photo(s) (${model})`);
+      } catch (e) {
+        if (e instanceof CutoutError) notes.push(`${e.message}; photos used as they are`);
+        else throw e;
+      }
+    }
+  }
 
   const photoBg: Record<string, string> = {};
-  const photo = (abs: string, base: string, label: string) => {
+  const photo = (abs0: string, base: string, label: string) => {
+    const abs = cut.get(abs0) ?? abs0;
     const r = preparePhoto(abs, path.join(dir, "assets"), base);
     if (r.background) photoBg[r.src] = r.background;
     if (r.trimmed) notes.push(`${label}: cropped the plain ${r.background} background around the product`);
@@ -108,7 +150,6 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     photoBg,
   };
   if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
-  const used = new Set(plan.scenes.map((s) => s.shot));
   if (used.has("clips")) {
     try {
       assets.clips = product.clips.map((c, i) => ({ src: prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`), sound: c.sound }));
@@ -185,7 +226,19 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     }
     notes.push(...music.notes);
   }
-  const { files, duration } = buildComposition({ product, scenes: plan.scenes, format: opts.format, assets, fps, fonts, music });
+  let voice: { src: string; volume: number } | undefined;
+  let placed: Placed[] = [];
+  if (narration) {
+    placed = placeClips(plan.scenes, narration.clipsByScene);
+    voice = { src: writeVoiceTrack(placed, plan.duration, dir), volume: product.voiceover!.volume };
+    if (music && placed.length) {
+      const src = duckMusic(dir, music.src, music.start, plan.duration, placed, product.voiceover!.duck);
+      if (src) music = { ...music, src, start: 0 };
+      else notes.push("voiceover: ffmpeg could not turn the music down under the voice; lower music.volume if the voice is hard to hear");
+    }
+    notes.push(`voiceover: ${placed.length} sentence(s), ${narration.voice.label}`);
+  }
+  const { files, duration } = buildComposition({ product, scenes: plan.scenes, format: opts.format, assets, fps, fonts, music, voice });
   for (const [rel, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), content);
@@ -230,6 +283,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         language: product.language,
         version: product.version ?? "main",
         duration,
+        ...(narration ? { voiceover: { voice: narration.voice.label, lines: placed.map((p) => ({ scene: p.scene, start: p.start, end: p.end, text: p.text })) } } : {}),
         coverAt,
         scenes: timeline,
       },
@@ -237,7 +291,8 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
       2,
     ) + "\n",
   );
-  const cues = buildCues(product, plan.scenes);
+  // With a voiceover the subtitles are what is said, when it is said; otherwise the text on screen.
+  const cues = narration ? voiceCues(placed) : buildCues(product, plan.scenes);
   writeFileSync(path.join(dir, "captions.srt"), toSrt(cues));
   writeFileSync(path.join(dir, "captions.vtt"), toVtt(cues));
   writeFileSync(path.join(dir, "post.txt"), postText(product));
@@ -254,8 +309,8 @@ Generated by Open Product Motion. This folder is a HyperFrames ${HYPERFRAMES_VER
 
 - \`index.html\` holds the brand colors (\`:root\` variables), the layout CSS and the order and timing of the scenes.
 - \`compositions/\` holds one file per scene: its text and its GSAP animation.
-- \`captions.srt\` and \`captions.vtt\` are subtitles of the text on screen; \`post.txt\` is a title, description and hashtags to paste when posting. Both are written from product.json.
-- \`assets/\` holds copies of your input images${product.music ? " and music" : ""}. \`fonts/\` holds the font subsets the text needs (SIL Open Font License; license files are next to them). \`vendor/gsap.min.js\` is GSAP (its own license, https://gsap.com/standard-license).
+- \`captions.srt\` and \`captions.vtt\` are subtitles of ${narration ? "the voiceover, timed to the voice" : "the text on screen"}; \`post.txt\` is a title, description and hashtags to paste when posting. Both are written from product.json.
+- \`assets/\` holds copies of your input images${product.music ? " and music" : ""}${narration ? ", and the voiceover (voice.m4a; its sentences and times are in meta.json)" : ""}. \`fonts/\` holds the font subsets the text needs (SIL Open Font License; license files are next to them). \`vendor/gsap.min.js\` is GSAP (its own license, https://gsap.com/standard-license).
 
 Preview: \`npx hyperframes@${HYPERFRAMES_VERSION} preview\`
 Render:  \`npx hyperframes@${HYPERFRAMES_VERSION} render -o video.mp4\`

@@ -18,7 +18,8 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Your brand, your scenes:** a theme file (colors, motion, transitions, CSS) shared across products, scenes you write in HTML and CSS, and your own logo animation or end card at the start and end. Reviews, certification marks, a model comparison table and a before/after wipe.
 - **Ready to post:** every video is checked after rendering (black or frozen stretches, a blank first frame, loudness, platform length limits) and comes with SRT and WebVTT subtitles and a post text with title, description and hashtags. Several versions of one product (for example 15 s and 30 s, or two styles) in one run, side by side on the review page.
 - **Into your workflow (v0.7):** products straight from a Shopify or WooCommerce store, made again when they change in the store; a watch folder that makes videos for products as they are dropped in; a distribution pack per platform (video, cover at the platform's size, caption cut to its limits, subtitles, upload sheet); and team templates (themes, scenes, bumpers, music, brand kit) shared from one git repository.
-- **Runs locally.** No account, subscription or AI API key. Your product photos are used as they are; nothing is regenerated.
+- **Voiceover and cut-outs (v0.8):** a narration read from your copy in the video's language, by a voice on your computer, with the subtitles timed to the voice and the music turned down under it; and photos taken on a desk or a shelf cut out by a local AI model (an optional add-on), so they look like studio shots.
+- **Runs locally.** No account, subscription or AI API key. Voices and the background removal model run on your computer. Your product photos are never redrawn.
 
 | 16:9 | 9:16 |
 | --- | --- |
@@ -137,7 +138,26 @@ More fields:
 
 ### Product photos
 
-PNG cut-outs with a transparent background look best: they stand on the scene with a soft halo and shadow. Photos shot on a plain backdrop (a white or grey sweep, as most factory and marketplace photos are) also work: when FFmpeg is installed, `generate` detects the plain background, crops the empty margins around the product (keeping a small border), and shows the photo on a rounded card of the same color, so it never looks like a stray white rectangle on a colored or dark background. `generate` prints a note for each photo it crops. Busy backgrounds and lifestyle photos are used as they are, scaled to fit. Nothing is cut out with AI and the product is never redrawn.
+PNG cut-outs with a transparent background look best: they stand on the scene with a soft halo and shadow. Photos shot on a plain backdrop (a white or grey sweep, as most factory and marketplace photos are) also work: when FFmpeg is installed, `generate` detects the plain background, crops the empty margins around the product (keeping a small border), and shows the photo on a rounded card of the same color, so it never looks like a stray white rectangle on a colored or dark background. `generate` prints a note for each photo it crops. Busy backgrounds and lifestyle photos are used as they are, scaled to fit, unless you ask for cut-outs (below). The product is never redrawn.
+
+### Cut-outs from busy photos (optional add-on)
+
+A product photographed on a desk, a shelf or a factory floor can be cut out on your computer by a background removal model:
+
+```bash
+opm setup cutout                 # once: ONNX Runtime and the IS-Net model (179 MB) into ~/.opm
+opm cutout photo.jpg             # try it: writes photo-cutout.png next to the photo
+```
+
+Then add `"cutout": true` to `product.json` (or pass `--cutout`): every photo of the product itself (the hero, gallery, variant, box and size-drawing photos) that has no plain background is cut out, cropped around the product and placed like a studio cut-out. `"cutout": "all"` also cuts out photos on a plain backdrop. Close-ups and how-to step photos are left as they are. Results are cached in `~/.opm/cache`, so other formats, languages and versions reuse them. `generate` prints a note for each photo it cut out. Without the add-on, the photos are used as they are and a note says how to install it.
+
+| Model (`--model`) | Size | |
+| --- | --- | --- |
+| `isnet` (default) | 179 MB | IS-Net general use, clean edges on products. Apache-2.0. |
+| `birefnet` | 224 MB | BiRefNet lite: finer detail (hair, straps), slower. MIT. |
+| `u2netp` | 4.6 MB | U-2-Net small: fast and tiny, rougher edges. Apache-2.0. |
+
+The model finds the main object near the middle of the photo; other things it picks out away from the product are dropped, but something touching the product (a cup next to a bottle, a shelf above it) can stay. Look at the cut-out (`opm cutout`, or the preview frames) before rendering, and try another model or a different photo when it is wrong. The models are the ONNX exports published with [rembg](https://github.com/danielgatis/rembg), downloaded from GitHub; `--from FILE` installs one you downloaded yourself. `OPM_CUTOUT_MODEL` picks one when several are installed.
 
 ## Shots
 
@@ -191,9 +211,44 @@ A style's palette is used for each brand color you do not set, so `"style": "ind
 
 ### Music
 
-Bring your own music file (`.mp3`, `.m4a`, `.aac`, `.wav` or `.ogg`) that you have the right to use. It plays from `start` seconds into the file, at `volume` (0 to 2, default 0.8), fades in over `fadeIn` seconds (default 1) and out over `fadeOut` seconds (default 2) at the end of the video. If the track is shorter than the video, it is looped with FFmpeg to fill it; if it is longer, it is cut at the end of the video. There is no voice-over.
+Bring your own music file (`.mp3`, `.m4a`, `.aac`, `.wav` or `.ogg`) that you have the right to use. It plays from `start` seconds into the file, at `volume` (0 to 2, default 0.8), fades in over `fadeIn` seconds (default 1) and out over `fadeOut` seconds (default 2) at the end of the video. If the track is shorter than the video, it is looped with FFmpeg to fill it; if it is longer, it is cut at the end of the video. With a voiceover the music is turned down while the voice speaks (see below).
 
 With `"beatSync": true` the tempo and beats of the music are detected with FFmpeg, and each scene cut moves to the nearest beat (at most 0.45 s away) when both scenes stay within their length limits; the total length does not change. `generate` reports the tempo and how many cuts landed on a beat. Music without a steady pulse is left as planned, with a note. The detection works best on music with clear drums or note attacks.
+
+### Voiceover
+
+`"voiceover": true` (or `--voiceover on`) adds a narration in the video's language, read from the product's own copy: the name and tagline in the opener, the close-up captions, the first three specs, each selling point, and the call to action. Nothing is added, and web and e-mail addresses are not read out. Each sentence is spoken separately and placed in its scene, so:
+
+- a scene that needs more time for its sentences gets longer (with a `--duration`, other scenes get shorter within their limits to stay close to it; a note says when the narration needs more time than asked for);
+- the subtitles (`.srt`, `.vtt`) are the spoken sentences, shown exactly while they are spoken;
+- the music is turned down to `duck` (default 0.35 of its volume) under the voice, with short ramps;
+- the voice is normalized to a steady loudness; the check after rendering measures the mix.
+
+Your own lines go in `"script"`, by scene id (`spotlight-2`, `clip-1`, `custom-<id>`) or shot (`intro`, `detail`, `specs`, `features`, `outro`, ...); `""` or `false` keeps a scene quiet. Translate them in `translations.<lang>.voiceover.script`. Numbers and units are spoken in words ("750 ml" is read "seven hundred fifty milliliters"), while the subtitles keep them as written. A video clip scene cannot get longer than its footage, so its line is read up to 25% faster, or sentences are left out with a note.
+
+```json
+"voiceover": {
+  "engine": "auto",
+  "voice": "kokoro",
+  "speed": 1,
+  "duck": 0.3,
+  "script": { "outro": "Request a sample today.", "gallery": false }
+}
+```
+
+Voices (`engine`):
+
+| Engine | What speaks | Needs |
+| --- | --- | --- |
+| `system` | The computer's own voice: `say` on macOS, Windows speech, espeak-ng on Linux | Nothing on macOS and Windows (a language's voice must be installed in the system settings); `apt install espeak-ng` on Linux |
+| `local` | Natural neural voices on your computer: Kokoro (English, Mandarin) and Piper voices (German, Spanish, French, Portuguese, Russian, Arabic, English, Mandarin) | `opm setup voice kokoro` (147 MB) or `opm setup voice piper-de` (67 MB each) |
+| `command` | Any program that writes a WAV file, such as [Piper](https://github.com/OHF-Voice/piper1-gpl): `"command": "piper -m voices/en_US-amy-medium.onnx -f {out}"`. The text is on stdin and in `{text}` / `{textFile}`; also `{lang}`, `{voice}`, `{speed}` | That program |
+| `http` | An OpenAI-compatible `/v1/audio/speech` endpoint: a speech server on your computer (`"url": "http://127.0.0.1:8880/v1/audio/speech"`), or OpenAI's with your key in `OPENAI_API_KEY` (or `OPM_TTS_API_KEY`) | Optional; the key is read from the environment only |
+| `auto` (default) | A local voice model that speaks the language when one is installed, otherwise the system voice | |
+
+`voice` names the voice: a local model (`kokoro`, `kokoro:5` for its speaker 5, `piper-de`), a system voice (`Samantha`, `Microsoft Zira Desktop`, `en-us`) or an API voice. `--voice NAME` sets it from the command line. `opm voice list` shows the voices this computer has and which one each language would use; `opm voice test "Hello" --lang en` writes a WAV to listen to. Spoken sentences are cached in `~/.opm/cache/voice` (or `$OPM_HOME`), so other formats and later runs do not speak them again. The project's `meta.json` lists every sentence with its time, and `assets/voice.m4a` is the voice track.
+
+Japanese, Korean and Traditional Chinese have no local voice model yet: they use the system voice (macOS: Kyoko, Yuna, Meijia; Windows: the language's speech pack; Linux: espeak-ng, which sounds robotic). Have a native speaker listen before publishing.
 
 ### More scenes
 
@@ -365,6 +420,9 @@ node dist/cli.js cover <project-dir> [-o FILE.png] [--at SECONDS]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
 node dist/cli.js doctor
+node dist/cli.js setup [list] | voice [MODEL...] | cutout [--model NAME] [--from FILE]
+node dist/cli.js voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
+node dist/cli.js cutout <photo>... [--out DIR] [--model NAME]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
 node dist/cli.js mcp
 ```
@@ -381,7 +439,7 @@ node dist/cli.js mcp
 
 Sizes follow the platforms' published recommendations as of December 2026 ([summary](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)). Presets only choose formats; length and style stay as you set them.
 
-Generate options also include `--lang LANGS` (see [Several languages](#several-languages)), `--versions NAMES` (see [Versions](#versions)) and `--fps 24|25|30|50|60` (default 30). Render options:
+Generate options also include `--voiceover on|off` and `--voice NAME` (see [Voiceover](#voiceover)), `--cutout` (see [Cut-outs](#cut-outs-from-busy-photos-optional-add-on)), `--lang LANGS` (see [Several languages](#several-languages)), `--versions NAMES` (see [Versions](#versions)) and `--fps 24|25|30|50|60` (default 30). Render options:
 
 - `--quality draft|standard|high`.
 - `--resolution 1080p|1440p|4k`: 16:9, 9:16 and 1:1 can be rendered at 2560 or 3840 pixels wide (or tall), 4:5 at 1440x1800 or 2160x2700. The layout is the same; Chrome draws it at a higher pixel density, so text and drawings are sharp, while photos and footage are only as sharp as the files you supply.
@@ -636,7 +694,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 
 `opm mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so an AI app that supports MCP servers can make videos on your machine. It starts no network service; each tool runs the same `opm` commands described above.
 
-Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`, `versions`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `check_video` (the check after rendering), `import_products`, `batch_render` (also `changed_only` and `pack`), `distribution_pack`, `shop_pull`, `list_templates`, `review_page` and `doctor`. Long renders send progress notifications when the app asks for them.
+Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`, `versions`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `check_video` (the check after rendering), `import_products`, `batch_render` (also `changed_only` and `pack`), `distribution_pack`, `shop_pull`, `list_templates`, `list_voices`, `cutout_photos`, `review_page` and `doctor`. `make_video`, `generate_project` and `batch_render` take `voiceover`, `voice` and `cutout`. Long renders send progress notifications when the app asks for them.
 
 Add it to an app that reads an `mcpServers` JSON config (for example Claude Desktop):
 
@@ -681,6 +739,7 @@ All products and brands are fictional, and all their drawings, data and music we
 - [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus): every v0.5 field: a footage clip (`assets/bottle-turn.mp4`, rendered from the drawing with FFmpeg), four colors (recolored from the drawing), a size drawing, steps, box contents, a promo badge, a QR code, a brand heading font (Playfair Display, SIL Open Font License, in `fonts/` with its license), a calmer look, beat-synced music and a Chinese translation.
 - [`examples/tidewren-bottle-pro`](examples/tidewren-bottle-pro): every v0.6 field: before/after photos, a model comparison, two **sample** reviews and three **sample** marks (placeholders, clearly labeled; replace them with real ones), a scene written in HTML (`scenes/warranty.html`), a closing logo animation (`assets/logo-sting.mp4`, made with FFmpeg), a QR code with the logo, hashtags, the `Harbor` theme (`themes/`), two versions (`short`, `classic`) and a Chinese translation.
 - [`examples/opm-templates/harbor`](examples/opm-templates/harbor) and [`examples/tidewren-bottle-team`](examples/tidewren-bottle-team): a team template (theme, HTML scene, logo sting, music loop and brand kit) and a product that uses it through `"@harbor/..."` references.
+- [`examples/tidewren-bottle-voice`](examples/tidewren-bottle-voice): the v0.8 fields: a voiceover with its own closing line (and its Chinese translation) and `"cutout": true` with a hero photo on a busy desk. The desk photo is a drawing (`art/desk.svg`) with the bottle placed on it by `scripts/make-desk-photo.mjs`, not a real photograph.
 - [`examples/shop`](examples/shop): `shop.json` examples for Shopify and WooCommerce (the store addresses are placeholders).
 - [`examples/catalog`](examples/catalog): a fictional distributor's spreadsheet (`products.csv`) and brand kit (`brand.json`), for `import` and `batch`.
 
@@ -693,7 +752,7 @@ npm test             # unit tests: validation, missing fields, bad paths, image 
 npm run test:render  # end to end: HyperFrames layout check, text-fit measurement in Chrome, real MP4 renders (minutes)
 ```
 
-The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, 15 and 30 second versions, Japanese, Korean and Traditional Chinese products with long text, and photos on white and grey backdrops. They run in all formats that apply (4:5 included), one Arabic render with looped music checks the audio track and its fades, and one `make` checks the 4:5 MP4, its cover image and `preview`. Another renders a version of the v0.6 example at 4:5 4K and checks the bumper frame, the check after rendering and the subtitle and post files. Unit tests cover the new fields, theme files, custom scene rules, the planner, subtitles, the QR code with a logo (decoded with jsQR), the check after rendering on generated test videos and `--changed-only`. The v0.7 tests pull from local mock Shopify (GraphQL, client credentials grant, paging) and WooCommerce (REST, variations, units) servers and check change detection, `product.edits.json`, hand-edited files and removed products; they run `shop sync` and `watch --once` end to end (generate only), build a distribution pack from test videos (cover sizes, caption limits, subtitles, zip), and install team templates from a folder, a `.zip` and a git repository. They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
+The render tests cover the examples and these stress cases: an 89-character English product name with long specs and captions, a Chinese product with maximum-length text everywhere, a Spanish product with long text in the `premium` style, a Russian product in the `minimal` style, a product with only a name, a photo, two selling points and one spec, every style at 60 seconds, 15 and 30 second versions, Japanese, Korean and Traditional Chinese products with long text, and photos on white and grey backdrops. They run in all formats that apply (4:5 included), one Arabic render with looped music checks the audio track and its fades, and one `make` checks the 4:5 MP4, its cover image and `preview`. Another renders a version of the v0.6 example at 4:5 4K and checks the bumper frame, the check after rendering and the subtitle and post files. Unit tests cover the new fields, theme files, custom scene rules, the planner, subtitles, the QR code with a logo (decoded with jsQR), the check after rendering on generated test videos and `--changed-only`. The v0.7 tests pull from local mock Shopify (GraphQL, client credentials grant, paging) and WooCommerce (REST, variations, units) servers and check change detection, `product.edits.json`, hand-edited files and removed products; they run `shop sync` and `watch --once` end to end (generate only), build a distribution pack from test videos (cover sizes, caption limits, subtitles, zip), and install team templates from a folder, a `.zip` and a git repository. The v0.8 unit tests cover the voiceover fields, the narration taken from the copy, spoken numbers and units, sentence timing inside scenes, the subtitles from the voice, music ducking, the cache and video clip scenes, with a stand-in speech program, and cut-out requests without the add-on; the v0.8 render tests render voiceovers with the system voice and a local voice and cut a photo out of a busy background with the add-on, when those are installed (CI installs espeak-ng, a Piper voice and the small cut-out model on Linux, and renders with `say` and Windows speech on macOS and Windows). They fail on any text overflow, clipped text, text outside the 9:16 safe areas, or contrast below WCAG AA, and check the MP4 resolution and duration.
 
 ## Platform status
 
@@ -710,9 +769,10 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 - Languages: the eleven listed above. Hebrew, Hindi, Thai and Vietnamese are not supported yet. Product text is not translated for you.
 - The v0.5 scenes were checked in Arabic only through the shared right-to-left layout rules, not with an Arabic example.
 - Arabic, Japanese and Korean layouts were checked by the automated layout tests and by eye; they have not been reviewed by native readers.
-- Photo backgrounds are detected only when they are plain (one even color at the edges); nothing is cut out with AI. Photo handling needs FFmpeg; without it photos are used as they are.
+- Photo backgrounds are detected only when they are plain (one even color at the edges). Busy backgrounds are removed only with the optional cut-out add-on, which can keep things that touch the product; check the result. Photo handling needs FFmpeg; without it photos are used as they are.
 - Excel: `.xlsx` only (not the old `.xls`), first sheet, cell values only.
-- Music only: no voice-over and no sound effects. Beat sync moves cuts onto the beat but does not change the animation inside a scene.
+- No sound effects. Beat sync moves cuts onto the beat but does not change the animation inside a scene.
+- Voiceover: local neural voices cover English, Mandarin, German, Spanish, French, Portuguese, Russian and Arabic; Japanese, Korean and Traditional Chinese use the system voice. The narration was checked by speech recognition (English and Mandarin) and by ear in English; it has not been reviewed by native speakers of the other languages. Brand names and unusual words may be mispronounced: spell them the way they sound in `voiceover.script`. The subtitles are the spoken sentences, timed by sentence (long ones split in two), not word by word.
 - Four style presets with sixteen built-in scene types. Layouts adapt to the amount of text but are not free-form; for anything else write a custom scene in HTML. Custom scenes and theme CSS can break the layout: run `check` (part of `make`) after changing them.
 - Reviews and certification marks are shown as you write them; the tool cannot check that a quote is real or a mark is held.
 - The check after rendering measures the file (black, frozen, loudness, limits); it does not judge the content. Platform limits are as of December 2026.
@@ -720,7 +780,7 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 - Shops: Shopify and WooCommerce, by their product exports or their APIs (read only, polled; no webhooks). The API import was tested against local mocks of both APIs, not a live store. Other platforms: use the generic spreadsheet columns. Machine translation is not included.
 - The distribution pack prepares files and text; it does not upload or schedule posts.
 - Output is 1080p by default, up to 4K in every format (4:5: 2160x2700), at up to 60 fps. 4:5 above 1080p is drawn by scaling the page, which renders more slowly than the other formats (about twice as long as 4:5 at 1080p).
-- Not planned for now: hosted service, accounts, online editor, voice-over, template marketplace, posting to platforms for you.
+- Not planned for now: hosted service, accounts, online editor, template marketplace, posting to platforms for you, cloning a real person's voice.
 
 ## License
 
@@ -735,5 +795,6 @@ Source code and example assets: [Apache License 2.0](LICENSE). Third-party softw
 - [fflate](https://github.com/101arrowz/fflate) (MIT) unzips `.xlsx` files for `import` and template `.zip` files, and writes the distribution pack's `.zip` files.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT) makes the QR codes. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 - [Playfair Display](https://github.com/clauseggers/Playfair) by Claus Eggers Sørensen (SIL Open Font License 1.1), only in `examples/tidewren-bottle-plus/fonts/` as an example brand font.
+- Optional add-ons, downloaded only by `opm setup` into `~/.opm`, not part of the package: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8 (Apache-2.0; its builds include [espeak-ng](https://github.com/espeak-ng/espeak-ng), GPL-3.0) with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache-2.0) and [Piper](https://github.com/rhasspy/piper) voices (each voice's license is in its `MODEL_CARD`); [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) with the IS-Net (Apache-2.0), BiRefNet (MIT) or U-2-Net (Apache-2.0) model as exported by rembg.
 - [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0) decodes QR codes in the tests only; it is not part of the installed package.
 - [Puppeteer](https://github.com/puppeteer/puppeteer) (Apache-2.0) measures text in Chrome for `check`.

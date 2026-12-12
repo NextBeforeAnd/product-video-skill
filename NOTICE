@@ -88,3 +88,20 @@ The brands "Tidewren" and "Brightquill", their products and all specifications
 are fictional. The drawings and music are released under the same Apache
 License 2.0 as the source code. Text in the logos and drawings uses Inter
 (SIL Open Font License 1.1).
+
+Optional add-ons (not part of this package or repository)
+----------------------------------------------------------
+
+`opm setup voice` and `opm setup cutout` download these into ~/.opm (or OPM_HOME) on the
+user's computer when the user runs them:
+
+sherpa-onnx (npm: sherpa-onnx-node 1.13.8), Apache License 2.0,
+  https://github.com/k2-fsa/sherpa-onnx. Its native builds include espeak-ng (GPL-3.0),
+  https://github.com/espeak-ng/espeak-ng.
+Kokoro-82M v1.1-zh voice model (sherpa-onnx int8 build), Apache License 2.0,
+  https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+Piper voices (sherpa-onnx builds), https://github.com/rhasspy/piper; each voice's license
+  and dataset are stated in its MODEL_CARD file.
+ONNX Runtime (npm: onnxruntime-node 1.31.1), MIT License, https://github.com/microsoft/onnxruntime
+Background removal models as exported by rembg (https://github.com/danielgatis/rembg, MIT):
+  IS-Net general use (DIS, Apache License 2.0), BiRefNet (MIT), U-2-Net (Apache License 2.0).

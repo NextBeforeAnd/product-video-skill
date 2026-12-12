@@ -94,6 +94,30 @@ export interface Music extends ResolvedImage {
   fadeOut: number;
 }
 
+/** Narration spoken over the video (see voice.ts). */
+export interface Voiceover {
+  engine: "auto" | "system" | "local" | "command" | "http";
+  /** System voice name, local voice model ("kokoro", "kokoro:12", "piper-de") or API voice. */
+  voice?: string;
+  /** 0.5-2; 1 is the voice's own pace. */
+  speed: number;
+  /** Loudness of the voice track (1 = as normalized). */
+  volume: number;
+  /** Music level while the voice speaks, as a fraction of music.volume. */
+  duck: number;
+  /** Your own lines by scene id ("spotlight-2") or shot ("intro"); false or "" for silence. */
+  script: Record<string, string | false>;
+  /** engine "command": a program that writes a WAV to {out}; the text is on stdin and in {text}, {textFile}. */
+  command?: string;
+  /** engine "http": an OpenAI-compatible /v1/audio/speech endpoint, its model, and style instructions. */
+  url?: string;
+  model?: string;
+  instructions?: string;
+}
+
+/** Cut the product out of its photo with the local background removal add-on. */
+export type Cutout = "cluttered" | "all";
+
 export const MIN_DURATION = 8;
 export const MAX_DURATION = 120;
 
@@ -294,6 +318,8 @@ export interface Product {
   /** Target video length in seconds; absent keeps the default length of each shot. */
   duration?: number;
   music?: Music;
+  voiceover?: Voiceover;
+  cutout?: Cutout;
   /** Languages with a translation in product.json (besides `language`). */
   translations?: Language[];
   /** Directory that relative paths were resolved against. */
@@ -354,10 +380,12 @@ const KNOWN_TOP = new Set([
   "hashtags",
   "theme",
   "versions",
+  "voiceover",
+  "cutout",
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -414,6 +442,9 @@ function applyKit(ctx: Ctx, raw: Record<string, unknown>, kitFile: string, where
     if (key === "brand" && isObject(v) && isObject(raw.brand)) {
       const colors = isObject(v.colors) || isObject(raw.brand.colors) ? { ...(isObject(v.colors) ? v.colors : {}), ...(isObject(raw.brand.colors) ? raw.brand.colors : {}) } : undefined;
       out.brand = { ...v, ...raw.brand, ...(colors ? { colors } : {}) };
+    } else if (key === "voiceover" && raw.voiceover === true && isObject(v)) {
+      // "voiceover": true in the product (or --voiceover on) takes the kit's voice settings.
+      out[key] = v;
     } else if (raw[key] === undefined || raw[key] === null) {
       out[key] = v;
     }
@@ -616,10 +647,10 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 }
 
 /** Translatable fields: text only. Paths, colors, numbers and settings stay as in the product. */
-const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags"];
+const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags", "voiceover"];
 
 /** Fields a version may change. */
-const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "labels", "hashtags"];
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "labels", "hashtags", "voiceover", "cutout"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
@@ -630,6 +661,8 @@ export interface ValidateOptions {
   version?: string;
   /** Fields set on the command line: a version does not change them. */
   keep?: string[];
+  /** --voice: speak with this voice (turns the voiceover on). */
+  voice?: string;
 }
 
 /**
@@ -1017,6 +1050,14 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     }
   }
 
+  const voiceover = parseVoiceover(ctx, raw.voiceover, opts.voice);
+  let cutout: Cutout | undefined;
+  if (raw.cutout !== undefined && raw.cutout !== null && raw.cutout !== false) {
+    if (raw.cutout === true || raw.cutout === "cluttered") cutout = "cluttered";
+    else if (raw.cutout === "all") cutout = "all";
+    else ctx.err("cutout", `must be true (photos without a plain background), "all" (every photo that is not already cut out) or false, got ${JSON.stringify(raw.cutout)}`);
+  }
+
   const extra = parseExtras(ctx, raw);
   const more = parseMore(ctx, raw);
   if (more.customScenes.some((c) => c.after && shots && !shots.includes(c.after))) {
@@ -1050,6 +1091,8 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (translations.length) product.translations = translations;
   if (duration !== undefined) product.duration = duration;
   if (music) product.music = music;
+  if (voiceover) product.voiceover = voiceover;
+  if (cutout) product.cutout = cutout;
   if (sku) product.sku = sku;
   if (tagline) product.tagline = tagline;
   if (brandName) product.brand.name = brandName;
@@ -1057,6 +1100,60 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (cta) product.cta = cta;
   if (shots) product.shots = shots;
   return { ok: true, product, errors: [], warnings: ctx.warnings };
+}
+
+const VOICE_ENGINE_IDS = ["auto", "system", "local", "command", "http"] as const;
+const SCRIPT_KEY = /^(intro|clips|gallery|variants|dimensions|steps|box|detail|specs|features|outro|beforeafter|compare|reviews|certs|custom|spotlight-[1-9]|clip-[1-9]|custom-[a-z0-9-]+)$/;
+
+function parseVoiceover(ctx: Ctx, rawV: unknown, voice?: string): Voiceover | undefined {
+  let v = rawV;
+  if (voice !== undefined) v = isObject(v) ? { ...v, voice } : { voice };
+  if (v === undefined || v === null || v === false) return undefined;
+  if (v === true) v = {};
+  if (typeof v === "string") v = { voice: v };
+  if (!isObject(v)) {
+    ctx.err("voiceover", 'must be true, false or an object like {"engine": "auto", "voice": "kokoro", "speed": 1}');
+    return undefined;
+  }
+  only(ctx, v, "voiceover", ["engine", "voice", "speed", "volume", "duck", "script", "command", "url", "model", "instructions"]);
+  const out: Voiceover = { engine: "auto", speed: 1, volume: 1, duck: 0.35, script: {} };
+  if (v.engine !== undefined && v.engine !== null) {
+    if (!(VOICE_ENGINE_IDS as readonly unknown[]).includes(v.engine)) ctx.err("voiceover.engine", `must be one of ${VOICE_ENGINE_IDS.join(", ")}, got ${JSON.stringify(v.engine)}`);
+    else out.engine = v.engine as Voiceover["engine"];
+  }
+  for (const k of ["voice", "command", "url", "model", "instructions"] as const) {
+    const x = v[k];
+    if (x === undefined || x === null || x === "") continue;
+    if (typeof x !== "string") ctx.err(`voiceover.${k}`, `must be a string, got ${JSON.stringify(x)}`);
+    else out[k] = x.trim();
+  }
+  const num = (k: "speed" | "volume" | "duck", lo: number, hi: number) => {
+    const x = v[k];
+    if (x === undefined || x === null) return;
+    if (typeof x !== "number" || !Number.isFinite(x) || x < lo || x > hi) ctx.err(`voiceover.${k}`, `must be a number from ${lo} to ${hi}, got ${JSON.stringify(x)}`);
+    else out[k] = x;
+  };
+  num("speed", 0.5, 2);
+  num("volume", 0, 2);
+  num("duck", 0, 1);
+  if (v.url && !/^https?:\/\//i.test(String(v.url))) ctx.err("voiceover.url", "must start with http:// or https://");
+  if (out.engine === "command" && !out.command) ctx.err("voiceover.command", 'is required with engine "command", e.g. "piper --model voices/en.onnx --output_file {out}"');
+  if (out.command && !out.command.includes("{out}")) ctx.err("voiceover.command", "must contain {out}, where the program writes its WAV file");
+  if (v.script !== undefined && v.script !== null) {
+    if (!isObject(v.script)) ctx.err("voiceover.script", 'must be an object like {"intro": "...", "outro": "..."}');
+    else
+      for (const [k, x] of Object.entries(v.script)) {
+        if (!SCRIPT_KEY.test(k)) {
+          ctx.warn(`voiceover.script.${k}`, "not a shot or scene id, ignored (use intro, features, spotlight-1, specs, outro, ...)");
+          continue;
+        }
+        if (x === false || x === "" || x === null) out.script[k] = false;
+        else if (typeof x !== "string") ctx.err(`voiceover.script.${k}`, `must be text or false, got ${JSON.stringify(x)}`);
+        else if (x.length > 400) ctx.err(`voiceover.script.${k}`, `has ${x.length} characters; at most 400 per scene`);
+        else out.script[k] = x;
+      }
+  }
+  return out;
 }
 
 /** Length, width and height of a video file with ffprobe; undefined when ffprobe is missing or cannot read it. */
@@ -1229,7 +1326,9 @@ export function loadProduct(file: string, overrides?: Record<string, unknown>, o
   }
   let keep: string[] = [];
   if (overrides && typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
-    const set = Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined));
+    const r = raw as Record<string, unknown>;
+    // "on" flags (--voiceover on, --cutout) keep the product's own settings when it has them.
+    const set = Object.fromEntries(Object.entries(overrides).filter(([k, v]) => v !== undefined && !(v === true && (k === "voiceover" || k === "cutout") && r[k] !== undefined && r[k] !== null && r[k] !== false)));
     keep = Object.keys(set);
     raw = { ...raw, ...set };
   }

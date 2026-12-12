@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.8.0
+
+Voiceover and cut-outs, both on your own computer.
+
+- `"voiceover"`: a narration read from the product's copy (name and tagline, close-up captions, the
+  first three specs, each selling point, the call to action; addresses are not read), or your own
+  lines per scene in `voiceover.script` (translatable). Each sentence is synthesized on its own and
+  placed in its scene: scenes get longer where the voice needs time (and others shorter, within their
+  limits, to stay near `--duration`), the subtitles are the spoken sentences at the times they are
+  spoken, and the music is turned down under the voice (`duck`). Numbers and units are spoken in words;
+  the subtitles keep them as written. Video clip scenes keep their length: the line is read up to 25%
+  faster, or sentences are left out with a note. The voice track is normalized and mixed with the
+  music by HyperFrames; `meta.json` lists each sentence and its time.
+- Voice engines: `system` (macOS `say`, Windows speech, espeak-ng on Linux), `local` (Kokoro for
+  English and Mandarin, Piper voices for German, Spanish, French, Portuguese, Russian, Arabic, English
+  and Mandarin, through sherpa-onnx), `command` (any program that writes a WAV) and `http` (an
+  OpenAI-compatible speech endpoint, local or with a key from the environment). `auto` picks a local
+  voice for the language when one is installed, else the system voice. Spoken sentences are cached.
+- `"cutout"`: photos without a plain background (or `"all"`) are cut out by a local background
+  removal model (IS-Net by default; BiRefNet lite or U-2-Net small), cropped around the product and
+  cached. The object nearest the middle is kept. Without the add-on the photos are used as they are.
+- Optional add-ons: `opm setup voice [kokoro|piper-de|...]` and `opm setup cutout [--model ...]`
+  install a runtime and models into `~/.opm` (`OPM_HOME`), from GitHub or `--from` a file you
+  downloaded. `opm setup list`; `opm doctor` lists them too.
+- New commands: `opm voice list`, `opm voice test "text"`, `opm cutout <photo>...`. New flags on
+  generate, make, batch, watch and shop sync: `--voiceover on|off`, `--voice NAME`, `--cutout`.
+- `voiceover` and `cutout` work in brand kits and versions; `voiceover` in translations.
+- MCP: `list_voices` and `cutout_photos` tools; `voiceover`, `voice` and `cutout` on `make_video`,
+  `generate_project` and `batch_render`.
+- New example `examples/tidewren-bottle-voice` (voiceover with a Chinese translation, a hero photo on
+  a busy desk).
+
 ## 0.7.0
 
 Into your workflow: products from the store, a watch folder, upload folders per platform and shared

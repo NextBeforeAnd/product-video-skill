@@ -1,0 +1,143 @@
+{
+  "$schema": "../../schema/product.schema.json",
+  "name": "Trailflask 750 Insulated Steel Bottle",
+  "sku": "TW-TF750-TL",
+  "tagline": "Double-wall bottle for long days outdoors",
+  "brand": {
+    "name": "Tidewren",
+    "logo": "../tidewren-bottle/assets/logo.png",
+    "colors": {
+      "primary": "#0F4C5C",
+      "accent": "#E36414",
+      "background": "#F4F1EA",
+      "text": "#13212B"
+    }
+  },
+  "images": {
+    "hero": "assets/bottle-on-desk.jpg",
+    "gallery": [
+      "assets/bottle-on-desk.jpg",
+      "../tidewren-bottle/assets/angle-back.png",
+      "../tidewren-bottle/assets/angle-open.png"
+    ],
+    "details": [
+      {
+        "src": "../tidewren-bottle/assets/detail-cap.png",
+        "caption": "Ridged steel cap with a carry loop"
+      },
+      {
+        "src": "../tidewren-bottle/assets/detail-seal.png",
+        "caption": "Silicone ring seals the lid"
+      }
+    ]
+  },
+  "features": [
+    "Double-wall vacuum insulation",
+    "Powder-coated grip finish",
+    "Wide mouth fits ice cubes",
+    "Custom logo printing available"
+  ],
+  "specs": [
+    {
+      "label": "Capacity",
+      "value": "750 ml"
+    },
+    {
+      "label": "Material",
+      "value": "18/8 stainless steel"
+    },
+    {
+      "label": "Size",
+      "value": "Ø 78 × 265 mm"
+    },
+    {
+      "label": "Weight",
+      "value": "390 g"
+    },
+    {
+      "label": "MOQ",
+      "value": "500 pcs"
+    },
+    {
+      "label": "Lead time",
+      "value": "25 days"
+    }
+  ],
+  "cta": {
+    "headline": "Request a sample",
+    "detail": "sales@tidewren.example"
+  },
+  "music": {
+    "src": "../tidewren-bottle/assets/music.m4a",
+    "volume": 0.7,
+    "fadeIn": 1,
+    "fadeOut": 2
+  },
+  "cutout": true,
+  "voiceover": {
+    "engine": "auto",
+    "speed": 1,
+    "duck": 0.3,
+    "script": {
+      "outro": "Request a sample today.",
+      "gallery": false
+    }
+  },
+  "translations": {
+    "zh-CN": {
+      "name": "Trailflask 750 真空保温不锈钢水壶",
+      "tagline": "双层真空结构，户外一整天都够用",
+      "features": [
+        "双层真空保温",
+        "粉末喷涂防滑表面",
+        "宽口设计，可放冰块",
+        "支持定制 Logo 印刷"
+      ],
+      "specs": [
+        {
+          "label": "容量",
+          "value": "750 毫升"
+        },
+        {
+          "label": "材质",
+          "value": "18/8 不锈钢"
+        },
+        {
+          "label": "尺寸",
+          "value": "Ø 78 × 265 mm"
+        },
+        {
+          "label": "重量",
+          "value": "390 克"
+        },
+        {
+          "label": "起订量",
+          "value": "500 个"
+        },
+        {
+          "label": "交期",
+          "value": "25 天"
+        }
+      ],
+      "cta": {
+        "headline": "索取样品",
+        "detail": "sales@tidewren.example"
+      },
+      "images": {
+        "details": [
+          {
+            "caption": "带提环的防滑钢盖"
+          },
+          {
+            "caption": "硅胶密封圈，倒置不漏"
+          }
+        ]
+      },
+      "voiceover": {
+        "script": {
+          "outro": "欢迎索取样品。"
+        }
+      }
+    }
+  }
+}

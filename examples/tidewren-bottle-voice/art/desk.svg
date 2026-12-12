@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
+  <!-- A busy background for the cut-out example: a wall with a shelf, books and a plant, and a wooden desk. -->
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9cdb8"/><stop offset="1" stop-color="#b9a98f"/></linearGradient>
+    <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5a35"/><stop offset="1" stop-color="#5e3a20"/></linearGradient>
+    <linearGradient id="win" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eaf4fb"/><stop offset="1" stop-color="#a9c8dc"/></linearGradient>
+    <pattern id="grain" width="220" height="18" patternUnits="userSpaceOnUse"><path d="M0 9 Q55 3 110 9 T220 9" stroke="#4a2c17" stroke-opacity=".35" fill="none" stroke-width="2"/></pattern>
+    <radialGradient id="light" cx=".25" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></radialGradient>
+  </defs>
+  <rect width="1600" height="1200" fill="url(#wall)"/>
+  <g fill="#c4b59c" opacity=".55"><rect x="0" y="120" width="1600" height="6"/><rect x="0" y="330" width="1600" height="6"/><rect x="0" y="540" width="1600" height="6"/></g>
+  <rect x="80" y="90" width="420" height="520" rx="10" fill="#6d5a45"/>
+  <rect x="100" y="110" width="380" height="480" fill="url(#win)"/>
+  <path d="M100 110 L480 590" stroke="#ffffff" stroke-opacity=".5" stroke-width="40"/>
+  <rect x="285" y="110" width="10" height="480" fill="#6d5a45"/><rect x="100" y="345" width="380" height="10" fill="#6d5a45"/>
+  <rect x="980" y="300" width="560" height="22" fill="#5b3c25"/>
+  <g>
+    <rect x="1000" y="170" width="38" height="130" fill="#2f5d7c"/><rect x="1042" y="190" width="30" height="110" fill="#c0563b"/>
+    <rect x="1076" y="160" width="44" height="140" fill="#e2b13c"/><rect x="1124" y="200" width="26" height="100" fill="#3d7a4f"/>
+    <rect x="1154" y="182" width="40" height="118" fill="#7a3d6b"/><rect x="1200" y="230" width="130" height="34" fill="#d06b45" transform="rotate(-8 1265 247)"/>
+    <rect x="1210" y="262" width="150" height="38" fill="#2d4e66"/>
+  </g>
+  <g transform="translate(1420 300)">
+    <path d="M-50 0 L50 0 L38 -90 L-38 -90 Z" fill="#b5653b"/>
+    <g fill="#3f7d46"><ellipse cx="-30" cy="-150" rx="26" ry="70" transform="rotate(-25 -30 -150)"/><ellipse cx="10" cy="-170" rx="24" ry="80"/><ellipse cx="45" cy="-140" rx="24" ry="66" transform="rotate(30 45 -140)"/><ellipse cx="-60" cy="-110" rx="20" ry="50" transform="rotate(-55 -60 -110)"/></g>
+  </g>
+  <rect x="0" y="760" width="1600" height="440" fill="url(#desk)"/>
+  <rect x="0" y="760" width="1600" height="440" fill="url(#grain)"/>
+  <rect x="0" y="752" width="1600" height="14" fill="#9a6a43"/>
+  <g transform="rotate(-9 330 940)"><rect x="160" y="860" width="340" height="230" rx="8" fill="#f3efe6"/><g stroke="#9fb6c9" stroke-width="3"><line x1="190" y1="910" x2="470" y2="910"/><line x1="190" y1="950" x2="470" y2="950"/><line x1="190" y1="990" x2="470" y2="990"/><line x1="190" y1="1030" x2="420" y2="1030"/></g><rect x="160" y="860" width="26" height="230" fill="#c0563b"/></g>
+  <rect x="300" y="1080" width="260" height="14" rx="7" fill="#20303c" transform="rotate(12 430 1087)"/>
+  <g transform="translate(1390 930)"><ellipse cx="0" cy="150" rx="120" ry="24" fill="#000" opacity=".25"/><path d="M-95 0 L95 0 L85 150 Q0 170 -85 150 Z" fill="#e7e2d6"/><ellipse cx="0" cy="0" rx="95" ry="22" fill="#3b2416"/><path d="M95 30 Q160 40 150 90 Q140 130 88 120" stroke="#e7e2d6" stroke-width="22" fill="none"/></g>
+  <g fill="#e2b13c"><circle cx="1050" cy="1110" r="14"/><circle cx="1085" cy="1125" r="10"/></g>
+  <rect x="980" y="980" width="180" height="40" rx="6" fill="#2f5d7c" transform="rotate(-20 1070 1000)"/>
+  <rect width="1600" height="1200" fill="url(#light)"/>
+</svg>
