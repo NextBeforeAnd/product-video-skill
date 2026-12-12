@@ -18,6 +18,7 @@ import { detectShop, importShop } from "./shop.ts";
 import { readTable } from "./table.ts";
 import { serveView, writeView } from "./view.ts";
 import { qcLines, qcVideo, type QcResult } from "./quality.ts";
+import { fingerprint, readState, writeState } from "./state.ts";
 import { coverFromProject, coverFromVideo, previewProject, readMeta } from "./preview.ts";
 
 const VERSION: string = JSON.parse(
@@ -35,7 +36,7 @@ Usage:
                [--fps 30|60] [--resolution 1080p|1440p|4k] [--export gif,webm]
   opm make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
   opm import <products.csv|.xlsx|Shopify or WooCommerce export> [--out DIR] [--brand brand.json] [--offline] [--force]
-  opm batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--skip-check] [--generate-only]
+  opm batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--changed-only] [--skip-check] [--generate-only]
   opm check <project-dir> [--json]
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
@@ -462,7 +463,22 @@ async function batch(folder: string, values: Record<string, unknown>): Promise<b
     const log = parallel ? (l: string) => lines.push(l) : console.log;
     if (!parallel) console.log(`\n[${rows.length}/${items.length}] ${name}`);
     try {
-      const r = await makeOne(file, values, { outDir: path.join(out, name), kit, quiet: parallel, workers, log });
+      const dest = path.join(out, name);
+      let fp: string | undefined;
+      if (values["changed-only"]) {
+        const { items: loaded } = loadLangs(file, values, kit);
+        const opts = Object.fromEntries(Object.entries(values).filter(([k]) => !["jobs", "retry-failed", "changed-only", "out", "force"].includes(k)));
+        fp = fingerprint(loaded.map((x) => x.product), opts, VERSION, kit ? [kit, file] : [file]);
+        const saved = readState<BatchRow>(dest);
+        if (saved?.fingerprint === fp && saved.row.ok && saved.row.files.every((f) => existsSync(path.join(out, f)))) {
+          Object.assign(row, saved.row, { unchanged: true });
+          log(`= ${name}: unchanged since the last run, skipped`);
+          finished++;
+          if (parallel) console.log(`[${finished}/${items.length} done] = ${name} (unchanged)`);
+          return;
+        }
+      }
+      const r = await makeOne(file, fp ? { ...values, force: true } : values, { outDir: dest, kit, quiet: parallel, workers, log });
       row.ok = true;
       row.name = r.name;
       row.warnings = r.warnings;
@@ -473,6 +489,7 @@ async function batch(folder: string, values: Record<string, unknown>): Promise<b
       const vs = [...new Map(r.projects.map((g) => [g.version, g.duration])).entries()];
       if (vs.length > 1) row.versions = vs.map(([name, duration]) => ({ name, duration }));
       if (r.qc.length) row.quality = r.qc.flatMap((q) => q.findings.filter((f) => f.level !== "info").map((f) => `${path.relative(out, q.file)}: ${f.message}`));
+      if (fp) writeState(dest, { fingerprint: fp, row: { ...row, unchanged: undefined } });
     } catch (e) {
       if (e instanceof ValidationFailed) {
         row.warnings = e.result.warnings.map((w) => `${w.path}: ${w.message}`);
@@ -542,6 +559,7 @@ async function main(argv: string[]) {
       only: { type: "string" },
       jobs: { type: "string", short: "j" },
       "retry-failed": { type: "boolean" },
+      "changed-only": { type: "boolean" },
       offline: { type: "boolean" },
       port: { type: "string" },
       "no-serve": { type: "boolean" },
