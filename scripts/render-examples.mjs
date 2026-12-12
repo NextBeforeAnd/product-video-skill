@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Render the public examples to opm-out/examples/. Used to make the release demo videos.
 // Each example in 16:9, 9:16, 1:1 and 4:5, the bottle at 15 s and 60 s, the lamp in every style,
+// the v0.5 bottle (footage, variants, steps, box, size drawing, QR) in English and Chinese,
 // and the catalog table imported and batch-rendered with the instagram preset. Every MP4 gets a cover PNG.
 // Extra arguments (for example --quality draft) are passed to every `make`.
 import { spawnSync } from "node:child_process";
@@ -17,6 +18,8 @@ const make = (product, out, ...args) => opm("make", product, "--out", out, "--fo
 for (const name of ["tidewren-bottle", "brightquill-lamp", "tidewren-bottle-zh", "brightquill-lamp-ar"]) {
   make(`examples/${name}/product.json`, `opm-out/examples/${name}`, "--format", "all");
 }
+// --lang all writes opm-out/examples/tidewren-bottle-plus/<lang>/<format>.
+make("examples/tidewren-bottle-plus/product.json", "opm-out/examples/tidewren-bottle-plus", "--format", "all", "--lang", "all");
 for (const d of ["15", "60"]) {
   make("examples/tidewren-bottle/product.json", `opm-out/examples/tidewren-bottle-${d}s`, "--format", "landscape,portrait", "--duration", d);
 }

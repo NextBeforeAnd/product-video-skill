@@ -22,6 +22,13 @@ Rendering happens on your machine.
 - Add `"music"` only with a file the user supplied and has the right to use. Never download music.
 - Put 2-4 photos of the product from different angles in `images.gallery` if there are any,
   and close-up photos in `images.details`.
+- Use `"clips"` only for video files the user supplied, `"variants"` only when there is one photo per
+  color or model, `"dimensions"` only with sizes stated in the material (copied as written, never
+  converted), `"promo"` only for an offer the user states, and `cta.url` only for a link the user gives.
+- For several languages, write the user's own translations under `"translations"` and run with
+  `--lang all`. Do not machine-translate product facts unless the user asks you to, and say so if you do.
+- For a Shopify or WooCommerce export, run `opm import` on the file as it is, then read every generated
+  `product.json`: shorten or remove lines that do not suit a short video, and tell the user what you changed.
 - Run `opm validate` and fix every error before `opm make`.
 
 ## Claude Code
@@ -62,6 +69,11 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js preview out/x/landscape` | Still of every scene + contact sheet in seconds; look at it before rendering |
 | `node dist/cli.js make input/product.json --preset tiktok,listing` | Formats chosen by destination (9:16, 16:9, 1:1); a cover PNG next to each MP4 |
 | `node dist/cli.js batch products/ --out out/` | `make` for every `products/*/product.json`; writes `out/batch-report.md` |
+| `node dist/cli.js import products_export.csv --out products/` | Shopify or WooCommerce export to product folders; downloads the photos |
+| `node dist/cli.js make input/product.json --lang all` | One video per language in `translations` |
+| `node dist/cli.js make input/product.json --export gif,webm --fps 60` | GIF and WebM next to a 60 fps MP4 |
+| `node dist/cli.js batch products/ --jobs 2 --out out/` | Two products at a time; `--retry-failed` later reruns only the failures |
+| `node dist/cli.js make input/product.json --only preview` | Checks and contact sheets only, no video |
 
 If `check` (or the check inside `make`) reports text that does not fit, shorten that field in
 `product.json` and run again. Do not shrink the fonts or edit the templates.

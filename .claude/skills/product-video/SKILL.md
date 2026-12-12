@@ -1,6 +1,6 @@
 ---
 name: product-video
-description: Make a product video (16:9, 9:16 or 1:1 MP4) from product photos, specs, a logo and brand colors with this repository's CLI. Use when asked to turn product material into a video, fill in product.json, or render the examples.
+description: Make a product video (16:9, 9:16, 1:1 or 4:5 MP4) from product photos, specs, a logo and brand colors with this repository's CLI. Use when asked to turn product material into a video, fill in product.json, or render the examples.
 ---
 
 # Product video from product material
@@ -18,7 +18,12 @@ Work from the repository root. Build once with `npm install` (it also compiles `
    - English by default; set `"language"` to `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `fr`, `de`, `pt`, `ru` or `ar`
      (right to left) and write the text in that language. Keep numbers and units as given.
    - Only if the user asks: `"style"` (classic, minimal, industrial, premium), `"duration"`
-     (8-120 s, e.g. 15/30/60) and `"music"` (a file the user supplied; never download music).
+     (8-120 s, e.g. 15/30/60) and `"music"` (a file the user supplied; never download music;
+     `"beatSync": true` puts cuts on the beat).
+   - When the material has them: `"clips"` (the user's own video files), `"variants"` (one photo per
+     color or model), `"steps"`, `"box"` (contents list), `"dimensions"` (sizes exactly as written),
+     `"promo"` (only an offer the user states), `cta.url` (becomes a QR code), `brand.fonts` and
+     `brand.look`. Translations the user gives go under `"translations"`; then use `--lang all`.
 3. `node dist/cli.js validate <dir>/product.json` and fix every error. Read the warnings
    (low-resolution photos, dropped empty specs) and tell the user about them.
 4. `node dist/cli.js make <dir>/product.json --out <out> --format all`
@@ -33,9 +38,11 @@ Before a long render, `node dist/cli.js preview <out>/<format>` gives a contact 
 scene in seconds; look at it. For platforms, `--preset tiktok|reels|shorts|instagram|facebook|listing`
 picks the formats. Each MP4 gets a `-cover.png` for thumbnails.
 
-For a spreadsheet of products, run `node dist/cli.js import <table.csv|.xlsx> --brand <brand.json> --out <folder>`
+For a Shopify or WooCommerce export, `import` reads it as is and downloads the photos; read every
+generated `product.json` before rendering. For a spreadsheet of products, run `node dist/cli.js import <table.csv|.xlsx> --brand <brand.json> --out <folder>`
 (one row per product, `spec: Label` columns, empty cells are left out). For a folder of products (`<folder>/<name>/product.json`), validate each, then run
-`node dist/cli.js batch <folder> --out <out>` and summarize `<out>/batch-report.md`.
+`node dist/cli.js batch <folder> --out <out>` (add `--jobs 2` on a 4+ core machine) and summarize
+`<out>/batch-report.md`; after fixing failures, rerun with `--retry-failed`.
 
 The editable projects are in `<out>/<format>/`; after hand edits run
 `node dist/cli.js check <out>/<format>` and `node dist/cli.js render <out>/<format>`.

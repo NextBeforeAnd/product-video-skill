@@ -58,6 +58,47 @@
             }
           },
           "additionalProperties": false
+        },
+        "fonts": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Your own font files (.woff2, .woff, .ttf, .otf). Check the font license allows video use.",
+          "properties": {
+            "heading": {
+              "type": "string",
+              "description": "Names, titles, numbers, call to action."
+            },
+            "body": {
+              "type": "string",
+              "description": "All other text."
+            }
+          }
+        },
+        "look": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60,
+              "description": "Corner radius of cards, px."
+            },
+            "shadow": {
+              "enum": [
+                "none",
+                "soft",
+                "strong"
+              ]
+            },
+            "motion": {
+              "enum": [
+                "calm",
+                "normal",
+                "lively"
+              ]
+            }
+          }
         }
       }
     },
@@ -153,6 +194,12 @@
           "type": "string",
           "maxLength": 80,
           "description": "For example a website or email. Only shown if you provide it."
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^(https?://|mailto:|tel:)",
+          "description": "Shown as a QR code on the closing scene."
         }
       }
     },
@@ -162,10 +209,15 @@
       "items": {
         "enum": [
           "intro",
+          "clips",
           "gallery",
+          "variants",
           "detail",
+          "dimensions",
           "specs",
           "features",
+          "steps",
+          "box",
           "outro"
         ]
       },
@@ -194,23 +246,43 @@
       "properties": {
         "sku": {
           "type": "string",
-          "maxLength": 24
+          "maxLength": 32
         },
         "gallery": {
           "type": "string",
-          "maxLength": 24
+          "maxLength": 32
         },
         "closeUp": {
           "type": "string",
-          "maxLength": 24
+          "maxLength": 32
         },
         "specs": {
           "type": "string",
-          "maxLength": 24
+          "maxLength": 32
         },
         "features": {
           "type": "string",
-          "maxLength": 24
+          "maxLength": 32
+        },
+        "variants": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "steps": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "box": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dimensions": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "scan": {
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -272,6 +344,11 @@
               "minimum": 0,
               "maximum": 10,
               "default": 2
+            },
+            "beatSync": {
+              "type": "boolean",
+              "default": false,
+              "description": "Move scene cuts onto the beat of the music."
             }
           }
         }
@@ -280,6 +357,222 @@
     "brandKit": {
       "type": "string",
       "description": "Path to a shared brand.json (brand, style, language, labels, music, duration, cta, shots). Values in this file win over the kit; brand colors merge one by one."
+    },
+    "clips": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "Your own video clips, one full-frame scene each.",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "src"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "src": {
+                "type": "string",
+                "description": "Path to .mp4, .mov, .m4v, .webm or .mkv"
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 1.5
+              },
+              "caption": {
+                "type": "string",
+                "maxLength": 70
+              },
+              "sound": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        ]
+      }
+    },
+    "variants": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "image",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 40
+          }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 4,
+      "items": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 80
+          },
+          {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "image": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "box": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "minItems": 1,
+              "maxItems": 8
+            },
+            "image": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "width"
+          ]
+        },
+        {
+          "required": [
+            "height"
+          ]
+        }
+      ],
+      "properties": {
+        "width": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "height": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "depth": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "weight": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "image": {
+          "type": "string",
+          "description": "Straight front view; default: images.hero"
+        }
+      }
+    },
+    "promo": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 16
+        },
+        {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "detail": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        }
+      ],
+      "description": "Only offers you actually make."
+    },
+    "translations": {
+      "type": "object",
+      "description": "Text in other languages, keyed by language. Only text: images, numbers and settings come from the product.",
+      "propertyNames": {
+        "enum": [
+          "en",
+          "zh-CN",
+          "zh-TW",
+          "ja",
+          "ko",
+          "es",
+          "fr",
+          "de",
+          "pt",
+          "ru",
+          "ar"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
     }
   },
   "$defs": {

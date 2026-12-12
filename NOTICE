@@ -53,16 +53,28 @@ fflate (npm: fflate 0.8.4)
   Reads .xlsx spreadsheets for `opm import`. MIT License,
   Copyright (c) Arjun Barrett. https://github.com/101arrowz/fflate
 
+qrcode-generator (npm: qrcode-generator 2.0.4)
+  Makes the QR code for cta.url. MIT License, Copyright (c) 2009 Kazuhiko Arase.
+  https://github.com/kazuhikoarase/qrcode-generator
+  The word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+
 Puppeteer (npm: puppeteer-core 25.19.0)
   Measures text boxes in Chrome for `opm check`. Apache License 2.0.
   https://github.com/puppeteer/puppeteer
 
 Example assets
 --------------
-Everything under examples/ (product drawings, logos, product data, and the
+Exception: examples/tidewren-bottle-plus/fonts/PlayfairDisplay-700.woff2 is
+Playfair Display by Claus Eggers Sørensen (from npm @fontsource/playfair-display
+5.3.1), SIL Open Font License 1.1; the license is next to it in
+OFL-playfair-display.txt. It is included only as an example brand font.
+
+Everything else under examples/ (product drawings, logos, product data, and the
 music loop examples/tidewren-bottle/assets/music.m4a, synthesized from code by
 scripts/make-demo-music.mjs without samples) was created for this repository.
-The test photos in tests/fixtures/photos were made from these drawings.
+The test photos in tests/fixtures/photos, the footage clip
+examples/tidewren-bottle-plus/assets/bottle-turn.mp4 and the recolored bottles
+next to it were made from these drawings with FFmpeg.
 The brands "Tidewren" and "Brightquill", their products and all specifications
 are fictional. The drawings and music are released under the same Apache
 License 2.0 as the source code. Text in the logos and drawings uses Inter

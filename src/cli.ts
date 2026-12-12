@@ -14,6 +14,8 @@ import { exportVideo, EXPORT_FORMATS, type ExportFormat } from "./export.ts";
 import { measureFit } from "./fit.ts";
 import { PRESETS } from "./presets.ts";
 import { importTable } from "./import.ts";
+import { detectShop, importShop } from "./shop.ts";
+import { readTable } from "./table.ts";
 import { coverFromProject, coverFromVideo, previewProject, readMeta } from "./preview.ts";
 
 const VERSION: string = JSON.parse(
@@ -26,10 +28,12 @@ Usage:
   opm validate <product.json>
   opm generate <product.json> [--out DIR] [--format landscape|portrait|square|feed|both|all] [--preset NAME] [--shots a,b,c]
                [--duration 15|30|60] [--style classic|minimal|industrial|premium] [--force]
+               [--lang en,zh-CN|all] [--fps 30|60]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
-  opm make <product.json> [generate options] [--quality standard] [--skip-check]
-  opm import <products.csv|.xlsx> [--out DIR] [--brand brand.json] [--force]
-  opm batch <folder> [--out DIR] [generate options] [--quality standard] [--skip-check] [--generate-only]
+               [--fps 30|60] [--resolution 1080p|1440p|4k] [--export gif,webm]
+  opm make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
+  opm import <products.csv|.xlsx|Shopify or WooCommerce export> [--out DIR] [--brand brand.json] [--offline] [--force]
+  opm batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--skip-check] [--generate-only]
   opm check <project-dir> [--json]
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
@@ -42,7 +46,8 @@ Commands:
   generate   Write editable HyperFrames project folder(s). Several formats write DIR/<format> each.
   render     Render a generated project folder to MP4 (default: <project-dir>.mp4).
   make       validate + generate + check + render in one step.
-  import     Turn a product table (one product per row) into a folder per product with a product.json.
+  import     Turn a product table (one product per row), or a Shopify or WooCommerce product export,
+             into a folder per product with a product.json. Shop photos are downloaded (--offline: not).
   batch      Run make for every <folder>/*/product.json. Keeps going after a failure and writes
              batch-report.json and batch-report.md to the output folder.
   check      Layout, text overflow, safe-area and contrast check of a generated project. Exit code 1 on errors.
@@ -52,12 +57,15 @@ Commands:
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
 
-Shots: ${SHOT_IDS.join(", ")} (longer --duration adds one spotlight scene per feature)
+Shots: ${SHOT_IDS.join(", ")}
+       (clips: one scene per video clip; longer --duration adds one spotlight scene per feature)
 Styles: ${STYLE_IDS.map((id) => `${id} (${STYLES[id].description})`).join("\n        ")}
 Languages: ${LANGUAGES.join(", ")}
 Formats: landscape (16:9), portrait (9:16), square (1:1), feed (4:5)
 Presets: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.note})`).join("\n         ")}
 --duration: ${MIN_DURATION}-${MAX_DURATION} seconds; shots are dropped or added and stretched to fit.
+Render options: --quality draft|standard|high, --resolution 1080p|1440p|4k (not 4:5), --export gif,webm
+--lang: languages from product.json "translations" (all = every one); one project per language.
 Renders with hyperframes@${HYPERFRAMES_VERSION} on this machine. No account or API key needed.`;
 
 const STARTER = {
@@ -232,8 +240,8 @@ function resolutionFor(v: unknown, f: Format): string | undefined {
   if (v === undefined || v === "1080p") return undefined;
   const scale = v === "4k" ? 2 : v === "1440p" ? 4 / 3 : undefined;
   if (!scale) fail(`--resolution must be 1080p, 1440p or 4k`);
-  const { width, height } = FORMATS[f];
-  if (f === "feed") return `${Math.round(width * scale)}x${Math.round(height * scale)}`;
+  // HyperFrames has no 4:5 preset above 1080p.
+  if (f === "feed") throw new OpmError(`--resolution ${v} is not available for 4:5 (feed); render 4:5 at 1080p (1080x1350)`);
   return `${f}-${v}`;
 }
 
@@ -260,7 +268,13 @@ function checkOptions(values: Record<string, unknown>) {
   parseShots(values.shots as string | undefined);
   parseQuality(values.quality as string | undefined);
   parseFps(values.fps);
-  resolutionFor(values.resolution, "landscape");
+  for (const f of parseFormats(values.format as string | undefined, values.preset as string | undefined)) {
+    try {
+      resolutionFor(values.resolution, f);
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
   parseExports(values.export);
   parseOnly(values.only);
 }
@@ -470,6 +484,7 @@ async function main(argv: string[]) {
       only: { type: "string" },
       jobs: { type: "string", short: "j" },
       "retry-failed": { type: "boolean" },
+      offline: { type: "boolean" },
       quality: { type: "string", short: "q" },
       force: { type: "boolean" },
       json: { type: "boolean" },
@@ -526,7 +541,10 @@ async function main(argv: string[]) {
     }
     case "import": {
       if (!arg) fail("missing <table> argument (.csv, .tsv or .xlsx)");
-      const r = importTable(arg, { outDir: values.out as string | undefined, brandKit: values.brand as string | undefined, force: Boolean(values.force) });
+      const shop = detectShop(readTable(path.resolve(arg))[0] ?? []);
+      if (shop) console.log(`${shop === "shopify" ? "Shopify" : "WooCommerce"} product export${values.offline ? "" : "; downloading product images"}`);
+      const io = { outDir: values.out as string | undefined, brandKit: values.brand as string | undefined, force: Boolean(values.force) };
+      const r = shop ? await importShop(arg, { ...io, offline: Boolean(values.offline) }) : importTable(arg, io);
       for (const p of r.products) {
         console.log(`✓ row ${p.row}: ${path.relative(process.cwd(), p.file)}  "${p.name}"`);
         for (const w of p.warnings) console.log(`  note: ${w}`);

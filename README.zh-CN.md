@@ -11,6 +11,10 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **背景音乐：** 可选，用你自己提供的音乐文件，自动淡入淡出并对齐视频时长。
 - **批量生成：** 导入产品表格（CSV 或 Excel），共用一份品牌设置，一条命令渲染整个产品目录。
 - **各种产品图都能用：** 透明背景的抠图 PNG 直接放在画面上；纯白或纯灰背景拍的产品图会自动裁掉多余边距，放在同色卡片上展示。
+- **自己拍的视频和更多镜头：** 可以放入你自己拍的产品短视频，还有多款颜色/型号并排、使用步骤、包装清单、尺寸标注图、促销角标，以及结尾页的二维码。
+- **一份数据，多种语言：** 在 `product.json` 里写好各语言文案，每种语言各出一版视频。支持品牌自己的字体、圆角、阴影和动效节奏。
+- **电商后台导出表：** Shopify 或 WooCommerce 导出的商品表可以直接导入，自动下载商品图。
+- **导出：** 除 MP4 外还可导出 GIF 和 WebM，支持 60 fps、1440p 和 4K，镜头切换可以对齐音乐节拍，批量渲染可以并行，失败的产品可以单独重跑。
 - **本地运行。** 不需要账号、订阅或 AI API Key。直接使用你的真实产品图，不会重新生成产品。
 
 | 16:9 | 9:16 |
@@ -24,6 +28,10 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 风格预设（`minimal` 简约、`industrial` 工业、`premium` 高端；同一产品和图片，未设置品牌色）：
 
 ![三种风格预设](docs/images/styles.jpg)
+
+v0.5 新镜头（`examples/tidewren-bottle-plus`）：自己拍的视频、多款并排、尺寸标注、使用步骤、包装清单，以及结尾的二维码：
+
+![v0.5 新镜头，16:9](docs/images/plus-landscape.jpg)
 
 阿拉伯文，从右到左（`examples/brightquill-lamp-ar`）：
 
@@ -103,8 +111,11 @@ node dist/cli.js make my-product/product.json --out out/my-product
 - `"duration"`：目标时长（秒），8 到 120，见[时长](#时长)。
 - `"music"`：背景音乐，例如 `{"src": "assets/music.mp3", "volume": 0.8, "fadeIn": 1, "fadeOut": 2, "start": 0}`，或直接写 `"assets/music.mp3"`，见[背景音乐](#背景音乐)。
 - `"brandKit"`：共用的 `brand.json` 路径，见[品牌设置](#品牌设置)。
-- `"labels"`：替换固定标题，例如 `{"features": "客户为什么选它", "gallery": "多种颜色"}`。可用的键：`sku`、`gallery`、`closeUp`、`specs`、`features`。
-- `images.gallery`：2 到 4 张不同角度的产品图，用于多角度展示镜头。完整字段见 [`schema/product.schema.json`](schema/product.schema.json)，VS Code 等编辑器可以用它自动补全。
+- `"labels"`：替换固定标题，例如 `{"features": "客户为什么选它", "gallery": "多种颜色"}`。可用的键：`sku`、`gallery`、`closeUp`、`specs`、`features`、`variants`、`steps`、`box`、`dimensions`、`scan`。
+- `images.gallery`：2 到 4 张不同角度的产品图，用于多角度展示镜头。
+- `"clips"`、`"variants"`、`"steps"`、`"box"`、`"dimensions"`、`"promo"` 和 `cta.url`：见[更多镜头](#更多镜头)。
+- `brand.fonts` 和 `brand.look`：见[品牌字体和细调](#品牌字体和细调)。`"translations"`：见[多语言](#多语言)。
+- 完整字段见 [`schema/product.schema.json`](schema/product.schema.json)，VS Code 等编辑器可以用它自动补全。
 
 视频文字用英文时 `language` 不用填；做中文视频时设为 `"zh-CN"`，产品名、卖点和规格直接用中文填写。其他语言同理。
 
@@ -116,14 +127,19 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 | 镜头 | 时长 | 内容 | 需要的字段 |
 | --- | --- | --- | --- |
-| `intro` 产品开场 | 3.5 秒 | Logo、SKU、产品名、副标题、主图 | `name`、`images.hero` |
+| `intro` 产品开场 | 3.5 秒 | Logo、SKU、产品名、副标题、主图、促销角标 | `name`、`images.hero` |
 | `gallery` 多角度展示 | 4.5 秒 | 2 到 4 张产品图依次展示 | `images.gallery` |
 | `detail` 细节特写 | 4 秒 | 1 到 2 张特写图和说明 | `images.details` |
 | `specs` 规格卡 | 4.5 秒 | 产品旁边的规格表 | `specs` |
 | `features` 卖点卡 | 4.5 秒 | 最多 4 张卖点卡片 | `features` |
-| `outro` 品牌收尾 | 3.5 秒 | Logo、产品名、行动号召 | — |
+| `outro` 品牌收尾 | 3.5 秒 | Logo、产品名、行动号召、二维码 | — |
+| `clips` 视频片段 | 每段 4.5 秒 | 你自己拍的视频，铺满画面，可加一行字幕 | `clips` |
+| `variants` 多款可选 | 4.5 秒 | 2 到 4 款颜色或型号并排（竖版依次展示） | `variants` |
+| `dimensions` 尺寸标注 | 4.5 秒 | 产品图加尺寸线，以及尺寸和重量 | `dimensions` |
+| `steps` 使用步骤 | 5 秒 | 2 到 4 个带编号的步骤，每步可配一张图 | `steps` |
+| `box` 包装清单 | 4 秒 | 产品图旁边的包装内容清单 | `box` |
 
-六个镜头全有时视频为 24.5 秒，不含多角度展示时为 20 秒。没有数据的镜头会自动跳过（没有多角度图、特写图和规格时是 11.5 秒）。可以用 `--shots intro,features,outro` 或 `product.json` 里的 `"shots"` 数组指定镜头和顺序。
+镜头顺序：intro、clips、gallery、variants、detail、dimensions、specs、features、steps、box、outro。原有六个镜头全有时视频为 24.5 秒，不含多角度展示时为 20 秒。没有数据的镜头会自动跳过（没有多角度图、特写图和规格时是 11.5 秒）。可以用 `--shots intro,features,outro` 或 `product.json` 里的 `"shots"` 数组指定镜头和顺序。
 
 横版、竖版和方形版各自单独编排，不是互相裁切。竖版里所有文字都放在 TikTok、Instagram Reels 和 YouTube Shorts 按钮不会遮挡的区域内，产品图放在文字下方。产品图始终完整缩放显示（`object-fit: contain`），不会为了铺满而裁切。
 
@@ -133,7 +149,7 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 不填 `duration` 时，每个镜头用上表的时长。在 `product.json` 里写 `"duration": 30`（或命令行加 `--duration 30`），视频就是这个长度：
 
-- **目标较短时**按这个顺序去掉镜头，直到剩下的放得下：多角度展示、细节特写、规格、卖点。开场和结尾始终保留。如果你用 `shots` 自己指定了镜头，就不会去掉任何一个。
+- **目标较短时**按这个顺序去掉镜头，直到剩下的放得下：多角度展示、包装清单、尺寸标注、使用步骤、多款可选、细节特写、视频片段、规格、卖点。开场和结尾始终保留。如果你用 `shots` 自己指定了镜头，就不会去掉任何一个。
 - **目标较长时**在卖点卡片后面为每条卖点加一个"卖点特写"镜头：产品图旁边放一条大号、带编号的卖点。
 - 之后每个镜头在各自的上下限内拉长或缩短，使总时长正好等于目标。如果素材不够（例如只有两个镜头的产品要 60 秒），视频会做到素材允许的最长，`generate` 会提示。
 
@@ -154,15 +170,75 @@ node dist/cli.js make my-product/product.json --out out/my-product
 
 使用你自己有权使用的音乐文件（`.mp3`、`.m4a`、`.aac`、`.wav` 或 `.ogg`）。从文件的第 `start` 秒开始播放，音量为 `volume`（0 到 2，默认 0.8），开头用 `fadeIn` 秒淡入（默认 1），在视频结尾前用 `fadeOut` 秒淡出（默认 2）。音乐比视频短时，会用 FFmpeg 循环补满；比视频长时，在视频结束处截断。不做配音。
 
+写 `"beatSync": true` 时，会用 FFmpeg 检测音乐的速度和节拍，把每个镜头切换点移到最近的节拍上（最多移动 0.45 秒），前提是前后两个镜头都还在各自的时长范围内；总时长不变。`generate` 会报告检测到的 BPM 以及有多少个切换点落在节拍上。没有稳定节奏的音乐会保持原计划，并给出提示。鼓点或音符起音清楚的音乐检测效果最好。
+
+### 更多镜头
+
+```json
+{
+  "clips": [{ "src": "assets/pour.mp4", "start": 2, "duration": 4, "caption": "倒水不滴漏", "sound": false }],
+  "variants": [
+    { "image": "assets/teal.png", "name": "湖蓝" },
+    { "image": "assets/sand.png", "name": "沙色", "note": "哑光表面" }
+  ],
+  "steps": ["装入冰块和水", "拧紧壶盖直到密封圈压紧", "把提环扣在背包上"],
+  "box": { "items": ["水壶", "钢盖", "备用密封圈"], "image": "assets/box.png" },
+  "dimensions": { "width": "直径 78 mm", "height": "265 mm", "depth": "78 mm", "weight": "390 g", "image": "assets/front.png" },
+  "promo": { "text": "八五折", "detail": "展会订单专享" },
+  "cta": { "headline": "申请样品", "detail": "sales@tidewren.example", "url": "https://tidewren.example/trailflask" }
+}
+```
+
+- **`clips`**（最多 3 段）：你自己拍的视频（`.mp4`、`.mov`、`.m4v`、`.webm` 或 `.mkv`）。每段是一个铺满画面的镜头，按画幅从中心裁切，所以拍摄时请让产品在画面中间。`start` 是从文件第几秒开始，`duration` 限制最多用多长（视频片段镜头不会比你给的素材长，最长 8 秒）。片段会用 FFmpeg 转成 H.264 放进工程；默认去掉原声，写 `"sound": true` 才保留。字幕放在实色底板上，任何画面上都看得清。
+- **`variants`**（2 到 4 款）：每款一张图和一个名称，可加一句简短说明。各款的拍摄角度和构图请保持一致。
+- **`steps`**（2 到 4 步）：直接写文字，或写成 `{"text": ..., "image": ...}`。要么每一步都配图，要么都不配。横版且每步有图时分栏展示；其他情况是编号列表，旁边显示当前步骤的图（没有则显示主图）。
+- **`box`**：最多 8 项，可配一张图（默认用主图）。
+- **`dimensions`**：必须有 `width` 和/或 `height`，可选 `depth`、`weight`，带单位的文字。尺寸图会从图片的透明或纯色背景测出产品的边缘，沿边缘画尺寸线，所以请用正面平视图（`image`，默认用主图）。工具不做任何换算，数值按你写的原样显示。竖版的数值列在上方安全区内，尺寸线上不标文字。
+- **`promo`**：一个简短角标（`text` 最多 16 个字符，`detail` 最多 40 个），出现在开场和结尾。只写你确实提供的优惠。
+- **`cta.url`**：网址、`mailto:` 或 `tel:` 链接，会在结尾页生成二维码（本地生成，不经过任何服务），并配一行对应语言的"扫码了解更多"（`labels.scan`）。发布前请用手机扫一下渲染好的视频。
+
+### 品牌字体和细调
+
+```json
+"brand": {
+  "fonts": { "heading": "fonts/Brand-Bold.woff2", "body": "fonts/Brand-Regular.woff2" },
+  "look": { "radius": 12, "shadow": "soft", "motion": "calm" }
+}
+```
+
+- `fonts.heading` 用于产品名、标题、数字和行动号召，`fonts.body` 用于其余文字。支持 `.woff2`、`.woff`、`.ttf` 或 `.otf`，文件原样复制进工程，请确认字体许可允许用于视频。字体里没有的字符（例如纯拉丁字体里的中文）会回退到内置的 Noto 字体。
+- `look.radius`：卡片和产品图卡片的圆角（0 到 60 像素）。`look.shadow`：`none`、`soft`（风格默认）或 `strong`。`look.motion`：`calm`（慢 25%）、`normal` 或 `lively`（快 20%），在风格自身节奏上叠加。
+
+这两项都可以写在品牌设置里。
+
+### 多语言
+
+产品只写一次，其他语言的文字写在 `translations` 下：
+
+```json
+"language": "en",
+"translations": {
+  "zh-CN": {
+    "name": "Trailflask 750 真空保温不锈钢水壶",
+    "features": ["双层真空保温", "宽口径，可放冰块"],
+    "specs": [{ "label": "容量" }, { "label": "材质", "value": "18/8 不锈钢" }],
+    "images": { "details": [{ "caption": "带提环的防滑钢盖" }] },
+    "cta": { "headline": "申请样品" }
+  }
+}
+```
+
+翻译里只放文字。对象列表（`specs`、`images.details`、`variants`、`steps`、`clips`）按顺序逐项合并，所以可以只翻译规格名称，数值和所有图片路径都沿用产品里的；文字列表（`features`、`box.items`）整体替换。`--lang zh-CN` 生成中文版，`--lang en,zh-CN` 或 `--lang all` 每种语言各生成一版，放在 `<out>/<语言>/` 下。翻译由你提供，工具不做机器翻译。
+
 ## 命令
 
 ```
 node dist/cli.js validate <product.json>
 node dist/cli.js generate <product.json> [--out DIR] [--format 画幅] [--shots a,b,c] [--duration 秒数] [--style 风格] [--force]
 node dist/cli.js render <工程目录> [-o FILE.mp4] [--quality draft|standard|high]
-node dist/cli.js make <product.json> [generate 的选项] [--quality standard] [--skip-check]
-node dist/cli.js import <products.csv|products.xlsx> [--out DIR] [--brand brand.json] [--force]
-node dist/cli.js batch <文件夹> [--out DIR] [generate 的选项] [--quality standard] [--skip-check] [--generate-only]
+node dist/cli.js make <product.json> [generate 的选项] [渲染选项] [--only cover|preview] [--skip-check]
+node dist/cli.js import <products.csv|products.xlsx|电商导出表> [--out DIR] [--brand brand.json] [--offline] [--force]
+node dist/cli.js batch <文件夹> [--out DIR] [generate 和渲染选项] [--jobs N] [--retry-failed] [--skip-check] [--generate-only]
 node dist/cli.js check <工程目录> [--json]
 node dist/cli.js preview <工程目录> [--out DIR]
 node dist/cli.js cover <工程目录> [-o FILE.png] [--at 秒数]
@@ -183,6 +259,13 @@ node dist/cli.js doctor
 
 尺寸依据各平台截至 2026 年 12 月公布的推荐规格（[汇总](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)）。预设只决定画幅，时长和风格仍按你的设置。
 
+generate 的选项还包括 `--lang`（见[多语言](#多语言)）和 `--fps 24|25|30|50|60`（默认 30）。渲染选项：
+
+- `--quality draft|standard|high`。
+- `--resolution 1080p|1440p|4k`：16:9、9:16 和 1:1 可以渲染成宽（或高）2560 或 3840 像素。布局不变，由 Chrome 用更高的像素密度绘制，所以文字和图形清晰；产品照片的清晰度取决于你提供的原图。4:5 只支持 1080p。
+- `--export gif,webm`：在 MP4 旁边再输出一个 GIF（12 fps，短边 540 像素，无声，用于不能放视频的地方）和一个 WebM（VP9 视频、Opus 音频）。
+- `--only cover` 或 `--only preview`（用于 `make` 和 `batch`）：检查工程后只输出封面图或预览拼图，不渲染视频。
+
 `make` 和 `render` 会在每个 MP4 旁边生成一张封面图（例如 `landscape-cover.png`）：取自开场镜头后段、产品名和产品图都已出现的一帧，原始分辨率，可用作商品页缩略图和视频封面。`cover` 不用渲染视频就能从工程生成同样的封面，`--at` 可以指定任意时间点。
 
 `preview` 几秒内为每个镜头生成一张静帧和一张总览图（`<工程>-preview/contact-sheet.jpg`），完整渲染前就能先检查文字和图片。
@@ -190,6 +273,8 @@ node dist/cli.js doctor
 `import` 把表格转成产品文件夹，见[表格导入](#表格导入)。
 
 `batch` 对 `<文件夹>/<名称>/product.json` 逐个执行 `make`，输出到 `<out>/<名称>/`。某个产品出错时会记录下来并跳过，其余产品照常处理。最后写出 `batch-report.json` 和 `batch-report.md`（每个产品的结果、时长、文件和提示），只要有产品失败就以退出码 1 结束。`--duration` 和 `--style` 对所有产品生效；不加则用各自 `product.json` 里的设置。如果文件夹里有 `brand.json`，它会作为所有没有单独指定品牌设置的产品的品牌设置。
+
+`--jobs 2` 同时渲染两个产品，CPU 在两者之间平分，每完成一个产品输出一行进度。在 4 核机器上渲染四个 9:16 产品（draft 质量），`--jobs 2` 用了 150 秒，逐个渲染用了 283 秒。并行越多占用内存越多（每个 Chrome 进程约 256 MB）。`--retry-failed` 读取 `--out` 里上一次的 `batch-report.json`，只重跑失败的产品（请先修好它们），并更新报告；请使用和第一次相同的选项。
 
 ### 表格导入
 
@@ -211,6 +296,23 @@ node dist/cli.js doctor
 ```bash
 node dist/cli.js import examples/catalog/products.csv --brand examples/catalog/brand.json --out catalog
 node dist/cli.js batch catalog --preset listing --out catalog-videos
+```
+
+### 电商导出表
+
+`import` 也能直接读取 Shopify（商品 > 导出，新版列名如 `URL handle`、`Product image URL` 和旧版列名如 `Handle`、`Image Src` 都支持）或 WooCommerce（商品 > 导出，自带的 CSV 导出器）导出的商品表，不需要改列名。它会根据列名自动识别，并且：
+
+- Shopify 按 handle 把多行合成一个产品，WooCommerce 的变体行不会单独当成产品；
+- 产品名取自标题（太长时在词边界截短并给出提示），副标题取自 SEO 描述或商品描述的第一句，卖点最多取描述里项目列表（`<li>`）的 4 条，HTML 标签会去掉；
+- 选项和属性变成规格（例如 `Color: Lagoon / Plum`），每个变体有自己图片的选项会变成"多款可选"镜头；
+- WooCommerce 的宽、高、长和重量（单位取自列名）变成尺寸标注，Shopify 的重量变成一行规格；
+- 商品图下载到 `<文件夹>/images/`。加 `--offline` 则不下载，只有网络图片的产品会被跳过并列出来。
+
+价格、库存、标签和 SEO 标题不会使用。渲染前请逐个看一下生成的 `product.json`：商品描述是为网页写的，哪些内容适合放进短视频只有你能判断。
+
+```bash
+node dist/cli.js import products_export.csv --brand brand.json --out shop
+node dist/cli.js batch shop --preset social --jobs 2 --out shop-videos
 ```
 
 ### 品牌设置
@@ -267,6 +369,7 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 - [`examples/brightquill-lamp`](examples/brightquill-lamp)：只换了 `product.json` 和图片做出的另一款产品。它没有多角度图，只有一张特写、三条卖点、没有副标题，"Certification" 规格为空，因此不会出现在视频里。
 - [`examples/tidewren-bottle-zh`](examples/tidewren-bottle-zh)：水壶的中文版。只新增了 `product.json`，图片直接用英文样例的。
 - [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar)：台灯的阿拉伯文版，从右到左排版，使用 `industrial` 风格且不设品牌色。
+- [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus)：用到 v0.5 的所有字段：一段视频片段（`assets/bottle-turn.mp4`，用 FFmpeg 从插画生成）、四种颜色（从插画改色得到）、尺寸标注、使用步骤、包装清单、促销角标、二维码、品牌标题字体（Playfair Display，SIL 开源字体许可，和许可证一起放在 `fonts/`）、更舒缓的动效、对齐节拍的音乐，以及一份中文翻译。
 - [`examples/catalog`](examples/catalog)：一家虚构经销商的产品表（`products.csv`）和品牌设置（`brand.json`），用于演示 `import` 和 `batch`。
 
 `npm run examples` 会把四个产品样例渲染成 16:9、9:16、1:1 和 4:5，另外渲染 15 秒和 60 秒版本、每种风格各一条以及产品目录样例，每条都带封面图。`scripts/rasterize-art.mjs` 可以从 `examples/*/art/` 里的 SVG 重新生成样例 PNG。
@@ -293,12 +396,15 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 ## 限制
 
 - 语言：只支持上面列出的十一种，暂不支持希伯来文、印地文、泰文和越南文。工具不翻译产品文字。
+- v0.5 新镜头在阿拉伯文下只用测试文字做过从右到左的版面检查，没有阿拉伯文样例。
 - 阿拉伯文、日文和韩文排版通过了自动布局测试，并人工看过画面，但没有请母语读者审阅。
 - 只能识别纯色背景（边缘是同一种颜色）的产品图，不用 AI 抠图。处理产品图需要 FFmpeg；没有 FFmpeg 时按原图使用。
 - Excel 只支持 `.xlsx`（不支持旧的 `.xls`），只读第一个工作表的单元格值。
-- 只有背景音乐：没有配音和音效，音乐也不会对齐镜头切换的节拍。
-- 四种风格预设、七种镜头。布局会根据文字量调整，但不是自由排版。
-- 输出为 1080p（1920x1080、1080x1920、1080x1080、1080x1350），30 fps。
+- 只有背景音乐：没有配音和音效。节拍对齐只移动镜头切换点，不改变镜头内部的动画。
+- 四种风格预设、十二种镜头。布局会根据文字量调整，但不是自由排版。
+- 视频片段按画幅从中心裁切，不会自动跟踪产品重新构图。片段至少要 1.5 秒。
+- 电商导入只读 Shopify 和 WooCommerce 导出的商品 CSV，不连接它们的 API，也不支持其他平台的导出表（其他平台请用通用列名）。不提供机器翻译。
+- 默认输出 1080p；16:9、9:16 和 1:1 最高可到 4K（4:5 固定 1080x1350），最高 60 fps。
 - 暂不做：在线服务、账号系统、在线剪辑器、配音、模板商城。
 
 ## 许可证
@@ -312,4 +418,6 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - [Noto Sans Arabic](https://github.com/notofonts/arabic)，作者 Google（SIL Open Font License 1.1），通过 npm 的 `@fontsource/noto-sans-arabic` 安装。
 - [Noto Sans JP、KR 和 TC](https://github.com/notofonts/noto-cjk)，作者 Google（SIL Open Font License 1.1），通过 npm 的 `@fontsource/noto-sans-jp`、`-kr` 和 `-tc` 安装。
 - [fflate](https://github.com/101arrowz/fflate)（MIT）在 `import` 时解压 `.xlsx` 文件。
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，作者 Kazuhiko Arase（MIT），用于生成二维码。QR Code 是 DENSO WAVE INCORPORATED 的注册商标。
+- [Playfair Display](https://github.com/clauseggers/Playfair)，作者 Claus Eggers Sørensen（SIL Open Font License 1.1），只作为示例品牌字体放在 `examples/tidewren-bottle-plus/fonts/`。
 - [Puppeteer](https://github.com/puppeteer/puppeteer)（Apache-2.0）在 `check` 时用 Chrome 测量文字。

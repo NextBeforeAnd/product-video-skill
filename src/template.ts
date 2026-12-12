@@ -129,7 +129,7 @@ function intro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
 }
 
 function promoBadge(pr: NonNullable<Product["promo"]>, cls: string): string {
-  return `<div class="promo ${cls}">${fit("div", "promo-text", pr.text, cls === "promo-sticker" ? 54 : 44, 28, 1, 1.05)}${pr.detail ? fit("div", "promo-detail", pr.detail, cls === "promo-sticker" ? 26 : 28, 22, 2, 1.15) : ""}</div>`;
+  return `<div class="promo ${cls}">${fit("div", "promo-text", pr.text, cls === "promo-sticker" ? 54 : 44, 28, 1, 1.05)}${pr.detail ? fit("div", "promo-detail", pr.detail, cls === "promo-sticker" ? 26 : 28, 22, cls === "promo-sticker" ? 3 : 2, 1.15) : ""}</div>`;
 }
 
 function detail(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
@@ -237,7 +237,7 @@ function outro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
     <div class="outro-copy${qr ? " has-qr" : ""}">
       ${logoBlock(p, a, "outro-logo")}
       ${fit("h2", "outro-name", p.name, by(f, 50, 44, 44), 30, 2, 1.15)}
-      ${p.promo ? promoBadge(p.promo, "promo-inline") : ""}
+      ${p.promo && f !== "portrait" ? promoBadge(p.promo, "promo-inline") : ""}
       ${p.cta ? `<div class="cta">${fit("div", "cta-headline", p.cta.headline, by(f, 40, 36, 36), 28, 2, 1.2)}</div>` : ""}
       ${p.cta?.detail ? fit("div", "cta-detail", p.cta.detail, by(f, 34, 30, 30), 28, 2, 1.25) : ""}
       ${qr && !L ? scan : ""}
@@ -366,7 +366,7 @@ function variants(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const cards = vs
     .map(
       (v, i) => `<figure class="variant-card"><div class="variant-photo${onCard(a, srcs[i] ?? "")}"><img class="product-img" src="${esc(srcs[i] ?? "")}" alt="${esc(v.name)}" /></div>
-        <figcaption class="variant-copy">${fit("div", "variant-name", v.name, by(f, 40, 40, n > 2 ? 30 : 36), 26, 1, 1.15)}${v.note ? fit("div", "variant-note", v.note, by(f, 28, 28, 24), 22, 2, 1.2) : ""}</figcaption></figure>`,
+        <figcaption class="variant-copy">${fit("div", "variant-name", v.name, by(f, 40, 40, n > 2 ? 30 : 36), 24, 2, 1.15)}${v.note ? fit("div", "variant-note", v.note, by(f, 28, 28, 24), 22, 2, 1.2) : ""}</figcaption></figure>`,
     )
     .join("");
   const html = `${head}
@@ -433,13 +433,13 @@ function box(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const items = p.box?.items ?? [];
   const n = items.length;
   const src = a.box ?? a.hero;
-  const max = by(f, n > 5 ? 32 : 38, n > 5 ? 30 : 34, n > 5 ? 26 : 30);
+  const max = by(f, n > 5 ? 34 : 38, n > 5 ? 30 : 34, n > 5 ? 28 : 30);
   const html = `
     <div class="hero-frame box-hero"><div class="halo"></div><div class="floor"></div><img class="product-img${onCard(a, src)}" src="${esc(src)}" alt="${esc(p.name)}" /></div>
     <div class="box-panel">
       <div class="eyebrow">${esc(p.labels.box)}</div>
       ${fit("h2", "head-name", p.name, by(f, 44, 40, 34), 28, 2, 1.14)}
-      <ul class="box-list count-${n}${f === "landscape" && n > 5 ? " two-col" : ""}">${items.map((it) => `<li class="box-item"><span class="tick"></span>${fit("span", "box-text", it, max, 24, 1, 1.2)}</li>`).join("")}</ul>
+      <ul class="box-list count-${n}">${items.map((it) => `<li class="box-item"><span class="tick"></span>${fit("span", "box-text", it, max, 24, 1, 1.2)}</li>`).join("")}</ul>
     </div>`;
   const motion = [
     `tl.fromTo(S+" .halo",{opacity:0,scale:0.75},{opacity:1,scale:1,duration:1,ease:"power3.out"},T)`,
@@ -674,7 +674,7 @@ function baseCss(p: Product, f: Format, families: string[]): string {
       /* Promo badge */
       .promo { background: var(--accent); color: var(--on-accent); display: flex; flex-direction: column; gap: 4px; }
       .promo-text { font-weight: 900; letter-spacing: -0.01em; }
-      .promo-sticker { position: absolute; width: 230px; height: 230px; border-radius: 50%; padding: 30px; align-items: center; justify-content: center; text-align: center; box-shadow: 0 20px 40px ${rgba(shadow, dark ? 0.45 : 0.18)}; }
+      .promo-sticker { position: absolute; width: 290px; border-radius: 24px; padding: 22px 26px; align-items: center; justify-content: center; text-align: center; box-shadow: 0 20px 40px ${rgba(shadow, dark ? 0.45 : 0.18)}; }
       .promo-sticker .fit { width: 100%; }
       .promo-inline { align-self: flex-start; border-radius: 14px; padding: 12px 26px; max-width: 100%; }
       .outro-copy .promo-inline { align-self: center; }
@@ -742,7 +742,7 @@ function landscapeCss(): string {
       .box-hero { left: 80px; top: 120px; width: 800px; height: 840px; }
       .box-panel { left: 940px; top: 0; height: 1080px; width: 860px; justify-content: center; }
       .dims-head { left: 1200px; top: 0; height: 1080px; width: 600px; justify-content: center; }
-      .promo-sticker { left: 1580px; top: 110px; }
+      .promo-sticker { left: 1520px; top: 110px; }
       .outro-copy.has-qr { left: 120px; width: 1180px; }
       .outro-qr { left: 1420px; top: 300px; width: 360px; }
 `;
@@ -790,7 +790,7 @@ function squareCss(): string {
       .dims-head { left: 70px; top: 60px; width: 940px; }
       .dims-head .dim-list { flex-direction: row; flex-wrap: wrap; gap: 12px 40px; margin-top: 0; }
       .dims-head .dim-row { width: 320px; }
-      .promo-sticker { left: 800px; top: 460px; width: 200px; height: 200px; padding: 26px; }
+      .promo-sticker { left: 770px; top: 600px; width: 260px; padding: 18px 20px; }
       .outro-copy.has-qr { left: 60px; width: 620px; }
       .outro-qr { left: 720px; top: 330px; width: 300px; }
 `;
@@ -823,10 +823,10 @@ function feedCss(): string {
       .step-list { left: 70px; top: 270px; width: 940px; height: auto; justify-content: flex-start; }
       .step-hero { left: 190px; top: 690px; width: 700px; height: 610px; }
       .box-panel { left: 70px; top: 70px; width: 940px; height: auto; justify-content: flex-start; }
-      .box-list { grid-template-columns: 1fr 1fr; }
-      .box-hero { left: 190px; top: 560px; width: 700px; height: 740px; }
+      .box-list { gap: 10px; }
+      .box-hero { left: 240px; top: 760px; width: 600px; height: 540px; }
       .dims-head { top: 70px; }
-      .promo-sticker { left: 790px; top: 600px; }
+      .promo-sticker { left: 760px; top: 600px; width: 270px; }
       .outro-copy.has-qr { left: 80px; width: 920px; top: 90px; height: 600px; }
       .outro-qr { left: 370px; top: 760px; width: 340px; }
 `;

@@ -11,6 +11,10 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Music:** optional background music that you supply, faded in and out and fitted to the video length.
 - **Batch:** import a product spreadsheet (CSV or Excel), share one brand kit, and render the whole catalog with one command.
 - **Any product photo:** cut-out PNGs float on the background; photos shot on a plain white or grey backdrop are cropped to the product and shown on a matching card.
+- **Your own footage and more scenes:** short video clips you shot, colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
+- **One file, several languages:** put translations in `product.json` and get one video per language. Your own brand fonts, corner radius, shadows and motion pace.
+- **Shop exports:** a Shopify or WooCommerce product export becomes product folders directly, with the product photos downloaded.
+- **Export:** MP4 plus GIF and WebM, 60 fps, 1440p and 4K, cuts moved onto the beat of your music, and parallel batch rendering with retry of failed products.
 - **Runs locally.** No account, subscription or AI API key. Your product photos are used as they are; nothing is regenerated.
 
 | 16:9 | 9:16 |
@@ -24,6 +28,10 @@ Open Product Motion turns the product material you already have (photos, a logo,
 Style presets (`minimal`, `industrial`, `premium`; same product and photos, no brand colors set):
 
 ![Three style presets](docs/images/styles.jpg)
+
+The v0.5 scenes (`examples/tidewren-bottle-plus`): your footage, colors side by side, size drawing, how-to steps, in the box, and a QR code on the closer:
+
+![v0.5 scenes, 16:9](docs/images/plus-landscape.jpg)
 
 Arabic, right to left (`examples/brightquill-lamp-ar`):
 
@@ -103,8 +111,11 @@ More fields:
 - `"duration"`: target length in seconds, 8 to 120. See [Length](#length).
 - `"music"`: background music, for example `{"src": "assets/music.mp3", "volume": 0.8, "fadeIn": 1, "fadeOut": 2, "start": 0}` or just `"assets/music.mp3"`. See [Music](#music).
 - `"brandKit"`: path to a shared `brand.json` (see [Brand kit](#brand-kit)).
-- `"labels"` replaces the fixed titles, for example `{"features": "Why buyers choose it", "gallery": "Colors"}`. Keys: `sku`, `gallery`, `closeUp`, `specs`, `features`.
-- `images.gallery`: 2 to 4 photos of the product from different angles for the gallery shot. The full field list is in [`schema/product.schema.json`](schema/product.schema.json), which editors such as VS Code use for autocomplete.
+- `"labels"` replaces the fixed titles, for example `{"features": "Why buyers choose it", "gallery": "Colors"}`. Keys: `sku`, `gallery`, `closeUp`, `specs`, `features`, `variants`, `steps`, `box`, `dimensions`, `scan`.
+- `images.gallery`: 2 to 4 photos of the product from different angles for the gallery shot.
+- `"clips"`, `"variants"`, `"steps"`, `"box"`, `"dimensions"`, `"promo"` and `cta.url`: see [More scenes](#more-scenes).
+- `brand.fonts` and `brand.look`: see [Brand fonts and look](#brand-fonts-and-look). `"translations"`: see [Several languages](#several-languages).
+- The full field list is in [`schema/product.schema.json`](schema/product.schema.json), which editors such as VS Code use for autocomplete.
 
 ### Product photos
 
@@ -114,14 +125,20 @@ PNG cut-outs with a transparent background look best: they stand on the scene wi
 
 | Shot | Length | Shows | Needs |
 | --- | --- | --- | --- |
-| `intro` | 3.5 s | Logo, SKU, product name, tagline, hero photo | `name`, `images.hero` |
+| `intro` | 3.5 s | Logo, SKU, product name, tagline, hero photo, promo badge | `name`, `images.hero` |
 | `gallery` | 4.5 s | 2 to 4 product photos, one after another | `images.gallery` |
 | `detail` | 4 s | One or two close-up photos with captions | `images.details` |
 | `specs` | 4.5 s | Spec table next to the product | `specs` |
 | `features` | 4.5 s | Up to four selling-point cards | `features` |
-| `outro` | 3.5 s | Logo, product name, call to action | — |
+| `outro` | 3.5 s | Logo, product name, call to action, QR code | — |
 
-With all six shots the video is 24.5 seconds; without the gallery it is 20 seconds. Shots without data are skipped (a product with no gallery, close-ups or specs gives an 11.5 s video). Choose shots and their order with `--shots intro,features,outro` or a `"shots"` array in `product.json`.
+| `clips` | 4.5 s each | Your own video clips, full frame, with an optional caption | `clips` |
+| `variants` | 4.5 s | 2 to 4 colors or models side by side (9:16: one after another) | `variants` |
+| `dimensions` | 4.5 s | The product with measure lines and its size and weight | `dimensions` |
+| `steps` | 5 s | 2 to 4 numbered how-to steps, with or without a photo each | `steps` |
+| `box` | 4 s | What comes in the box, as a checklist next to a photo | `box` |
+
+The shots run in this order: intro, clips, gallery, variants, detail, dimensions, specs, features, steps, box, outro. With the six classic shots the video is 24.5 seconds; without the gallery it is 20 seconds. Shots without data are skipped (a product with no gallery, close-ups or specs gives an 11.5 s video). Choose shots and their order with `--shots intro,features,outro` or a `"shots"` array in `product.json`.
 
 The 16:9, 9:16 and 1:1 versions each have their own layout. In 9:16 all text stays inside the area that TikTok, Instagram Reels and YouTube Shorts leave clear of their buttons, and the product photo sits below it. Product photos are always scaled to fit (`object-fit: contain`), never cropped to fill.
 
@@ -131,7 +148,7 @@ Long text shrinks to fit its box, down to a minimum size that stays readable on 
 
 Without `duration` each shot keeps the length above. With `"duration": 30` in `product.json` (or `--duration 30` on the command line) the video is that long:
 
-- **Shorter targets** leave out shots, in this order, until the rest fit: gallery, close-up, specs, selling points. The opener and closer always stay. If you chose the shots yourself with `shots`, none are left out.
+- **Shorter targets** leave out shots, in this order, until the rest fit: gallery, box, dimensions, steps, variants, close-up, clips, specs, selling points. The opener and closer always stay. If you chose the shots yourself with `shots`, none are left out.
 - **Longer targets** add one spotlight scene per selling point after the selling-point cards: the product next to one large, numbered selling point.
 - Every scene is then stretched or shortened within its own limits so the total matches. If there is not enough material (for example 60 seconds for a product with two shots), the video is as long as the material allows and `generate` says so.
 
@@ -152,15 +169,75 @@ A style's palette is used for each brand color you do not set, so `"style": "ind
 
 Bring your own music file (`.mp3`, `.m4a`, `.aac`, `.wav` or `.ogg`) that you have the right to use. It plays from `start` seconds into the file, at `volume` (0 to 2, default 0.8), fades in over `fadeIn` seconds (default 1) and out over `fadeOut` seconds (default 2) at the end of the video. If the track is shorter than the video, it is looped with FFmpeg to fill it; if it is longer, it is cut at the end of the video. There is no voice-over.
 
+With `"beatSync": true` the tempo and beats of the music are detected with FFmpeg, and each scene cut moves to the nearest beat (at most 0.45 s away) when both scenes stay within their length limits; the total length does not change. `generate` reports the tempo and how many cuts landed on a beat. Music without a steady pulse is left as planned, with a note. The detection works best on music with clear drums or note attacks.
+
+### More scenes
+
+```json
+{
+  "clips": [{ "src": "assets/pour.mp4", "start": 2, "duration": 4, "caption": "Pours without dripping", "sound": false }],
+  "variants": [
+    { "image": "assets/teal.png", "name": "Lagoon" },
+    { "image": "assets/sand.png", "name": "Sand", "note": "Matte finish" }
+  ],
+  "steps": ["Fill with ice and water", "Twist the cap until the seal stops", "Clip the loop to your pack"],
+  "box": { "items": ["Bottle", "Steel cap", "Spare seal"], "image": "assets/box.png" },
+  "dimensions": { "width": "Ø 78 mm", "height": "265 mm", "depth": "78 mm", "weight": "390 g", "image": "assets/front.png" },
+  "promo": { "text": "-15%", "detail": "Trade show orders" },
+  "cta": { "headline": "Request a sample", "detail": "sales@tidewren.example", "url": "https://tidewren.example/trailflask" }
+}
+```
+
+- **`clips`** (up to 3): your own footage (`.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`). Each clip is one scene that fills the frame; it is cropped to the format from the center, so keep the product in the middle of the shot. `start` is where in the file to begin, `duration` caps how much of it is used (a clip scene is never longer than the footage you give, and at most 8 seconds). The clip is converted to H.264 with FFmpeg into the project; its own sound is dropped unless `"sound": true`. The caption sits on a solid panel so it stays readable over any footage.
+- **`variants`** (2 to 4): one photo and a name per color or model, with an optional short note. Use the same angle and framing for each photo.
+- **`steps`** (2 to 4): text, or `{"text": ..., "image": ...}`. Give every step a photo or none. In 16:9 steps with photos are shown in columns; otherwise as a numbered list next to the photo of the current step (or the hero photo).
+- **`box`**: up to 8 items, and an optional photo (default: the hero photo).
+- **`dimensions`**: `width` and/or `height` (required), `depth`, `weight`, as text with units. The size drawing measures the product in the photo (from its transparent or plain background) and draws the lines along its edges, so use a straight front view (`image`, default: the hero photo). Nothing is converted or calculated: the values are shown as you write them. In 9:16 the values are listed at the top, inside the safe area, and the lines carry no labels.
+- **`promo`**: a short badge (`text` up to 16 characters, `detail` up to 40) on the opener and the closer. Write only offers you actually make.
+- **`cta.url`**: a web, `mailto:` or `tel:` link turned into a QR code on the closing scene (made locally, no service involved), with a "Scan to learn more" line in the video's language (`labels.scan`). Scan the rendered video with a phone before you publish it.
+
+### Brand fonts and look
+
+```json
+"brand": {
+  "fonts": { "heading": "fonts/Brand-Bold.woff2", "body": "fonts/Brand-Regular.woff2" },
+  "look": { "radius": 12, "shadow": "soft", "motion": "calm" }
+}
+```
+
+- `fonts.heading` is used for product names, titles, numbers and the call to action; `fonts.body` for everything else. `.woff2`, `.woff`, `.ttf` or `.otf`; the file is copied into the project as is, so check that its license allows use in video. Characters the font does not have (for example Chinese in a Latin-only font) fall back to the built-in Noto fonts.
+- `look.radius`: corner radius of cards and photo cards in pixels (0 to 60). `look.shadow`: `none`, `soft` (the style's own) or `strong`. `look.motion`: `calm` (25% slower), `normal` or `lively` (20% faster), on top of the style's own pace.
+
+Both can live in a brand kit.
+
+### Several languages
+
+Write the product once and add the text of other languages under `translations`:
+
+```json
+"language": "en",
+"translations": {
+  "zh-CN": {
+    "name": "Trailflask 750 真空保温不锈钢水壶",
+    "features": ["双层真空保温", "宽口径，可放冰块"],
+    "specs": [{ "label": "容量" }, { "label": "材质", "value": "18/8 不锈钢" }],
+    "images": { "details": [{ "caption": "带提环的防滑钢盖" }] },
+    "cta": { "headline": "申请样品" }
+  }
+}
+```
+
+A translation only holds text. Lists of objects (`specs`, `images.details`, `variants`, `steps`, `clips`) are merged item by item, so a spec label can be translated while its value and every image path stay as in the product; lists of text (`features`, `box.items`) are replaced. `--lang zh-CN` makes the Chinese video, `--lang en,zh-CN` or `--lang all` one video per language in `<out>/<language>/`. You write the translations; nothing is machine translated.
+
 ## Commands
 
 ```
 node dist/cli.js validate <product.json>
 node dist/cli.js generate <product.json> [--out DIR] [--format FORMATS] [--shots a,b,c] [--duration SECONDS] [--style STYLE] [--force]
 node dist/cli.js render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
-node dist/cli.js make <product.json> [generate options] [--quality standard] [--skip-check]
-node dist/cli.js import <products.csv|products.xlsx> [--out DIR] [--brand brand.json] [--force]
-node dist/cli.js batch <folder> [--out DIR] [generate options] [--quality standard] [--skip-check] [--generate-only]
+node dist/cli.js make <product.json> [generate options] [render options] [--only cover|preview] [--skip-check]
+node dist/cli.js import <products.csv|products.xlsx|shop export> [--out DIR] [--brand brand.json] [--offline] [--force]
+node dist/cli.js batch <folder> [--out DIR] [generate and render options] [--jobs N] [--retry-failed] [--skip-check] [--generate-only]
 node dist/cli.js check <project-dir> [--json]
 node dist/cli.js preview <project-dir> [--out DIR]
 node dist/cli.js cover <project-dir> [-o FILE.png] [--at SECONDS]
@@ -181,6 +258,13 @@ node dist/cli.js doctor
 
 Sizes follow the platforms' published recommendations as of December 2026 ([summary](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)). Presets only choose formats; length and style stay as you set them.
 
+Generate options also include `--lang LANGS` (see [Several languages](#several-languages)) and `--fps 24|25|30|50|60` (default 30). Render options:
+
+- `--quality draft|standard|high`.
+- `--resolution 1080p|1440p|4k`: 16:9, 9:16 and 1:1 can be rendered at 2560 or 3840 pixels wide (or tall). The layout is the same; Chrome draws it at a higher pixel density, so text and drawings are sharp, while photos are only as sharp as the files you supply. 4:5 is 1080p only.
+- `--export gif,webm`: also write a GIF (12 fps, 540 px on the short side, no sound, for places that take no video) and a WebM (VP9 and Opus) next to the MP4.
+- `--only cover` or `--only preview` (with `make` and `batch`): check the projects and write only the cover image or the preview contact sheets, without rendering video.
+
 `make` and `render` also write a cover image next to each MP4 (`landscape-cover.png` and so on): a full-resolution frame from late in the opener, when the name and photo are on screen, for marketplace thumbnails and video covers. `cover` makes the same image from a project without rendering, at any `--at` time.
 
 `preview` writes one still per scene and a contact sheet (`<project>-preview/contact-sheet.jpg`) in a few seconds, so you can check text and photos before a full render.
@@ -188,6 +272,8 @@ Sizes follow the platforms' published recommendations as of December 2026 ([summ
 `import` turns a spreadsheet into product folders; see [Spreadsheet import](#spreadsheet-import).
 
 `batch` runs `make` for every `<folder>/<name>/product.json`, writing to `<out>/<name>/`. A product with errors is reported and skipped, and the others still run. At the end it writes `batch-report.json` and `batch-report.md` (result, length, files and notes per product) and exits with code 1 if any product failed. `--duration` and `--style` apply to every product; leave them out to use each `product.json`'s own. If the folder has a `brand.json`, it is the brand kit for every product that does not name its own.
+
+`--jobs 2` renders two products at a time and splits the CPU between them; it prints one progress line per finished product. On a 4-core machine with four products in 9:16, `--jobs 2` took 150 s against 283 s one at a time (draft quality). More jobs need more memory (about 256 MB per Chrome worker). `--retry-failed` reads the earlier `batch-report.json` in `--out`, runs only the products that failed (after you fixed them) and updates the report; give it the same options as the first run.
 
 ### Spreadsheet import
 
@@ -209,6 +295,23 @@ Empty cells are left out, so a product without a value for `spec: MOQ` has no MO
 ```bash
 node dist/cli.js import examples/catalog/products.csv --brand examples/catalog/brand.json --out catalog
 node dist/cli.js batch catalog --preset listing --out catalog-videos
+```
+
+### Shop exports
+
+`import` also reads a product export from Shopify (Products > Export, both the current column names such as `URL handle` and `Product image URL` and the older ones such as `Handle` and `Image Src`) or WooCommerce (Products > Export, the built-in CSV exporter) without renaming any column. It recognises the file by its columns and:
+
+- groups Shopify rows by handle and skips WooCommerce variation rows as products;
+- takes the name from the title (shortened at a word boundary with a note if it is too long for the screen), the tagline from the SEO description or the first sentence of the description, and up to four selling points from the bullet list (`<li>`) in the description, with the HTML removed;
+- turns options and attributes into specs (`Color: Lagoon / Plum`), and options whose variants have their own photo into the `variants` scene;
+- takes width, height, length and weight from WooCommerce into `dimensions` (with the units in its column names) and the weight from Shopify into a spec;
+- downloads the product photos into `<folder>/images/`. `--offline` downloads nothing; products whose photos are only URLs are then skipped and listed.
+
+Prices, stock, tags and SEO titles are not used. Read each generated `product.json` before rendering: descriptions are written for web pages, and only you can tell which lines belong in a short video.
+
+```bash
+node dist/cli.js import products_export.csv --brand brand.json --out shop
+node dist/cli.js batch shop --preset social --jobs 2 --out shop-videos
 ```
 
 ### Brand kit
@@ -265,6 +368,7 @@ All products and brands are fictional, and all their drawings, data and music we
 - [`examples/brightquill-lamp`](examples/brightquill-lamp): a different product made only by changing `product.json` and the images. It has no gallery, one close-up, three selling points, no tagline and an empty "Certification" spec, which is left out of the video.
 - [`examples/tidewren-bottle-zh`](examples/tidewren-bottle-zh): the bottle in Chinese. Only `product.json` is new; it uses the English example's images.
 - [`examples/brightquill-lamp-ar`](examples/brightquill-lamp-ar): the lamp in Arabic, right to left, in the `industrial` style with no brand colors set.
+- [`examples/tidewren-bottle-plus`](examples/tidewren-bottle-plus): every v0.5 field: a footage clip (`assets/bottle-turn.mp4`, rendered from the drawing with FFmpeg), four colors (recolored from the drawing), a size drawing, steps, box contents, a promo badge, a QR code, a brand heading font (Playfair Display, SIL Open Font License, in `fonts/` with its license), a calmer look, beat-synced music and a Chinese translation.
 - [`examples/catalog`](examples/catalog): a fictional distributor's spreadsheet (`products.csv`) and brand kit (`brand.json`), for `import` and `batch`.
 
 `npm run examples` renders the four product examples in 16:9, 9:16, 1:1 and 4:5, plus 15 s and 60 s versions, one video per style and the catalog, each with a cover image. `scripts/rasterize-art.mjs` rebuilds the example PNGs from the SVG drawings in `examples/*/art/`.
@@ -291,12 +395,15 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 ## Limits
 
 - Languages: the eleven listed above. Hebrew, Hindi, Thai and Vietnamese are not supported yet. Product text is not translated for you.
+- The v0.5 scenes were checked in Arabic only through the shared right-to-left layout rules, not with an Arabic example.
 - Arabic, Japanese and Korean layouts were checked by the automated layout tests and by eye; they have not been reviewed by native readers.
 - Photo backgrounds are detected only when they are plain (one even color at the edges); nothing is cut out with AI. Photo handling needs FFmpeg; without it photos are used as they are.
 - Excel: `.xlsx` only (not the old `.xls`), first sheet, cell values only.
-- Music only: no voice-over and no sound effects. Music is not beat-matched to the cuts.
-- Four style presets with seven scene types. Layouts adapt to the amount of text but are not free-form.
-- Output is 1080p (1920x1080, 1080x1920, 1080x1080, 1080x1350) at 30 fps.
+- Music only: no voice-over and no sound effects. Beat sync moves cuts onto the beat but does not change the animation inside a scene.
+- Four style presets with twelve scene types. Layouts adapt to the amount of text but are not free-form.
+- Footage is cropped to the format from the center; there is no reframing that follows the product. Clips must be at least 1.5 seconds long.
+- Shop import reads Shopify and WooCommerce product CSV exports, not their APIs, and not other platforms' exports (use the generic columns for those). Machine translation is not included.
+- Output is 1080p by default, up to 4K for 16:9, 9:16 and 1:1 (4:5 stays 1080x1350), at up to 60 fps.
 - Not planned for now: hosted service, accounts, online editor, voice-over, template marketplace.
 
 ## License
@@ -310,4 +417,6 @@ Source code and example assets: [Apache License 2.0](LICENSE). Third-party softw
 - [Noto Sans Arabic](https://github.com/notofonts/arabic) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-arabic`.
 - [Noto Sans JP, KR and TC](https://github.com/notofonts/noto-cjk) by Google (SIL Open Font License 1.1), installed from npm via `@fontsource/noto-sans-jp`, `-kr` and `-tc`.
 - [fflate](https://github.com/101arrowz/fflate) (MIT) unzips `.xlsx` files for `import`.
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT) makes the QR codes. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
+- [Playfair Display](https://github.com/clauseggers/Playfair) by Claus Eggers Sørensen (SIL Open Font License 1.1), only in `examples/tidewren-bottle-plus/fonts/` as an example brand font.
 - [Puppeteer](https://github.com/puppeteer/puppeteer) (Apache-2.0) measures text in Chrome for `check`.

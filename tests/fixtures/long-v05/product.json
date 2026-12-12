@@ -1,0 +1,39 @@
+{
+  "name": "Trailflask 750 Insulated Stainless Steel Bottle with Powder-Coated Grip",
+  "sku": "TW-TF750-TL-2026-LONG",
+  "tagline": "Every text field at the longest length the layout allows, to test the new v0.5 scenes",
+  "brand": { "name": "Tidewren Outdoor Equipment Co.", "look": { "radius": 0, "shadow": "strong", "motion": "lively" } },
+  "images": { "hero": "../../../examples/tidewren-bottle/assets/hero.png" },
+  "clips": [
+    { "src": "../../../examples/tidewren-bottle-plus/assets/bottle-turn.mp4", "duration": 3, "caption": "Brushed stainless steel body with a powder-coated grip that stays dry" },
+    { "src": "../../../examples/tidewren-bottle-plus/assets/bottle-turn.mp4", "start": 3, "caption": "Second clip from later in the same file" }
+  ],
+  "variants": [
+    { "image": "../../../examples/tidewren-bottle-plus/assets/variant-teal.png", "name": "Lagoon Teal Gloss Finish Ed.", "note": "Most popular color for trade shows" },
+    { "image": "../../../examples/tidewren-bottle-plus/assets/variant-plum.png", "name": "Deep Plum Powder-Coated Matte", "note": "Limited run in spring and summer" },
+    { "image": "../../../examples/tidewren-bottle-plus/assets/variant-forest.png", "name": "Forest Green Satin Finish Ed.", "note": "Made from 30% recycled steel" },
+    { "image": "../../../examples/tidewren-bottle-plus/assets/variant-sand.png", "name": "Desert Sand Textured Matte Ed.", "note": "Textured grip for wet hands" }
+  ],
+  "steps": [
+    "Fill the bottle with ice first and then add cold water up to the shoulder line",
+    "Twist the ridged steel cap clockwise until the silicone seal stops and clicks",
+    "Clip the carry loop to your pack strap or carabiner before you set off on trail",
+    "Rinse with warm soapy water after use and let all the parts dry before closing"
+  ],
+  "box": {
+    "items": [
+      "Trailflask 750 insulated bottle body",
+      "Ridged stainless steel cap with loop",
+      "Spare food-grade silicone seal ring",
+      "Wide-mouth cleaning brush, 25 cm",
+      "Printed care and warranty card",
+      "Recycled cardboard gift box",
+      "Cotton drawstring carry pouch",
+      "Two sticker sheets with trail maps"
+    ]
+  },
+  "dimensions": { "width": "Ø 78 mm (3.07 in)", "height": "265 mm (10.4 in)", "depth": "78 mm (3.07 in)", "weight": "390 g (13.8 oz)" },
+  "promo": { "text": "-15% this month", "detail": "On trade show orders over 500 pieces" },
+  "features": ["Double-wall vacuum insulation keeps drinks cold for a full day outdoors"],
+  "cta": { "headline": "Request a free sample for your next trade show", "detail": "sales@tidewren.example · +1 555 0100 · tidewren.example", "url": "https://tidewren.example/products/trailflask-750?utm_source=video&utm_medium=qr&utm_campaign=trade-show-2026" }
+}

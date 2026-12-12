@@ -18,7 +18,8 @@ const work = mkdtempSync(path.join(tmpdir(), "opm-render-"));
 const chrome = findChrome();
 
 function gen(rel: string, format: Format, overrides?: Record<string, unknown>): GeneratedProject {
-  const r = loadProduct(path.join(root, rel), overrides);
+  const { lang, ...rest } = overrides ?? {};
+  const r = loadProduct(path.join(root, rel), Object.keys(rest).length ? rest : undefined, { lang: lang as string | undefined });
   assert.ok(r.ok, JSON.stringify(r.errors));
   const name = path.basename(path.dirname(rel)) + (overrides ? "-" + Object.values(overrides).join("-") : "");
   return generateProject(r.product!, { outDir: path.join(work, `${name}-${format}`), format, force: true });
@@ -75,6 +76,20 @@ const cases: [string, Format, Record<string, unknown>?][] = [
   ["tests/fixtures/opaque-photos/product.json", "portrait"],
   ["tests/fixtures/opaque-photos/product.json", "feed"],
   ["tests/fixtures/opaque-photos/product.json", "square", { style: "classic" }],
+  // v0.5: footage, variants, size drawing, steps, box, promo, QR, brand font and look
+  ["examples/tidewren-bottle-plus/product.json", "landscape"],
+  ["examples/tidewren-bottle-plus/product.json", "portrait"],
+  ["examples/tidewren-bottle-plus/product.json", "square"],
+  ["examples/tidewren-bottle-plus/product.json", "feed"],
+  ["examples/tidewren-bottle-plus/product.json", "portrait", { lang: "zh-CN" }],
+  ["examples/tidewren-bottle-plus/product.json", "square", { lang: "zh-CN" }],
+  ["examples/tidewren-bottle-plus/product.json", "landscape", { style: "industrial" }],
+  ["examples/tidewren-bottle-plus/product.json", "portrait", { style: "premium" }],
+  ["tests/fixtures/long-v05/product.json", "landscape"],
+  ["tests/fixtures/long-v05/product.json", "portrait"],
+  ["tests/fixtures/long-v05/product.json", "square"],
+  ["tests/fixtures/long-v05/product.json", "feed"],
+  ["tests/fixtures/long-v05/product.json", "landscape", { style: "minimal" }],
 ];
 
 for (const [rel, format, overrides] of cases) {
@@ -165,4 +180,30 @@ test("render: minimal product drops empty shots and is shorter", async () => {
   const v = probeVideo(out);
   assert.equal(v.width, 1920);
   assert.ok(Math.abs(v.duration - 16) < 0.1, `duration ${v.duration}`);
+});
+
+test("render smoke: footage plays, 60 fps, GIF export, cuts on the beat", async () => {
+  const out = path.join(work, "make-footage");
+  const cli = path.join(root, "dist/cli.js");
+  const r = spawnSync(
+    process.execPath,
+    [cli, "make", "examples/tidewren-bottle-plus/product.json", "--format", "landscape", "--shots", "intro,clips,variants,outro", "--fps", "60", "--export", "gif", "--quality", "draft", "--out", out, "--force"],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr.slice(-3000));
+  assert.match(r.stdout, /beatSync: 12\d\.\d BPM; 3 of 3 cut\(s\) on the beat/);
+  const v = probeVideo(`${out}.mp4`);
+  assert.equal(v.fps, 60);
+  assert.equal(v.width, 1920);
+  // The footage moves: two frames inside the clip scene differ.
+  const meta = JSON.parse(readFileSync(path.join(out, "meta.json"), "utf8"));
+  const clip = meta.scenes.find((s: { id: string }) => s.id === "clip-1");
+  const frame = (t: number) => spawnSync("ffmpeg", ["-v", "error", "-ss", String(t), "-i", `${out}.mp4`, "-frames:v", "1", "-vf", "scale=96:54", "-f", "rawvideo", "-pix_fmt", "gray", "-"]).stdout as Buffer;
+  const a = frame(clip.start + 0.8);
+  const b = frame(clip.start + clip.duration - 0.8);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff += Math.abs(a[i]! - b[i]!);
+  assert.ok(diff / a.length > 2, `footage looks frozen (mean difference ${diff / a.length})`);
+  const gif = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name,height", "-of", "csv=p=0", `${out}.gif`], { encoding: "utf8" }).stdout.trim();
+  assert.equal(gif, "gif,540");
 });

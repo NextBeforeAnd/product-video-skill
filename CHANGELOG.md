@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.0
+
+- Your own footage: `"clips"` (up to 3 video files) become full-frame scenes, cropped to the format,
+  converted to H.264 with FFmpeg, muted unless `"sound": true`, with an optional caption. A clip scene
+  is never longer than its footage.
+- New shots: `variants` (2-4 colors or models side by side; one after another in 9:16), `steps`
+  (2-4 how-to steps, with or without photos), `box` (what's in the box), `dimensions` (a size drawing
+  with measure lines along the product's edges, measured from its transparent or plain background).
+- `"promo"`: a short badge on the opener and closer. `cta.url`: a QR code on the closing scene, made
+  locally, with a "Scan to learn more" line in the video's language (`labels.scan`).
+- `brand.fonts` (your heading and body font files) and `brand.look` (corner radius, shadow strength,
+  calm or lively motion); both work in a brand kit.
+- `"translations"`: text for other languages in one `product.json`; `--lang zh-CN`, `--lang en,zh-CN` or
+  `--lang all` writes one project per language. Lists of specs, captions, variants and steps merge item
+  by item, so paths and values are written once.
+- Shopify and WooCommerce product exports: `opm import` recognises them by their columns, cleans the
+  HTML, takes selling points from bullet lists, options and attributes as specs, variant photos as the
+  variants scene, WooCommerce sizes as the size drawing, and downloads the product photos
+  (`--offline` to skip).
+- `music.beatSync`: tempo and beats are detected with FFmpeg and scene cuts move onto the beat within
+  each scene's limits; the total length is unchanged.
+- Export: `--export gif,webm`, `--fps` (24, 25, 30, 50, 60), `--resolution 1440p|4k` (16:9, 9:16, 1:1),
+  and `--only cover|preview` to skip the video render.
+- Batch: `--jobs N` renders several products at a time; `--retry-failed` runs only the products that
+  failed last time and updates the report.
+- `opm preview` lists every contact sheet when a video has more than nine scenes.
+- New example `examples/tidewren-bottle-plus` and stress fixture `tests/fixtures/long-v05`.
+
 ## 0.4.0
 
 - Spreadsheet import: `opm import products.csv|.xlsx` writes one `product.json` per row (columns
