@@ -1,0 +1,388 @@
+// MCP server: lets an AI tool (Claude Desktop, Claude Code, Cursor and others that speak the Model
+// Context Protocol) make product videos on this machine. Runs over stdio: `opm mcp`.
+// Each tool runs the `opm` command line in a child process, so a long render can be cancelled and a
+// failure never takes the server down. Everything stays local: no network service is started.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { LANGUAGES } from "./schema.ts";
+import { STYLE_IDS } from "./styles.ts";
+import { PRESETS } from "./presets.ts";
+
+const here = fileURLToPath(import.meta.url);
+const CLI = path.join(path.dirname(here), `cli${path.extname(here)}`);
+const VERSION: string = JSON.parse(readFileSync(path.join(path.dirname(here), "..", "package.json"), "utf8")).version;
+
+export interface RunResult {
+  code: number;
+  output: string;
+  files: string[];
+}
+
+type Progress = (done: number, total: number, message: string) => void;
+
+const OUTPUT_EXT = /\.(mp4|webm|gif|png|jpg|json|md)$/i;
+
+/** Run the opm CLI with arguments; collect its output, the files it reports, and render progress. */
+export function runOpm(args: string[], opts: { cwd?: string; signal?: AbortSignal; onProgress?: Progress } = {}): Promise<RunResult> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [CLI, ...args], {
+      cwd: opts.cwd ?? process.cwd(),
+      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const lines: string[] = [];
+    let buf = "";
+    let step = 0;
+    const take = (chunk: Buffer) => {
+      buf += chunk.toString("utf8");
+      const parts = buf.split(/\r?\n|\r/);
+      buf = parts.pop() ?? "";
+      for (const line of parts) handle(line);
+    };
+    const handle = (raw: string) => {
+      const line = raw.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trimEnd();
+      if (!line) return;
+      const m = /^@hf-progress (\{.*\})$/.exec(line);
+      if (m) {
+        try {
+          const p = JSON.parse(m[1]!) as { done?: number; total?: number; code?: string };
+          if (typeof p.done === "number" && typeof p.total === "number") opts.onProgress?.(p.done, p.total, `${p.code ?? "render"} ${p.done}/${p.total}`);
+        } catch {
+          // not ours
+        }
+        return;
+      }
+      // Drop progress bars and the renderer's internal chatter; keep opm's own lines.
+      if (/[█░]/.test(line) || /^\[(BrowserManager|non-blocking)\]/.test(line)) return;
+      lines.push(line);
+      if (/^\[\d+\/\d+\]|^✓/.test(line)) opts.onProgress?.(++step, 0, line);
+    };
+    child.stdout.on("data", take);
+    child.stderr.on("data", take);
+    const abort = () => child.kill();
+    opts.signal?.addEventListener("abort", abort, { once: true });
+    child.on("close", (code) => {
+      if (buf) handle(buf);
+      opts.signal?.removeEventListener("abort", abort);
+      const files = new Set<string>();
+      for (const l of lines) {
+        for (const tok of l.split(/\s+/)) {
+          const t = tok.replace(/[,;:)]+$/, "");
+          if (path.isAbsolute(t) && OUTPUT_EXT.test(t) && existsSync(t)) files.add(t);
+        }
+      }
+      resolve({ code: code ?? 1, output: lines.join("\n"), files: [...files] });
+    });
+    child.on("error", (e) => resolve({ code: 1, output: String(e), files: [] }));
+  });
+}
+
+// ---- shared option shapes -------------------------------------------------------------------
+
+const abs = (p: string) => path.resolve(p);
+
+const productArg = z.string().describe("Path to product.json. Use an absolute path; image paths inside it are relative to its folder.");
+const projectArg = z.string().describe("Path to a generated project folder (one format), e.g. <out>/portrait.");
+
+const genShape = {
+  out: z.string().optional().describe("Output folder (default: opm-out/<product folder> next to where the server runs). Absolute path recommended."),
+  format: z.string().optional().describe("landscape (16:9), portrait (9:16), square (1:1), feed (4:5), both, all, or a comma list"),
+  preset: z.enum(Object.keys(PRESETS) as [string, ...string[]]).optional().describe("Pick formats by destination: " + Object.entries(PRESETS).map(([k, p]) => `${k} (${p.note})`).join("; ")),
+  duration: z.number().int().min(8).max(120).optional().describe("Target length in seconds"),
+  style: z.enum(STYLE_IDS as unknown as [string, ...string[]]).optional(),
+  shots: z.string().optional().describe("Comma list of shots in order, e.g. intro,clips,gallery,features,outro"),
+  lang: z.string().optional().describe(`Languages from the product's translations: one code, a comma list, or "all". Codes: ${LANGUAGES.join(", ")}`),
+  force: z.boolean().optional().describe("Overwrite an existing output folder"),
+};
+
+const renderShape = {
+  quality: z.enum(["draft", "standard", "high"]).optional(),
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]).optional(),
+  resolution: z.enum(["1080p", "1440p", "4k"]).optional().describe("1440p and 4k work for 16:9, 9:16 and 1:1, not 4:5"),
+  export: z.array(z.enum(["gif", "webm"])).optional().describe("Extra files next to each MP4"),
+};
+
+function genArgs(a: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  const s = (flag: string, v: unknown) => {
+    if (v !== undefined && v !== null && v !== "") out.push(flag, String(v));
+  };
+  s("--out", a.out === undefined ? undefined : abs(String(a.out)));
+  s("--format", a.format);
+  s("--preset", a.preset);
+  s("--duration", a.duration);
+  s("--style", a.style);
+  s("--shots", a.shots);
+  s("--lang", a.lang);
+  s("--quality", a.quality);
+  s("--fps", a.fps);
+  s("--resolution", a.resolution);
+  if (Array.isArray(a.export) && a.export.length) s("--export", a.export.join(","));
+  if (a.force) out.push("--force");
+  return out;
+}
+
+function textResult(r: RunResult, extra = "") {
+  const files = r.files.length ? `\n\nFiles:\n${r.files.map((f) => `- ${f}`).join("\n")}` : "";
+  return {
+    content: [{ type: "text" as const, text: `${r.output || (r.code === 0 ? "done" : "failed")}${files}${extra}` }],
+    isError: r.code !== 0,
+  };
+}
+
+// ---- server -------------------------------------------------------------------------------
+
+export function createServer(): McpServer {
+  const server = new McpServer(
+    { name: "open-product-motion", version: VERSION },
+    {
+      instructions:
+        "Make product videos locally from a product.json (name, tagline, photos, features, specs, brand colors, call to action). " +
+        "Typical flow: write_product (or init_product and edit the file) -> validate_product -> make_video with only='preview' to look at the contact sheet -> make_video to render MP4s. " +
+        "Use only facts the user gave; do not invent specs, prices, certifications or claims. Rendering takes one to several minutes per format.",
+    },
+  );
+
+  // Send MCP progress notifications when the client asked for them, so long renders do not time out.
+  const progressFor = (extra: { _meta?: { progressToken?: string | number }; sendNotification: (n: any) => Promise<void> }): Progress | undefined => {
+    const token = extra._meta?.progressToken;
+    if (token === undefined) return undefined;
+    let n = 0;
+    let last = 0;
+    return (done, total, message) => {
+      const now = Date.now();
+      if (total > 0 && done < total && now - last < 1000) return; // at most one per second while rendering
+      last = now;
+      n++;
+      void extra
+        .sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: n, message } })
+        .catch(() => {});
+    };
+  };
+
+  server.registerTool(
+    "init_product",
+    {
+      title: "Write a starter product.json",
+      description: "Write a starter product.json to fill in. Put the product photos next to it.",
+      inputSchema: { path: z.string().describe("Where to write product.json (absolute path)"), force: z.boolean().optional() },
+    },
+    async (a, extra) => textResult(await runOpm(["init", abs(a.path), ...(a.force ? ["--force"] : [])], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "write_product",
+    {
+      title: "Save product data as product.json",
+      description:
+        "Save a product object as JSON in a folder, then validate it. Image, video, font and music paths in it are relative to that folder. " +
+        "See schema/product.schema.json in the package for every field. Refuses to overwrite unless force is true.",
+      inputSchema: {
+        folder: z.string().describe("Folder that holds the product's photos (absolute path)"),
+        product: z.record(z.string(), z.unknown()).describe("The product data"),
+        filename: z.string().regex(/^[^\\/]+\.json$/).optional().describe("File name, default product.json"),
+        force: z.boolean().optional(),
+      },
+    },
+    async (a, extra) => {
+      const dir = abs(a.folder);
+      const file = path.join(dir, a.filename ?? "product.json");
+      if (existsSync(file) && !a.force) {
+        return { content: [{ type: "text" as const, text: `${file} exists. Pass force: true to overwrite it.` }], isError: true };
+      }
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(file, JSON.stringify(a.product, null, 2) + "\n");
+      const r = await runOpm(["validate", file], { signal: extra.signal });
+      return textResult(r, `\n\nSaved ${file}`);
+    },
+  );
+
+  server.registerTool(
+    "validate_product",
+    {
+      title: "Check a product.json",
+      description: "Check product.json and every file it names. Lists which shots have data and what is missing.",
+      inputSchema: { product: productArg, lang: genShape.lang },
+      annotations: { readOnlyHint: true },
+    },
+    async (a, extra) => textResult(await runOpm(["validate", abs(a.product), ...(a.lang ? ["--lang", a.lang] : [])], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "list_shots",
+    {
+      title: "List shots",
+      description: "List the scene types (shots), their default length and what data each needs; with a product, which ones it can fill.",
+      inputSchema: { product: productArg.optional() },
+      annotations: { readOnlyHint: true },
+    },
+    async (a, extra) => textResult(await runOpm(["shots", ...(a.product ? [abs(a.product)] : [])], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "make_video",
+    {
+      title: "Make product video",
+      description:
+        "Validate, generate, check the layout and render MP4s (plus a cover PNG each) in one step. " +
+        "only='preview' skips the render and writes still frames and a contact sheet in seconds; only='cover' writes cover images only.",
+      inputSchema: {
+        product: productArg,
+        ...genShape,
+        ...renderShape,
+        only: z.enum(["cover", "preview"]).optional(),
+        skip_check: z.boolean().optional().describe("Skip the layout check (not recommended)"),
+      },
+    },
+    async (a, extra) => {
+      const args = ["make", abs(a.product), ...genArgs(a)];
+      if (a.only) args.push("--only", a.only);
+      if (a.skip_check) args.push("--skip-check");
+      return textResult(await runOpm(args, { signal: extra.signal, onProgress: progressFor(extra) }));
+    },
+  );
+
+  server.registerTool(
+    "generate_project",
+    {
+      title: "Generate editable project",
+      description: "Write editable HyperFrames project folder(s) without rendering. Several formats write <out>/<format> each.",
+      inputSchema: { product: productArg, ...genShape },
+    },
+    async (a, extra) => textResult(await runOpm(["generate", abs(a.product), ...genArgs(a)], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "check_project",
+    {
+      title: "Check layout",
+      description: "Check a generated project for text overflow, the 9:16 safe area and contrast. Errors mean the video should not be rendered as is.",
+      inputSchema: { project: projectArg },
+      annotations: { readOnlyHint: true },
+    },
+    async (a, extra) => textResult(await runOpm(["check", abs(a.project)], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "preview_project",
+    {
+      title: "Preview frames",
+      description: "Still frame of every scene plus contact sheet(s), in seconds, without rendering. Returns the contact sheet images.",
+      inputSchema: { project: projectArg, out: z.string().optional() },
+    },
+    async (a, extra) => {
+      const r = await runOpm(["preview", abs(a.project), ...(a.out ? ["--out", abs(a.out)] : [])], { signal: extra.signal });
+      const sheets = r.files.filter((f) => /contact-sheet[^/\\]*\.jpg$/.test(f));
+      const res = textResult(r);
+      return {
+        ...res,
+        content: [
+          ...res.content,
+          ...sheets.map((f) => ({ type: "image" as const, data: readFileSync(f).toString("base64"), mimeType: "image/jpeg" })),
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "render_project",
+    {
+      title: "Render project",
+      description: "Render a generated (and possibly hand-edited) project folder to MP4, with a cover PNG.",
+      inputSchema: { project: projectArg, output: z.string().optional().describe("MP4 path (default <project>.mp4)"), ...renderShape },
+    },
+    async (a, extra) => {
+      const args = ["render", abs(a.project), ...genArgs(a)];
+      if (a.output) args.push("--output", abs(a.output));
+      return textResult(await runOpm(args, { signal: extra.signal, onProgress: progressFor(extra) }));
+    },
+  );
+
+  server.registerTool(
+    "cover_image",
+    {
+      title: "Cover image",
+      description: "Write a cover PNG from a project without rendering.",
+      inputSchema: { project: projectArg, output: z.string().optional(), at: z.number().min(0).optional().describe("Seconds into the video") },
+    },
+    async (a, extra) => {
+      const args = ["cover", abs(a.project)];
+      if (a.output) args.push("--output", abs(a.output));
+      if (a.at !== undefined) args.push("--at", String(a.at));
+      return textResult(await runOpm(args, { signal: extra.signal }));
+    },
+  );
+
+  server.registerTool(
+    "import_products",
+    {
+      title: "Import a product table",
+      description:
+        "Turn a product table (.csv, .tsv, .xlsx; one product per row) or a Shopify or WooCommerce product export into one folder per product with a product.json. " +
+        "Shop photos are downloaded unless offline is true.",
+      inputSchema: {
+        table: z.string(),
+        out: z.string().optional(),
+        brand: z.string().optional().describe("brand.json shared by every product"),
+        offline: z.boolean().optional(),
+        force: z.boolean().optional(),
+      },
+    },
+    async (a, extra) => {
+      const args = ["import", abs(a.table)];
+      if (a.out) args.push("--out", abs(a.out));
+      if (a.brand) args.push("--brand", abs(a.brand));
+      if (a.offline) args.push("--offline");
+      if (a.force) args.push("--force");
+      return textResult(await runOpm(args, { signal: extra.signal }));
+    },
+  );
+
+  server.registerTool(
+    "batch_render",
+    {
+      title: "Render a folder of products",
+      description:
+        "Make videos for every <folder>/*/product.json. Keeps going after a failure and writes batch-report.json and batch-report.md. " +
+        "retry_failed runs only the products that failed in the previous report.",
+      inputSchema: {
+        folder: z.string(),
+        ...genShape,
+        ...renderShape,
+        jobs: z.number().int().min(1).max(16).optional().describe("Products rendered at the same time"),
+        retry_failed: z.boolean().optional(),
+        generate_only: z.boolean().optional(),
+      },
+    },
+    async (a, extra) => {
+      const args = ["batch", abs(a.folder), ...genArgs(a)];
+      if (a.jobs) args.push("--jobs", String(a.jobs));
+      if (a.retry_failed) args.push("--retry-failed");
+      if (a.generate_only) args.push("--generate-only");
+      return textResult(await runOpm(args, { signal: extra.signal, onProgress: progressFor(extra) }));
+    },
+  );
+
+  server.registerTool(
+    "doctor",
+    {
+      title: "Check this machine",
+      description: "Check that Node.js, FFmpeg and Chrome are ready for rendering.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async (_a, extra) => textResult(await runOpm(["doctor"], { signal: extra.signal })),
+  );
+
+  return server;
+}
+
+export async function startServer(): Promise<void> {
+  const server = createServer();
+  await server.connect(new StdioServerTransport());
+}

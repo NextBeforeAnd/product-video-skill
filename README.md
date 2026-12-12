@@ -360,6 +360,29 @@ there. Run node dist/cli.js validate input/product.json, fix errors, then
 node dist/cli.js make input/product.json --format portrait --out out/product"
 ```
 
+## Using it from AI tools (MCP)
+
+`opm mcp` runs a local [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so an AI app that supports MCP servers can make videos on your machine. It starts no network service; each tool runs the same `opm` commands described above.
+
+Tools: `init_product`, `write_product` (save product data as `product.json` next to the photos, then validate it), `validate_product`, `list_shots`, `make_video` (also `only: "preview"` or `"cover"`), `generate_project`, `check_project`, `preview_project` (returns the contact sheet images), `render_project`, `cover_image`, `import_products`, `batch_render` and `doctor`. Long renders send progress notifications when the app asks for them.
+
+Add it to an app that reads an `mcpServers` JSON config (for example Claude Desktop), with the absolute path of your clone:
+
+```json
+{
+  "mcpServers": {
+    "product-video": {
+      "command": "node",
+      "args": ["/absolute/path/to/product-video-skill/dist/cli.js", "mcp"]
+    }
+  }
+}
+```
+
+In Claude Code: `claude mcp add product-video -- node /absolute/path/to/product-video-skill/dist/cli.js mcp`.
+
+Give the tools absolute paths. The server can read and write any file your user account can, like the CLI, so add it only to apps you trust. A render takes one to two minutes per format; some apps give up on a tool call sooner, and then `generate_project` followed by `render_project` one format at a time helps.
+
 ## Examples
 
 All products and brands are fictional, and all their drawings, data and music were made for this repository.

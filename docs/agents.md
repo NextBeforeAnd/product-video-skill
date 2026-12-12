@@ -80,3 +80,10 @@ If `check` (or the check inside `make`) reports text that does not fit, shorten 
 
 Pick shots with `--shots intro,features,outro` or a `"shots"` array in `product.json`.
 Asking for a shot whose data is missing (for example `detail` without `images.details`) is an error.
+
+## Through MCP
+
+Apps that run MCP servers can use `opm mcp` instead of a shell (setup in the README, "Using it from AI
+tools"). The same rules apply: build the product data only from the material given, call
+`validate_product`, look at `make_video` with `only: "preview"` (or `preview_project`) before rendering,
+and fix every layout error before `make_video` or `render_project`. Pass absolute paths.

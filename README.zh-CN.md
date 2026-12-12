@@ -361,6 +361,29 @@ there. Run node dist/cli.js validate input/product.json, fix errors, then
 node dist/cli.js make input/product.json --format portrait --out out/product"
 ```
 
+## 在 AI 工具里使用（MCP）
+
+`opm mcp` 会在本机通过 stdio 运行一个 [Model Context Protocol](https://modelcontextprotocol.io) 服务，支持 MCP 的 AI 应用就能直接在你的电脑上出片。它不开任何网络服务，每个工具调用的都是上面介绍的 `opm` 命令。
+
+工具：`init_product`、`write_product`（把产品数据存成照片旁边的 `product.json` 并校验）、`validate_product`、`list_shots`、`make_video`（也支持 `only: "preview"` 或 `"cover"`）、`generate_project`、`check_project`、`preview_project`（返回预览拼图）、`render_project`、`cover_image`、`import_products`、`batch_render` 和 `doctor`。渲染较长时，如果应用请求进度，会发送进度通知。
+
+在读取 `mcpServers` JSON 配置的应用里（例如 Claude Desktop）加入下面的内容，路径换成你本地仓库的绝对路径：
+
+```json
+{
+  "mcpServers": {
+    "product-video": {
+      "command": "node",
+      "args": ["/absolute/path/to/product-video-skill/dist/cli.js", "mcp"]
+    }
+  }
+}
+```
+
+在 Claude Code 里：`claude mcp add product-video -- node /absolute/path/to/product-video-skill/dist/cli.js mcp`。
+
+请给工具传绝对路径。和命令行一样，这个服务能读写你的用户账号能访问的所有文件，所以只加到你信任的应用里。每种画幅渲染要一到两分钟；有些应用等待工具调用的时间更短，这时可以先 `generate_project`，再逐个画幅 `render_project`。
+
 ## 样例
 
 所有产品和品牌都是虚构的，所有图、数据和音乐都是为本仓库制作的。

@@ -58,6 +58,15 @@ qrcode-generator (npm: qrcode-generator 2.0.4)
   https://github.com/kazuhikoarase/qrcode-generator
   The word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
 
+MCP TypeScript SDK (npm: @modelcontextprotocol/sdk 1.32.2)
+  The `opm mcp` server. MIT License, Copyright (c) 2024 Anthropic, PBC.
+  https://github.com/modelcontextprotocol/typescript-sdk
+  Installed from npm as a dependency; not included in this repository.
+
+Zod (npm: zod 4.6.7)
+  Input schemas of the MCP tools. MIT License, Copyright (c) 2025 Colin McDonnell.
+  https://github.com/colinhacks/zod
+
 Puppeteer (npm: puppeteer-core 25.19.0)
   Measures text boxes in Chrome for `opm check`. Apache License 2.0.
   https://github.com/puppeteer/puppeteer

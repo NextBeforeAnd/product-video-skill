@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `opm mcp`: a local MCP server over stdio with tools to write, validate, preview, check, render,
+  import and batch-render product videos. Long renders send progress notifications.
+
 ## 0.5.0
 
 - Your own footage: `"clips"` (up to 3 video files) become full-frame scenes, cropped to the format,

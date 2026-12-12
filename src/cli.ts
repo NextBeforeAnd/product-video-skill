@@ -40,6 +40,7 @@ Usage:
   opm doctor
   opm shots [product.json]
   opm init [product.json]
+  opm mcp
 
 Commands:
   validate   Check product.json and every image path. Exit code 1 on errors.
@@ -56,6 +57,7 @@ Commands:
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
+  mcp        Run as an MCP server over stdio, so AI tools can make videos on this machine.
 
 Shots: ${SHOT_IDS.join(", ")}
        (clips: one scene per video clip; longer --duration adds one spotlight scene per feature)
@@ -602,6 +604,11 @@ async function main(argv: string[]) {
         const mark = a ? (a.available ? "✓" : "–") : " ";
         console.log(`${mark} ${id.padEnd(9)} ${String(s.duration).padStart(4)}s  ${s.title.padEnd(20)} needs: ${s.needs}${a && !a.available ? `  (${a.reason})` : ""}`);
       }
+      return;
+    }
+    case "mcp": {
+      const { startServer } = await import("./mcp.ts");
+      await startServer();
       return;
     }
     case "init": {

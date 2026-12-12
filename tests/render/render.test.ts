@@ -207,3 +207,35 @@ test("render smoke: footage plays, 60 fps, GIF export, cuts on the beat", async 
   const gif = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name,height", "-of", "csv=p=0", `${out}.gif`], { encoding: "utf8" }).stdout.trim();
   assert.equal(gif, "gif,540");
 });
+
+test("render smoke: MCP make_video previews, then renders with progress notifications", async () => {
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
+  const client = new Client({ name: "opm-test", version: "0" });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(root, "dist/cli.js"), "mcp"], cwd: root, stderr: "pipe" }));
+  try {
+    const product = path.join(root, "examples/tidewren-bottle/product.json");
+    const out = path.join(work, "mcp");
+    type R = { content: { type: string; text?: string; mimeType?: string }[]; isError?: boolean };
+    const pre = (await client.callTool({ name: "make_video", arguments: { product, out, format: "square", duration: 15, only: "preview", force: true } })) as R;
+    assert.ok(!pre.isError, JSON.stringify(pre.content));
+    const sheet = (await client.callTool({ name: "preview_project", arguments: { project: out } })) as R;
+    assert.ok(sheet.content.some((c) => c.type === "image" && c.mimeType === "image/jpeg"), "contact sheet image returned");
+    const progress: string[] = [];
+    const made = (await client.callTool(
+      { name: "make_video", arguments: { product, out, format: "square", duration: 15, quality: "draft", force: true } },
+      undefined,
+      { onprogress: (p) => progress.push(p.message ?? ""), resetTimeoutOnProgress: true, timeout: 120_000 },
+    )) as R;
+    const msg = made.content.map((c) => c.text).join("\n");
+    assert.ok(!made.isError, msg);
+    assert.ok(progress.length >= 3, `progress notifications: ${progress.length}`);
+    const mp4 = msg.split("\n").find((l) => l.startsWith("- ") && l.endsWith(".mp4"))?.slice(2);
+    assert.ok(mp4, msg);
+    const v = probeVideo(mp4);
+    assert.equal(v.width, 1080);
+    assert.equal(v.height, 1080);
+  } finally {
+    await client.close();
+  }
+});
