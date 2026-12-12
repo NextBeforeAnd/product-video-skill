@@ -123,8 +123,18 @@ export function texts(d: Draft, title: string, html: string, seo: string) {
   }
   for (const b of htmlBullets(html)) {
     if (d.features.length >= LIMITS.features) break;
-    if (textWidth(b) <= LIMITS.feature) d.features.push(b);
-    else d.notes.push(`selling point left out (too long for the screen): "${b.slice(0, 60)}…"`);
+    if (textWidth(b) <= LIMITS.feature) {
+      d.features.push(b);
+      continue;
+    }
+    // "Heading<br>explanation" or "Heading: explanation" bullets: the heading alone is the selling point.
+    const head = b.split("\n")[0]!.trim();
+    const lead = head.split(/\s*[:：]\s+|\s+[–—-]\s+/)[0]!.trim();
+    const short = [head, lead].find((h) => h && h !== b && textWidth(h) <= LIMITS.feature && !d.features.includes(h));
+    if (short) {
+      d.features.push(short);
+      d.notes.push(`selling point shortened to its first line: "${short}"`);
+    } else d.notes.push(`selling point left out (too long for the screen): "${b.slice(0, 60)}…"`);
   }
 }
 

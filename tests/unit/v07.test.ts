@@ -534,3 +534,16 @@ test("JSON files saved with a byte order mark (Windows Notepad, PowerShell 5) ar
   }
   rmSync(d, { recursive: true, force: true });
 });
+
+test("Shopify: a long 'heading<br>explanation' bullet keeps its heading as the selling point", () => {
+  const long = "Effectively reduces acne-causing bacteria and calms the skin, used a few minutes a day for a clearer look over the following weeks.";
+  const d = draftFromShopify({
+    id: "gid://shopify/Product/1",
+    handle: "light-device",
+    title: "Light Therapy Device",
+    descriptionHtml: `<p>Light therapy at home.</p><ul><li><strong>Blue light (415 nm)</strong><br>${long}</li><li>Red light: ${long}</li><li>${long}</li><li>Short point</li></ul>`,
+  });
+  assert.deepEqual(d.features, ["Blue light (415 nm)", "Red light", "Short point"]);
+  assert.ok(d.notes.some((n) => n.includes('shortened to its first line: "Blue light (415 nm)"')), d.notes.join("\n"));
+  assert.ok(d.notes.some((n) => n.includes("left out")), "a long bullet with no heading is still left out");
+});
