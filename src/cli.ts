@@ -754,7 +754,7 @@ async function main(argv: string[]) {
       checkOptions(values);
       if (sub === "pull") {
         const r = await shopPull(file, values);
-        if (r.skipped.length && r.added.length + r.updated.length + r.unchanged.length === 0) process.exit(1);
+        if (r.skipped.length && r.added.length + r.updated.length + r.unchanged.length === 0) process.exitCode = 1;
         return;
       }
       const every = values.every === undefined ? undefined : catching(() => parseEvery(String(values.every)));
@@ -1160,7 +1160,9 @@ function report(file: string, log: (s: string) => void = console.log) {
   }
 }
 
+// Set the exit code instead of calling process.exit(): after a fetch, exiting at once while its
+// connections close crashes Node on Windows ("Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)").
 main(process.argv.slice(2)).catch((e) => {
-  if (e instanceof OpmError) fail(e.message);
-  fail(e?.stack ?? String(e));
+  process.stderr.write(`opm: ${e instanceof OpmError ? e.message : (e?.stack ?? String(e))}\n`);
+  process.exitCode = 1;
 });

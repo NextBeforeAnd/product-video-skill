@@ -114,11 +114,24 @@ async function shopifyToken(c: ShopConfig, base: string): Promise<string> {
   if (!id || !secret) {
     throw new Error(`no Shopify credentials: set ${c.env?.token ?? "SHOPIFY_ACCESS_TOKEN"}, or ${c.env?.clientId ?? "SHOPIFY_CLIENT_ID"} and ${c.env?.clientSecret ?? "SHOPIFY_CLIENT_SECRET"} of an app in your store's organization with the read_products scope`);
   }
-  const res = await request(`${base}/admin/oauth/access_token`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: new URLSearchParams({ grant_type: "client_credentials", client_id: id, client_secret: secret }).toString(),
-  }, "Shopify access token");
+  let res: Response;
+  try {
+    res = await request(`${base}/admin/oauth/access_token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: id, client_secret: secret }).toString(),
+    }, "Shopify access token");
+  } catch (e) {
+    const m = (e as Error).message;
+    const hint = /app_not_installed/.test(m)
+      ? `the app is not installed on ${new URL(base).hostname}: in the Dev Dashboard, open the app, click "Install app" and pick this store`
+      : /shop_not_permitted/.test(m)
+        ? "the app and the store are in different organizations: create the app from this store's admin (Settings > Apps > Develop apps), or use an Admin API access token (SHOPIFY_ACCESS_TOKEN)"
+        : /invalid_client|unauthorized_client/.test(m)
+          ? "check the Client ID and Client secret (Dev Dashboard > the app > Settings)"
+          : "";
+    throw new Error(hint ? `${m}\n  ${hint}` : m);
+  }
   const j = (await res.json()) as { access_token?: string };
   if (!j.access_token) throw new Error("Shopify access token: no access_token in the answer");
   return j.access_token;

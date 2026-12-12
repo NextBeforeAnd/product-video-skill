@@ -66,6 +66,7 @@ async function mockStore(): Promise<Mock> {
       if (u.pathname === "/admin/oauth/access_token") {
         const f = new URLSearchParams(body);
         if (f.get("grant_type") === "client_credentials" && f.get("client_id") === "cid" && f.get("client_secret") === "csecret") return json(200, { access_token: "from-grant", scope: "read_products", expires_in: 86399 });
+        if (f.get("client_id") === "not-installed") return json(400, { error: "app_not_installed", error_description: "The application is not installed on this shop." });
         return json(400, { error: "invalid_client" });
       }
       if (u.pathname === "/admin/api/2026-10/graphql.json") {
@@ -200,6 +201,14 @@ test("shop API: Shopify client credentials grant, and a refused token", async ()
     process.env.SHOPIFY_ACCESS_TOKEN = "wrong";
     await assert.rejects(pullShop(shopConfig(dir, { platform: "shopify", store: s.url })), /refused the credentials \(HTTP 401\)/);
     delete process.env.SHOPIFY_ACCESS_TOKEN;
+    process.env.SHOPIFY_CLIENT_ID = "not-installed";
+    await assert.rejects(pullShop(shopConfig(dir, { platform: "shopify", store: s.url })), /app_not_installed[\s\S]*click "Install app"/);
+    // From the command line: the message, exit code 1, and no crash on the way out.
+    const cfg = shopConfig(dir, { platform: "shopify", store: s.url });
+    const cliRun = await opmAsync(dir, ["shop", "pull", cfg], { SHOPIFY_CLIENT_ID: "not-installed", SHOPIFY_CLIENT_SECRET: "x" });
+    assert.equal(cliRun.code, 1, cliRun.out);
+    assert.match(cliRun.out, /^opm: Shopify access token: HTTP 400 .*app_not_installed[\s\S]*Install app/);
+    assert.doesNotMatch(cliRun.out, /Assertion failed/);
     delete process.env.SHOPIFY_CLIENT_ID;
     await assert.rejects(pullShop(shopConfig(dir, { platform: "shopify", store: s.url })), /no Shopify credentials/);
   } finally {
