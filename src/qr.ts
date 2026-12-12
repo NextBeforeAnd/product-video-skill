@@ -3,9 +3,9 @@ import qrcode from "qrcode-generator";
 const utf8 = (s: string): number[] => Array.from(new TextEncoder().encode(s));
 
 /** A QR code for `text` as an SVG document (black modules on white, with the standard quiet zone). */
-export function qrSvg(text: string): string {
+export function qrSvg(text: string, ecc: "M" | "H" = "M"): string {
   qrcode.stringToBytes = utf8;
-  const qr = qrcode(0, "M");
+  const qr = qrcode(0, ecc);
   qr.addData(text, "Byte");
   qr.make();
   const n = qr.getModuleCount();

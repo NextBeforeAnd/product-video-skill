@@ -32,10 +32,18 @@ export const TIMING: Record<ShotId | "spotlight", Timing> = {
   features: { min: 3.5, base: 4.5, max: 7.5 },
   spotlight: { min: 3, base: 4, max: 6 },
   outro: { min: 3, base: 3.5, max: 6 },
+  beforeafter: { min: 3.5, base: 4.5, max: 7 },
+  compare: { min: 4, base: 5, max: 8 },
+  reviews: { min: 4, base: 5.5, max: 9 },
+  certs: { min: 3, base: 4, max: 6 },
+  // Bumpers and custom scenes get their own fixed timing per scene (see build()).
+  "brand-in": { min: 2, base: 2, max: 2 },
+  "brand-out": { min: 2, base: 2, max: 2 },
+  custom: { min: 4, base: 4, max: 4 },
 };
 
 /** Shots dropped first when a short target length cannot hold them all. */
-const DROP_ORDER: ShotId[] = ["gallery", "box", "dimensions", "steps", "variants", "detail", "clips", "specs", "features"];
+const DROP_ORDER: ShotId[] = ["gallery", "box", "certs", "dimensions", "compare", "steps", "variants", "beforeafter", "reviews", "detail", "custom", "clips", "specs", "features"];
 
 export const MIN_TARGET = 8;
 export const MAX_TARGET = 120;
@@ -49,7 +57,19 @@ interface PlanInput {
   fixed?: boolean;
   /** Seconds of footage in each clip; one scene per clip. */
   clipLengths?: number[];
+  /** The user's own scenes, with fixed lengths; `after` places one right after that shot. */
+  customScenes?: { id: string; duration: number; after?: ShotId }[];
+  /** Lengths of the brand bumpers. */
+  bumpers?: { open?: number; close?: number };
 }
+
+interface Extras {
+  clips: number[];
+  custom: { id: string; duration: number; after?: ShotId }[];
+  bumpers: { open?: number; close?: number };
+}
+
+const fixed = (n: number): Timing => ({ min: n, base: n, max: n });
 
 /** A clip scene can never run longer than its footage. */
 export function clipTiming(length: number): Timing {
@@ -67,9 +87,23 @@ export interface Plan {
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-function build(shots: ShotId[], spotlights: number, clips: number[] = []): Scene[] {
+function build(shots: ShotId[], spotlights: number, x: Extras): Scene[] {
   const out: Scene[] = [];
+  const clips = x.clips;
+  const placed = x.custom.filter((c) => c.after && shots.includes(c.after) && shots.includes("custom"));
+  const customAt = (c: Extras["custom"][number], i: number): Scene => ({ id: `custom-${c.id}`, shot: "custom", duration: c.duration, index: i, timing: fixed(c.duration) });
   for (const s of shots) {
+    if (s === "custom") {
+      x.custom.forEach((c, i) => {
+        if (!placed.includes(c)) out.push(customAt(c, i));
+      });
+      continue;
+    }
+    if (s === "brand-in" || s === "brand-out") {
+      const n = s === "brand-in" ? x.bumpers.open : x.bumpers.close;
+      if (n) out.push({ id: s, shot: s, duration: n, timing: fixed(n) });
+      continue;
+    }
     if (s === "clips") {
       clips.forEach((len, i) => {
         const timing = clipTiming(len);
@@ -81,6 +115,9 @@ function build(shots: ShotId[], spotlights: number, clips: number[] = []): Scene
     if (s === "features") {
       for (let i = 0; i < spotlights; i++) out.push({ id: `spotlight-${i + 1}`, shot: "spotlight", duration: TIMING.spotlight.base, index: i });
     }
+    x.custom.forEach((c, i) => {
+      if (placed.includes(c) && c.after === s) out.push(customAt(c, i));
+    });
   }
   return out;
 }
@@ -94,23 +131,24 @@ const sum = (xs: Scene[], k: "min" | "base" | "max") => xs.reduce((t, s) => t + 
  */
 export function planScenes(input: PlanInput): Plan {
   const notes: string[] = [];
+  const x: Extras = { clips: input.clipLengths ?? [], custom: input.customScenes ?? [], bumpers: input.bumpers ?? {} };
   if (input.target === undefined) {
-    const scenes = build(input.shots, 0, input.clipLengths);
+    const scenes = build(input.shots, 0, x);
     return { scenes, duration: round(scenes.reduce((t, s) => t + s.duration, 0)), notes };
   }
   const target = input.target;
   let shots = [...input.shots];
-  let scenes = build(shots, 0, input.clipLengths);
+  let scenes = build(shots, 0, x);
   for (const drop of input.fixed ? [] : DROP_ORDER) {
     if (sum(scenes, "min") <= target) break;
     if (shots.includes(drop)) {
       shots = shots.filter((s) => s !== drop);
-      scenes = build(shots, 0, input.clipLengths);
+      scenes = build(shots, 0, x);
       notes.push(`left out the ${drop} shot to fit ${target} s`);
     }
   }
   if (sum(scenes, "max") < target && shots.includes("features") && input.featureCount > 0) {
-    scenes = build(shots, input.featureCount, input.clipLengths);
+    scenes = build(shots, input.featureCount, x);
     notes.push(`added ${input.featureCount} spotlight scene(s), one per selling point, to fill ${target} s`);
   }
   const lo = sum(scenes, "min");

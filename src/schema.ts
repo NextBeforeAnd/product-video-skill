@@ -34,6 +34,22 @@ export const LIMITS = {
   promoText: 16,
   promoDetail: 40,
   url: 300,
+  reviews: 3,
+  reviewText: 140,
+  reviewAuthor: 40,
+  certs: 6,
+  certName: 40,
+  certNote: 40,
+  compareColumns: 3,
+  compareRows: 6,
+  compareCell: 24,
+  beforeAfterLabel: 24,
+  customScenes: 4,
+  customText: 120,
+  hashtags: 8,
+  hashtag: 30,
+  versions: 6,
+  versionName: 24,
 } as const;
 
 export const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".svg"] as const;
@@ -91,20 +107,25 @@ export interface Labels {
   box: string;
   dimensions: string;
   scan: string;
+  reviews: string;
+  certs: string;
+  compare: string;
+  before: string;
+  after: string;
 }
 
 export const DEFAULT_LABELS: Record<Language, Labels> = {
-  en: { sku: "SKU", closeUp: "Close-up", specs: "Specifications", features: "Key features", gallery: "Every angle", variants: "Choose yours", steps: "How to use", box: "In the box", dimensions: "Dimensions", scan: "Scan to learn more" },
-  "zh-CN": { sku: "型号", closeUp: "细节特写", specs: "规格参数", features: "产品卖点", gallery: "多角度展示", variants: "多款可选", steps: "使用步骤", box: "包装清单", dimensions: "产品尺寸", scan: "扫码了解更多" },
-  "zh-TW": { sku: "型號", closeUp: "細節特寫", specs: "規格參數", features: "產品賣點", gallery: "多角度展示", variants: "多款可選", steps: "使用步驟", box: "包裝內容", dimensions: "產品尺寸", scan: "掃碼了解更多" },
-  ja: { sku: "型番", closeUp: "ディテール", specs: "仕様", features: "主な特長", gallery: "あらゆる角度から", variants: "カラー・モデル", steps: "使い方", box: "同梱物", dimensions: "サイズ", scan: "詳しくはこちら" },
-  ko: { sku: "모델명", closeUp: "디테일", specs: "사양", features: "주요 특징", gallery: "다양한 각도", variants: "옵션 선택", steps: "사용 방법", box: "구성품", dimensions: "제품 크기", scan: "QR로 자세히 보기" },
-  es: { sku: "Modelo", closeUp: "En detalle", specs: "Especificaciones", features: "Ventajas clave", gallery: "Desde cada ángulo", variants: "Elige el tuyo", steps: "Cómo se usa", box: "En la caja", dimensions: "Medidas", scan: "Escanea para saber más" },
-  fr: { sku: "Réf.", closeUp: "En détail", specs: "Fiche technique", features: "Points forts", gallery: "Sous tous les angles", variants: "Choisissez le vôtre", steps: "Mode d'emploi", box: "Contenu", dimensions: "Dimensions", scan: "Scannez pour en savoir plus" },
-  de: { sku: "Art.-Nr.", closeUp: "Im Detail", specs: "Technische Daten", features: "Vorteile", gallery: "Aus jedem Winkel", variants: "Ihre Auswahl", steps: "So geht's", box: "Lieferumfang", dimensions: "Abmessungen", scan: "Scannen für mehr Infos" },
-  pt: { sku: "Ref.", closeUp: "Em detalhe", specs: "Especificações", features: "Destaques", gallery: "De todos os ângulos", variants: "Escolha o seu", steps: "Como usar", box: "Na caixa", dimensions: "Dimensões", scan: "Leia para saber mais" },
-  ru: { sku: "Артикул", closeUp: "Детали", specs: "Характеристики", features: "Преимущества", gallery: "Со всех сторон", variants: "Варианты", steps: "Как пользоваться", box: "Комплектация", dimensions: "Размеры", scan: "Сканируйте, чтобы узнать больше" },
-  ar: { sku: "رقم الطراز", closeUp: "عن قرب", specs: "المواصفات", features: "أبرز المزايا", gallery: "من كل الزوايا", variants: "اختر ما يناسبك", steps: "طريقة الاستخدام", box: "محتويات العلبة", dimensions: "الأبعاد", scan: "امسح لمعرفة المزيد" },
+  en: { sku: "SKU", closeUp: "Close-up", specs: "Specifications", features: "Key features", gallery: "Every angle", variants: "Choose yours", steps: "How to use", box: "In the box", dimensions: "Dimensions", scan: "Scan to learn more", reviews: "What customers say", certs: "Certifications", compare: "Compare models", before: "Before", after: "After" },
+  "zh-CN": { sku: "型号", closeUp: "细节特写", specs: "规格参数", features: "产品卖点", gallery: "多角度展示", variants: "多款可选", steps: "使用步骤", box: "包装清单", dimensions: "产品尺寸", scan: "扫码了解更多", reviews: "用户评价", certs: "认证资质", compare: "型号对比", before: "使用前", after: "使用后" },
+  "zh-TW": { sku: "型號", closeUp: "細節特寫", specs: "規格參數", features: "產品賣點", gallery: "多角度展示", variants: "多款可選", steps: "使用步驟", box: "包裝內容", dimensions: "產品尺寸", scan: "掃碼了解更多", reviews: "用戶評價", certs: "認證資質", compare: "型號比較", before: "使用前", after: "使用後" },
+  ja: { sku: "型番", closeUp: "ディテール", specs: "仕様", features: "主な特長", gallery: "あらゆる角度から", variants: "カラー・モデル", steps: "使い方", box: "同梱物", dimensions: "サイズ", scan: "詳しくはこちら", reviews: "お客様の声", certs: "認証・規格", compare: "モデル比較", before: "使用前", after: "使用後" },
+  ko: { sku: "모델명", closeUp: "디테일", specs: "사양", features: "주요 특징", gallery: "다양한 각도", variants: "옵션 선택", steps: "사용 방법", box: "구성품", dimensions: "제품 크기", scan: "QR로 자세히 보기", reviews: "고객 후기", certs: "인증", compare: "모델 비교", before: "사용 전", after: "사용 후" },
+  es: { sku: "Modelo", closeUp: "En detalle", specs: "Especificaciones", features: "Ventajas clave", gallery: "Desde cada ángulo", variants: "Elige el tuyo", steps: "Cómo se usa", box: "En la caja", dimensions: "Medidas", scan: "Escanea para saber más", reviews: "Lo que dicen los clientes", certs: "Certificaciones", compare: "Compara modelos", before: "Antes", after: "Después" },
+  fr: { sku: "Réf.", closeUp: "En détail", specs: "Fiche technique", features: "Points forts", gallery: "Sous tous les angles", variants: "Choisissez le vôtre", steps: "Mode d'emploi", box: "Contenu", dimensions: "Dimensions", scan: "Scannez pour en savoir plus", reviews: "Avis clients", certs: "Certifications", compare: "Comparez les modèles", before: "Avant", after: "Après" },
+  de: { sku: "Art.-Nr.", closeUp: "Im Detail", specs: "Technische Daten", features: "Vorteile", gallery: "Aus jedem Winkel", variants: "Ihre Auswahl", steps: "So geht's", box: "Lieferumfang", dimensions: "Abmessungen", scan: "Scannen für mehr Infos", reviews: "Kundenstimmen", certs: "Zertifikate", compare: "Modelle im Vergleich", before: "Vorher", after: "Nachher" },
+  pt: { sku: "Ref.", closeUp: "Em detalhe", specs: "Especificações", features: "Destaques", gallery: "De todos os ângulos", variants: "Escolha o seu", steps: "Como usar", box: "Na caixa", dimensions: "Dimensões", scan: "Leia para saber mais", reviews: "O que dizem os clientes", certs: "Certificações", compare: "Compare os modelos", before: "Antes", after: "Depois" },
+  ru: { sku: "Артикул", closeUp: "Детали", specs: "Характеристики", features: "Преимущества", gallery: "Со всех сторон", variants: "Варианты", steps: "Как пользоваться", box: "Комплектация", dimensions: "Размеры", scan: "Сканируйте, чтобы узнать больше", reviews: "Отзывы покупателей", certs: "Сертификаты", compare: "Сравнение моделей", before: "До", after: "После" },
+  ar: { sku: "رقم الطراز", closeUp: "عن قرب", specs: "المواصفات", features: "أبرز المزايا", gallery: "من كل الزوايا", variants: "اختر ما يناسبك", steps: "طريقة الاستخدام", box: "محتويات العلبة", dimensions: "الأبعاد", scan: "امسح لمعرفة المزيد", reviews: "آراء العملاء", certs: "الشهادات", compare: "مقارنة الطرازات", before: "قبل", after: "بعد" },
 };
 
 const LABEL_MAX = 32;
@@ -166,6 +187,70 @@ export interface Look {
   motion?: "calm" | "normal" | "lively";
 }
 
+export interface Review {
+  text: string;
+  author?: string;
+  /** Stars, 1 to 5, as given by the reviewer. */
+  rating?: number;
+  source?: string;
+}
+
+export interface Cert {
+  name: string;
+  image?: ResolvedImage;
+  note?: string;
+}
+
+export interface Compare {
+  columns: string[];
+  rows: { label: string; values: string[] }[];
+  /** Column to highlight (0-based), usually the product in the video. */
+  highlight?: number;
+}
+
+export interface BeforeAfter {
+  before: ResolvedImage;
+  after: ResolvedImage;
+  caption?: string;
+}
+
+/** A brand sting before the opener or after the closer: the user's own video or image. */
+export interface Bumper extends ResolvedImage {
+  kind: "video" | "image";
+  /** Scene length, seconds. */
+  duration: number;
+  /** For video: where to start in the file. */
+  start: number;
+  sound: boolean;
+  fit: "contain" | "cover";
+}
+
+/** A scene the user wrote in HTML and CSS. */
+export interface CustomScene {
+  id: string;
+  file: ResolvedImage;
+  duration: number;
+  /** Put the scene right after this shot; otherwise it goes where "custom" is in the shot order. */
+  after?: ShotId;
+  /** Text for {{text.key}} placeholders (translatable). */
+  text: Record<string, string>;
+}
+
+export const TRANSITIONS = ["lift", "fade", "slide", "zoom", "cut"] as const;
+export type Transition = (typeof TRANSITIONS)[number];
+
+/** A theme file: a built-in style plus the user's own palette, motion, transition and CSS. */
+export interface Theme {
+  file: string;
+  name?: string;
+  extends: StyleId;
+  speed: number;
+  distance: number;
+  ease: Record<string, string>;
+  transition: Transition;
+  css: string;
+}
+
 /** A validated product. Optional fields are absent (never invented) when the input omits them. */
 export interface Product {
   name: string;
@@ -183,13 +268,24 @@ export interface Product {
   details: DetailImage[];
   features: string[];
   specs: Spec[];
-  cta?: { headline: string; detail?: string; url?: string };
+  cta?: { headline: string; detail?: string; url?: string; qrLogo?: boolean };
   clips: Clip[];
   variants: Variant[];
   steps: Step[];
   box?: { items: string[]; image?: ResolvedImage };
   dimensions?: Dimensions;
   promo?: { text: string; detail?: string };
+  reviews: Review[];
+  certs: Cert[];
+  compare?: Compare;
+  beforeAfter?: BeforeAfter;
+  bumpers: { open?: Bumper; close?: Bumper };
+  customScenes: CustomScene[];
+  hashtags: string[];
+  theme?: Theme;
+  /** Names of the versions defined in product.json, and the one this product was built for. */
+  versions?: string[];
+  version?: string;
   shots?: ShotId[];
   language: Language;
   labels: Labels;
@@ -248,10 +344,19 @@ const KNOWN_TOP = new Set([
   "dimensions",
   "promo",
   "translations",
+  "reviews",
+  "certs",
+  "compare",
+  "beforeAfter",
+  "bumpers",
+  "customScenes",
+  "hashtags",
+  "theme",
+  "versions",
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -289,6 +394,11 @@ function applyKit(ctx: Ctx, raw: Record<string, unknown>, kitFile: string, where
       if (isObject(fonts)) (v as Record<string, unknown>).fonts = Object.fromEntries(Object.entries(fonts).map(([k, f]) => [k, absPath(f)]));
     }
     if (key === "music") v = isObject(v) ? { ...v, src: absPath(v.src) } : absPath(v);
+    if (key === "theme") v = absPath(v);
+    if (key === "bumpers" && isObject(v)) {
+      v = Object.fromEntries(Object.entries(v).map(([k, b]) => [k, isObject(b) ? { ...b, src: absPath(b.src) } : absPath(b)]));
+    }
+    if (key === "certs" && Array.isArray(v)) v = v.map((c) => (isObject(c) && c.image !== undefined ? { ...c, image: absPath(c.image) } : c));
     if (key === "brand" && isObject(v) && isObject(raw.brand)) {
       const colors = isObject(v.colors) || isObject(raw.brand.colors) ? { ...(isObject(v.colors) ? v.colors : {}), ...(isObject(raw.brand.colors) ? raw.brand.colors : {}) } : undefined;
       out.brand = { ...v, ...raw.brand, ...(colors ? { colors } : {}) };
@@ -494,13 +604,18 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 }
 
 /** Translatable fields: text only. Paths, colors, numbers and settings stay as in the product. */
-const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand"];
+const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags"];
+
+/** Fields a version may change. */
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "labels", "hashtags"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
   defaultKit?: string;
   /** Make the video in this language, from the product's `translations`. */
   lang?: string;
+  /** Make this version, from the product's `versions`. */
+  version?: string;
 }
 
 /** Validate an already-parsed product object. `baseDir` is where relative asset paths are resolved. */
@@ -542,9 +657,35 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     const picked = Object.fromEntries(Object.entries(t).filter(([k]) => TRANSLATABLE.includes(k)));
     raw = { ...(mergeTranslation(raw, picked) as Record<string, unknown>), language: opts.lang };
   }
+  // versions: named sets of overrides, applied after the translation so a version can change the language's text too
+  const versionNames: string[] = [];
+  if (raw.versions !== undefined && raw.versions !== null) {
+    if (!Array.isArray(raw.versions)) ctx.err("versions", 'must be an array like [{"name": "calm", "style": "minimal"}]');
+    else {
+      if (raw.versions.length > LIMITS.versions) ctx.err("versions", `has ${raw.versions.length} items; at most ${LIMITS.versions}`);
+      raw.versions.forEach((v, i) => {
+        if (!isObject(v) || typeof v.name !== "string" || !/^[a-z0-9][a-z0-9-]{0,23}$/.test(v.name)) {
+          return ctx.err(`versions[${i}].name`, "is required: lowercase letters, digits and dashes, up to 24 characters (it becomes a folder name)");
+        }
+        if (versionNames.includes(v.name)) return ctx.err(`versions[${i}].name`, `"${v.name}" is used twice`);
+        versionNames.push(v.name);
+        for (const k of Object.keys(v)) if (k !== "name" && !VERSIONABLE.includes(k)) ctx.warn(`versions[${i}].${k}`, `a version cannot change this, ignored. Versions can set: ${VERSIONABLE.join(", ")}`);
+      });
+    }
+  }
+  if (opts.version) {
+    const v = Array.isArray(raw.versions) ? raw.versions.find((x) => isObject(x) && x.name === opts.version) : undefined;
+    if (!isObject(v)) {
+      ctx.err("versions", `no version "${opts.version}" in this product (has: ${versionNames.join(", ") || "none"})`);
+      return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
+    }
+    const picked = Object.fromEntries(Object.entries(v).filter(([k]) => VERSIONABLE.includes(k)));
+    raw = { ...raw, ...picked };
+  }
   for (const key of Object.keys(raw)) {
     if (!KNOWN_TOP.has(key)) ctx.warn(key, "unknown field, ignored");
   }
+  const theme = parseTheme(ctx, raw.theme);
 
   const name = optString(ctx, raw, "name", "name", LIMITS.name);
   if (!name) ctx.err("name", "is required");
@@ -557,12 +698,13 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   let fonts: Product["brand"]["fonts"];
   let look: Look | undefined;
   // style comes first: its palette fills brand colors the product does not set
-  let style: StyleId = "classic";
+  let style: StyleId = theme?.theme.extends ?? "classic";
   if (raw.style !== undefined && raw.style !== null) {
     if (typeof raw.style === "string" && (STYLE_IDS as readonly string[]).includes(raw.style)) style = raw.style as StyleId;
     else ctx.err("style", `must be one of ${STYLE_IDS.join(", ")}, got ${JSON.stringify(raw.style)}`);
+    if (theme && raw.style !== theme.theme.extends) ctx.warn("style", `"${raw.style}" is used under the theme instead of the theme's own base style "${theme.theme.extends}"`);
   }
-  const palette = STYLES[style].palette;
+  const palette = { ...STYLES[style].palette, ...(theme?.colors ?? {}) };
   let colors = { ...palette };
   const brand = raw.brand;
   if (brand === undefined || brand === null) {
@@ -615,6 +757,11 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     if (ratio < 4.5) {
       ctx.warn("brand.colors", `text on background contrast is ${ratio.toFixed(1)}:1; 4.5:1 or more reads better`);
     }
+  }
+
+  if (theme) {
+    if (!fonts && theme.fonts) fonts = theme.fonts;
+    if (theme.look) look = { ...theme.look, ...(look ?? {}) };
   }
 
   // images
@@ -724,12 +871,16 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
       const headline = optString(ctx, raw.cta, "headline", "cta.headline", LIMITS.ctaHeadline);
       const detail = optString(ctx, raw.cta, "detail", "cta.detail", LIMITS.ctaDetail);
       const url = optString(ctx, raw.cta, "url", "cta.url", LIMITS.url);
-      for (const key of Object.keys(raw.cta)) if (!["headline", "detail", "url"].includes(key)) ctx.warn(`cta.${key}`, "unknown field, ignored");
+      for (const key of Object.keys(raw.cta)) if (!["headline", "detail", "url", "qrLogo"].includes(key)) ctx.warn(`cta.${key}`, "unknown field, ignored");
+      const qrLogo = raw.cta.qrLogo;
+      if (qrLogo !== undefined && typeof qrLogo !== "boolean") ctx.err("cta.qrLogo", "must be true or false");
+      if (qrLogo === true && !url) ctx.warn("cta.qrLogo", "has no effect without cta.url");
       if (url && !/^(https?:\/\/|mailto:|tel:)\S+$/i.test(url)) ctx.err("cta.url", `must start with https://, http://, mailto: or tel:, got ${JSON.stringify(url)}`);
       if (headline) {
         cta = { headline };
         if (detail) cta.detail = detail;
         if (url) cta.url = url;
+        if (url && raw.cta.qrLogo === true) cta.qrLogo = true;
       } else if (detail || url) ctx.err("cta.headline", "is required when cta.detail or cta.url is set");
     }
   }
@@ -822,6 +973,11 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   }
 
   const extra = parseExtras(ctx, raw);
+  const more = parseMore(ctx, raw);
+  if (more.customScenes.some((c) => c.after && shots && !shots.includes(c.after))) {
+    for (const c of more.customScenes) if (c.after && shots && !shots.includes(c.after)) ctx.warn(`customScenes`, `"${c.id}" goes after "${c.after}", which is not in shots; it is placed where "custom" is`);
+  }
+  if (cta?.qrLogo && !logo) ctx.warn("cta.qrLogo", "needs brand.logo; the QR code is plain");
 
   if (ctx.errors.length > 0 || !name || !hero) {
     return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
@@ -838,8 +994,12 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     labels,
     style,
     ...extra,
+    ...more,
     baseDir: ctx.baseDir,
   };
+  if (theme) product.theme = theme.theme;
+  if (versionNames.length) product.versions = versionNames;
+  if (opts.version) product.version = opts.version;
   if (fonts) product.brand.fonts = fonts;
   if (look) product.brand.look = look;
   if (translations.length) product.translations = translations;
@@ -1033,4 +1193,321 @@ export function formatIssues(result: ValidationResult): string {
   for (const e of result.errors) lines.push(`  error   ${e.path}: ${e.message}`);
   for (const w of result.warnings) lines.push(`  warning ${w.path}: ${w.message}`);
   return lines.join("\n");
+}
+
+type More = Pick<Product, "reviews" | "certs" | "compare" | "beforeAfter" | "bumpers" | "customScenes" | "hashtags">;
+
+/** Reviews, certifications, model comparison, before/after, brand bumpers, custom scenes and hashtags. */
+function parseMore(ctx: Ctx, raw: Record<string, unknown>): More {
+  const out: More = { reviews: [], certs: [], bumpers: {}, customScenes: [], hashtags: [] };
+
+  list(ctx, raw.reviews, "reviews", LIMITS.reviews, '{"text": ..., "author": ...} objects').forEach((item, i) => {
+    const p = `reviews[${i}]`;
+    const o = typeof item === "string" ? { text: item } : item;
+    if (!isObject(o)) return ctx.err(p, 'must be {"text": "What the customer wrote", "author": "Name", "rating": 5}');
+    only(ctx, o, p, ["text", "author", "rating", "source"]);
+    const text = optString(ctx, o, "text", `${p}.text`, LIMITS.reviewText);
+    if (!text) return ctx.err(`${p}.text`, "is required");
+    const r: Review = { text };
+    const author = optString(ctx, o, "author", `${p}.author`, LIMITS.reviewAuthor);
+    const source = optString(ctx, o, "source", `${p}.source`, LIMITS.reviewAuthor);
+    if (author) r.author = author;
+    if (source) r.source = source;
+    if (o.rating !== undefined && o.rating !== null) {
+      if (typeof o.rating !== "number" || !Number.isInteger(o.rating * 2) || o.rating < 1 || o.rating > 5) ctx.err(`${p}.rating`, `must be 1 to 5 (halves allowed), got ${JSON.stringify(o.rating)}`);
+      else r.rating = o.rating;
+    }
+    out.reviews.push(r);
+  });
+  if (out.reviews.length) ctx.warn("reviews", "shown as written; use only real reviews you have permission to quote");
+
+  list(ctx, raw.certs, "certs", LIMITS.certs, '{"name": ..., "image": ...} objects').forEach((item, i) => {
+    const p = `certs[${i}]`;
+    const o = typeof item === "string" ? { name: item } : item;
+    if (!isObject(o)) return ctx.err(p, 'must be a name or {"name": "CE", "image": "assets/ce.svg", "note": "EN 60598"}');
+    only(ctx, o, p, ["name", "image", "note"]);
+    const name = optString(ctx, o, "name", `${p}.name`, LIMITS.certName);
+    if (!name) return ctx.err(`${p}.name`, "is required");
+    const c: Cert = { name };
+    const image = resolveImage(ctx, o.image, `${p}.image`);
+    const note = optString(ctx, o, "note", `${p}.note`, LIMITS.certNote);
+    if (image) c.image = image;
+    if (note) c.note = note;
+    out.certs.push(c);
+  });
+
+  if (raw.compare !== undefined && raw.compare !== null) {
+    const c = raw.compare;
+    if (!isObject(c)) ctx.err("compare", 'must be {"columns": ["Model A", "Model B"], "rows": [{"label": "Capacity", "values": ["500 ml", "750 ml"]}]}');
+    else {
+      only(ctx, c, "compare", ["columns", "rows", "highlight"]);
+      const columns: string[] = [];
+      list(ctx, c.columns, "compare.columns", LIMITS.compareColumns, "model names").forEach((v, i) => {
+        const t = optString(ctx, { v }, "v", `compare.columns[${i}]`, LIMITS.compareCell);
+        if (t) columns.push(t);
+        else ctx.err(`compare.columns[${i}]`, "is empty");
+      });
+      if (columns.length < 2) ctx.err("compare.columns", "needs 2 or 3 models");
+      const rows: Compare["rows"] = [];
+      list(ctx, c.rows, "compare.rows", LIMITS.compareRows, '{"label": ..., "values": [...]} objects').forEach((r, i) => {
+        const p = `compare.rows[${i}]`;
+        if (!isObject(r)) return ctx.err(p, 'must be {"label": ..., "values": [...]}');
+        only(ctx, r, p, ["label", "values"]);
+        const label = optString(ctx, r, "label", `${p}.label`, LIMITS.specLabel);
+        if (!label) return ctx.err(`${p}.label`, "is required");
+        if (!Array.isArray(r.values) || r.values.length !== columns.length) return ctx.err(`${p}.values`, `needs one value per model (${columns.length})`);
+        const values = r.values.map((v, j) => optString(ctx, { v: typeof v === "number" ? String(v) : v }, "v", `${p}.values[${j}]`, LIMITS.compareCell) ?? "–");
+        rows.push({ label, values });
+      });
+      if (rows.length === 0) ctx.err("compare.rows", "needs at least one row");
+      let highlight: number | undefined;
+      if (c.highlight !== undefined && c.highlight !== null) {
+        if (typeof c.highlight !== "number" || !Number.isInteger(c.highlight) || c.highlight < 0 || c.highlight >= columns.length) ctx.err("compare.highlight", `must be a column number from 0 to ${columns.length - 1}`);
+        else highlight = c.highlight;
+      }
+      if (columns.length >= 2 && rows.length) out.compare = highlight === undefined ? { columns, rows } : { columns, rows, highlight };
+    }
+  }
+
+  if (raw.beforeAfter !== undefined && raw.beforeAfter !== null) {
+    const b = raw.beforeAfter;
+    if (!isObject(b)) ctx.err("beforeAfter", 'must be {"before": "assets/before.jpg", "after": "assets/after.jpg", "caption": ...}');
+    else {
+      only(ctx, b, "beforeAfter", ["before", "after", "caption"]);
+      const before = resolveImage(ctx, b.before, "beforeAfter.before", "details");
+      const after = resolveImage(ctx, b.after, "beforeAfter.after", "details");
+      if (!b.before) ctx.err("beforeAfter.before", "is required");
+      if (!b.after) ctx.err("beforeAfter.after", "is required");
+      const caption = optString(ctx, b, "caption", "beforeAfter.caption", LIMITS.detailCaption);
+      if (before && after) {
+        const sa = imageSize(before.absPath);
+        const sb = imageSize(after.absPath);
+        if (sa && sb && Math.abs(sa.width / sa.height - sb.width / sb.height) > 0.02) ctx.warn("beforeAfter", "the two photos have different shapes; use the same framing so the wipe lines up");
+        out.beforeAfter = caption ? { before, after, caption } : { before, after };
+      }
+    }
+  }
+
+  if (raw.bumpers !== undefined && raw.bumpers !== null) {
+    if (!isObject(raw.bumpers)) ctx.err("bumpers", 'must be {"open": "assets/logo-sting.mp4", "close": "assets/end-card.png"}');
+    else {
+      only(ctx, raw.bumpers, "bumpers", ["open", "close"]);
+      for (const k of ["open", "close"] as const) {
+        const p = `bumpers.${k}`;
+        const v = raw.bumpers[k];
+        if (v === undefined || v === null) continue;
+        const o = typeof v === "string" ? { src: v } : v;
+        if (!isObject(o)) {
+          ctx.err(p, 'must be a path or {"src": ..., "duration": 2.5, "fit": "contain", "sound": false}');
+          continue;
+        }
+        only(ctx, o, p, ["src", "duration", "start", "fit", "sound"]);
+        const file = resolveFile(ctx, o.src, `${p}.src`, [...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS], "video or image");
+        if (!o.src) ctx.err(`${p}.src`, "is required");
+        if (!file) continue;
+        const kind = (VIDEO_EXTENSIONS as readonly string[]).includes(path.extname(file.absPath).toLowerCase()) ? "video" : "image";
+        const num = (key: string) => {
+          const n = o[key];
+          if (n === undefined || n === null) return undefined;
+          if (typeof n !== "number" || !Number.isFinite(n) || n < 0) {
+            ctx.err(`${p}.${key}`, `must be a number of seconds, got ${JSON.stringify(n)}`);
+            return undefined;
+          }
+          return n;
+        };
+        const start = num("start") ?? 0;
+        let duration = num("duration");
+        if (duration !== undefined && (duration < 1 || duration > 6)) {
+          ctx.err(`${p}.duration`, "must be 1 to 6 seconds");
+          continue;
+        }
+        let sound = false;
+        if (kind === "video") {
+          const info = probeMedia(file.absPath);
+          if (!info) {
+            ctx.err(`${p}.src`, `could not read "${file.input}" as a video. Video bumpers need FFmpeg (ffprobe)`);
+            continue;
+          }
+          const avail = info.duration - start;
+          if (avail < 1) {
+            ctx.err(`${p}.start`, `leaves ${avail.toFixed(1)}s of "${file.input}"; a bumper needs at least 1 second`);
+            continue;
+          }
+          duration = Math.floor(Math.min(duration ?? Math.min(avail, 4), avail, 6) * 10) / 10;
+          sound = o.sound === true && info.audio;
+          if (o.sound === true && !info.audio) ctx.warn(`${p}.sound`, `"${file.input}" has no sound track`);
+        } else {
+          duration ??= 2;
+          if (o.sound !== undefined) ctx.warn(`${p}.sound`, "an image has no sound, ignored");
+          resolveImage(ctx, o.src, `${p}.src`);
+        }
+        let fit: Bumper["fit"] = "contain";
+        if (o.fit !== undefined && o.fit !== null) {
+          if (o.fit !== "contain" && o.fit !== "cover") ctx.err(`${p}.fit`, 'must be "contain" (whole frame visible, brand background around it) or "cover" (fills the frame, edges cropped)');
+          else fit = o.fit;
+        }
+        out.bumpers[k] = { ...file, kind, duration, start, sound, fit };
+      }
+    }
+  }
+
+  list(ctx, raw.customScenes, "customScenes", LIMITS.customScenes, '{"id": ..., "file": "scenes/my-scene.html"} objects').forEach((item, i) => {
+    const p = `customScenes[${i}]`;
+    if (!isObject(item)) return ctx.err(p, 'must be {"id": "warranty", "file": "scenes/warranty.html", "duration": 4}');
+    only(ctx, item, p, ["id", "file", "duration", "after", "text"]);
+    if (typeof item.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,23}$/.test(item.id)) return ctx.err(`${p}.id`, "is required: lowercase letters, digits and dashes, up to 24 characters");
+    if (out.customScenes.some((c) => c.id === item.id)) return ctx.err(`${p}.id`, `"${item.id}" is used twice`);
+    const file = resolveFile(ctx, item.file, `${p}.file`, [".html", ".htm"], "scene");
+    if (!item.file) ctx.err(`${p}.file`, "is required");
+    let duration = 4;
+    if (item.duration !== undefined && item.duration !== null) {
+      if (typeof item.duration !== "number" || !Number.isFinite(item.duration) || item.duration < 2 || item.duration > 10) ctx.err(`${p}.duration`, "must be 2 to 10 seconds");
+      else duration = item.duration;
+    }
+    let after: ShotId | undefined;
+    if (item.after !== undefined && item.after !== null) {
+      if (typeof item.after !== "string" || !(SHOT_IDS as readonly string[]).includes(item.after) || item.after === "custom") ctx.err(`${p}.after`, `must be a shot id: ${SHOT_IDS.filter((x) => x !== "custom").join(", ")}`);
+      else after = item.after as ShotId;
+    }
+    const text: Record<string, string> = {};
+    if (item.text !== undefined && item.text !== null) {
+      if (!isObject(item.text)) ctx.err(`${p}.text`, 'must be an object like {"headline": "Two-year warranty"}');
+      else
+        for (const [k, v] of Object.entries(item.text)) {
+          if (!/^[A-Za-z][\w-]*$/.test(k)) {
+            ctx.err(`${p}.text.${k}`, "keys are letters, digits, _ and -");
+            continue;
+          }
+          const t = optString(ctx, { v }, "v", `${p}.text.${k}`, LIMITS.customText);
+          if (t) text[k] = t;
+        }
+    }
+    if (!file) return;
+    const size = statSync(file.absPath).size;
+    if (size > 200 * 1024) return ctx.err(`${p}.file`, `"${file.input}" is ${Math.round(size / 1024)} KB; a scene file is at most 200 KB (put images in separate files)`);
+    const html = readFileSync(file.absPath, "utf8").replace(/<!--[\s\S]*?-->/g, "");
+    for (const m of html.matchAll(/\{\{\s*text\.([\w-]+)\s*\}\}/g)) if (!(m[1]! in text)) ctx.err(`${p}.text`, `"${file.input}" uses {{text.${m[1]}}} but text.${m[1]} is not set`);
+    if (/<script(?![^>]*\bdata-opm-motion\b)/i.test(html)) ctx.err(`${p}.file`, `"${file.input}" has a <script>; only <script data-opm-motion> blocks with timeline lines are allowed`);
+    if (/\bhttps?:\/\//i.test(html.replace(/xmlns(:\w+)?="[^"]*"/g, ""))) ctx.warn(`${p}.file`, `"${file.input}" links to the internet; renders are offline, so put files next to the scene instead`);
+    const c: CustomScene = { id: item.id, file, duration, text };
+    if (after) c.after = after;
+    out.customScenes.push(c);
+  });
+
+  list(ctx, raw.hashtags, "hashtags", LIMITS.hashtags, "short words").forEach((h, i) => {
+    const t = optString(ctx, { h }, "h", `hashtags[${i}]`, LIMITS.hashtag);
+    if (!t) return;
+    const tag = t.replace(/^#/, "").replace(/\s+/g, "");
+    if (!tag) return ctx.err(`hashtags[${i}]`, "is empty");
+    if (/[#,]/.test(tag)) return ctx.err(`hashtags[${i}]`, `"${t}" should be one tag without # or commas`);
+    out.hashtags.push(tag);
+  });
+  return out;
+}
+
+/** Read a theme file: base style, colors, motion, transition, look, fonts and extra CSS. */
+function parseTheme(ctx: Ctx, raw: unknown): { theme: Theme; colors?: Partial<BrandColors>; look?: Look; fonts?: Product["brand"]["fonts"] } | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const file = resolveFile(ctx, raw, "theme", [".json"], "theme");
+  if (!file) return undefined;
+  let t: unknown;
+  try {
+    t = JSON.parse(readFileSync(file.absPath, "utf8"));
+  } catch (e) {
+    ctx.err("theme", `${file.absPath} is not valid JSON: ${(e as Error).message}`);
+    return undefined;
+  }
+  if (!isObject(t)) {
+    ctx.err("theme", `${file.absPath} must contain a JSON object`);
+    return undefined;
+  }
+  const where = `theme (${file.input})`;
+  only(ctx, t, where, ["$schema", "name", "description", "extends", "colors", "motion", "transition", "look", "fonts", "css"]);
+  const dir = path.dirname(file.absPath);
+  const sub = new Ctx(dir);
+  let ext: StyleId = "classic";
+  if (t.extends !== undefined && t.extends !== null) {
+    if (typeof t.extends === "string" && (STYLE_IDS as readonly string[]).includes(t.extends)) ext = t.extends as StyleId;
+    else sub.err("extends", `must be one of ${STYLE_IDS.join(", ")}`);
+  }
+  const theme: Theme = { file: file.absPath, extends: ext, speed: 1, distance: 1, ease: {}, transition: "lift", css: "" };
+  if (typeof t.name === "string" && t.name.trim()) theme.name = t.name.trim().slice(0, 40);
+  let colors: Partial<BrandColors> | undefined;
+  if (t.colors !== undefined && t.colors !== null) {
+    if (!isObject(t.colors)) sub.err("colors", 'must be like {"primary": "#123456"}');
+    else {
+      colors = {};
+      for (const [k, v] of Object.entries(t.colors)) {
+        if (!(k in DEFAULT_COLORS)) sub.warn(`colors.${k}`, "unknown color key, ignored");
+        else if (typeof v !== "string" || !HEX.test(v.trim())) sub.err(`colors.${k}`, `must be a hex color, got ${JSON.stringify(v)}`);
+        else colors[k as keyof BrandColors] = normalizeHex(v.trim());
+      }
+    }
+  }
+  if (t.motion !== undefined && t.motion !== null) {
+    if (!isObject(t.motion)) sub.err("motion", 'must be like {"speed": 1.2, "distance": 0.8, "ease": {"power3.out": "expo.out"}}');
+    else {
+      only(sub, t.motion, "motion", ["speed", "distance", "ease"]);
+      const m = t.motion;
+      if (m.speed !== undefined) {
+        if (typeof m.speed !== "number" || m.speed < 0.5 || m.speed > 2) sub.err("motion.speed", "must be 0.5 (fast) to 2 (slow)");
+        else theme.speed = m.speed;
+      }
+      if (m.distance !== undefined) {
+        if (typeof m.distance !== "number" || m.distance < 0 || m.distance > 2) sub.err("motion.distance", "must be 0 (no travel) to 2");
+        else theme.distance = m.distance;
+      }
+      if (m.ease !== undefined) {
+        if (!isObject(m.ease)) sub.err("motion.ease", 'must map eases, like {"power3.out": "expo.out"}');
+        else
+          for (const [from, to] of Object.entries(m.ease)) {
+            if (typeof to !== "string" || !/^[a-z]+(\.(in|out|inOut))?(\([\d.,\s]*\))?$/i.test(to) || !/^[a-z]+(\.(in|out|inOut))?(\([\d.,\s]*\))?$/i.test(from)) sub.err(`motion.ease.${from}`, `must be a GSAP ease name like "expo.out", got ${JSON.stringify(to)}`);
+            else theme.ease[from] = to;
+          }
+      }
+    }
+  }
+  if (t.transition !== undefined && t.transition !== null) {
+    if (typeof t.transition !== "string" || !(TRANSITIONS as readonly string[]).includes(t.transition)) sub.err("transition", `must be one of ${TRANSITIONS.join(", ")}`);
+    else theme.transition = t.transition as Transition;
+  }
+  let look: Look | undefined;
+  if (t.look !== undefined && t.look !== null) {
+    if (!isObject(t.look)) sub.err("look", 'must be like {"radius": 12, "shadow": "soft", "motion": "calm"}');
+    else {
+      look = {};
+      const l = t.look;
+      if (typeof l.radius === "number" && l.radius >= 0 && l.radius <= 60) look.radius = l.radius;
+      else if (l.radius !== undefined) sub.err("look.radius", "must be 0 to 60");
+      if (l.shadow === "none" || l.shadow === "soft" || l.shadow === "strong") look.shadow = l.shadow;
+      else if (l.shadow !== undefined) sub.err("look.shadow", "must be none, soft or strong");
+      if (l.motion === "calm" || l.motion === "normal" || l.motion === "lively") look.motion = l.motion;
+      else if (l.motion !== undefined) sub.err("look.motion", "must be calm, normal or lively");
+    }
+  }
+  let fonts: Product["brand"]["fonts"];
+  if (t.fonts !== undefined && t.fonts !== null) {
+    if (!isObject(t.fonts)) sub.err("fonts", 'must be like {"heading": "fonts/Brand-Bold.woff2"}');
+    else {
+      fonts = {};
+      for (const k of ["heading", "body"] as const) {
+        const f = resolveFile(sub, t.fonts[k], `fonts.${k}`, FONT_EXTENSIONS, "font");
+        if (f) fonts[k] = f;
+      }
+      if (!fonts.heading && !fonts.body) fonts = undefined;
+    }
+  }
+  if (t.css !== undefined && t.css !== null) {
+    const css = resolveFile(sub, t.css, "css", [".css"], "stylesheet");
+    if (css) {
+      const text = readFileSync(css.absPath, "utf8");
+      if (text.length > 100 * 1024) sub.err("css", `"${css.input}" is over 100 KB`);
+      else if (/@import|url\(\s*['"]?https?:/i.test(text)) sub.err("css", `"${css.input}" loads files from the internet (@import or url(http...)); renders are offline. Keep fonts and images next to the theme and use brand.fonts`);
+      else theme.css = text;
+    }
+  }
+  for (const e of sub.errors) ctx.err(`${where}.${e.path}`, e.message);
+  for (const w of sub.warnings) ctx.warn(`${where}.${w.path}`, w.message);
+  if (sub.errors.length) return undefined;
+  return { theme, colors, look, fonts };
 }

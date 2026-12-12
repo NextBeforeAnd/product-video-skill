@@ -129,6 +129,11 @@ export function screenText(p: {
   box?: { items: string[] };
   dimensions?: { width?: string; height?: string; depth?: string; weight?: string };
   promo?: { text: string; detail?: string };
+  reviews?: { text: string; author?: string; source?: string }[];
+  certs?: { name: string; note?: string }[];
+  compare?: { columns: string[]; rows: { label: string; values: string[] }[] };
+  beforeAfter?: { caption?: string };
+  customScenes?: { text: Record<string, string> }[];
 }): string {
   return [
     p.name,
@@ -148,7 +153,12 @@ export function screenText(p: {
     ...Object.values(p.dimensions ?? {}).filter((v) => typeof v === "string"),
     p.promo?.text,
     p.promo?.detail,
-    "0123456789",
+    ...(p.reviews ?? []).flatMap((r) => [r.text, r.author, r.source]),
+    ...(p.certs ?? []).flatMap((c) => [c.name, c.note]),
+    ...(p.compare ? [...p.compare.columns, ...p.compare.rows.flatMap((r) => [r.label, ...r.values])] : []),
+    p.beforeAfter?.caption,
+    ...(p.customScenes ?? []).flatMap((c) => Object.values(c.text)),
+    "0123456789 ·/–",
   ]
     .filter(Boolean)
     .join("\n");

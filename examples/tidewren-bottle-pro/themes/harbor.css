@@ -1,0 +1,4 @@
+/* Extra rules for the Harbor theme. They come after the style's own rules, so plain selectors win. */
+.eyebrow { border-bottom: 3px solid var(--accent); padding-bottom: 6px; }
+.scene { background: linear-gradient(180deg, var(--bg) 0%, #E3EAE8 100%); }
+.feature-card, .review-card { border-inline-start-color: var(--accent); }

@@ -1,0 +1,10 @@
+{
+  "name": "Harbor",
+  "description": "Example theme: the minimal style with deep-sea colors, squarer corners, slide transitions and a slower pace.",
+  "extends": "minimal",
+  "colors": { "primary": "#0B3D4A", "accent": "#E36414", "background": "#EEF2F1", "text": "#0E1B22" },
+  "motion": { "speed": 1.1, "distance": 0.9 },
+  "transition": "slide",
+  "look": { "radius": 8, "shadow": "soft" },
+  "css": "harbor.css"
+}

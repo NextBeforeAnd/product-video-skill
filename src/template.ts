@@ -36,6 +36,13 @@ export interface AssetMap {
   qr?: string;
   /** Brand font files copied into fonts/. */
   fonts?: { heading?: string; body?: string };
+  /** Certification marks, by cert index (undefined: no image, the name is shown in a seal). */
+  certs?: (string | undefined)[];
+  beforeAfter?: { before: string; after: string; aspect: number };
+  /** Brand bumpers, already converted (video) or copied (image). */
+  bumpers?: { open?: { src: string; kind: "video" | "image"; sound: boolean }; close?: { src: string; kind: "video" | "image"; sound: boolean } };
+  /** The user's own scenes: processed HTML and motion lines, by custom scene id. */
+  custom?: Record<string, { html: string; motion: string[] }>;
 }
 
 /** Class and style that put an opaque photo on a card of its own background color. */
@@ -227,7 +234,7 @@ function outro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   // In 9:16 and 4:5 the scan hint stays with the text above the code, inside the safe area.
   const scan = qr ? fit("div", "qr-label", p.labels.scan, by(f, 30, 28, 26), 22, 2, 1.2) : "";
   const lower = qr
-    ? `<div class="outro-qr"><div class="qr-tile"><img class="qr-img" src="${esc(qr)}" alt="QR code" /></div>${L ? scan : ""}</div>`
+    ? `<div class="outro-qr"><div class="qr-tile"><img class="qr-img" src="${esc(qr)}" alt="QR code" />${p.cta?.qrLogo && a.logo ? `<div class="qr-logo"><img src="${esc(a.logo)}" alt="" /></div>` : ""}</div>${L ? scan : ""}</div>`
     : L
       ? ""
       : `<div class="hero-frame outro-hero"><div class="halo"></div><img class="product-img${onCard(a, a.hero)}" src="${esc(a.hero)}" alt="${esc(p.name)}" /></div>`;
@@ -518,7 +525,172 @@ function dimensions(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   return { html, motion };
 }
 
+
+/** Short scene header used by the newer scenes: label pill and product name. */
+function head(p: Product, f: Format, label: string): string {
+  return `
+    <header class="scene-head">
+      <div class="eyebrow">${esc(label)}</div>
+      ${fit("h2", "head-name", p.name, by(f, 40, 40, 34), 28, 2, 1.15)}
+    </header>`;
+}
+
+const HEAD_MOTION = `tl.fromTo(S+" .scene-head > *",{opacity:0,y:20},{opacity:1,y:0,duration:0.6,stagger:0.1,ease:"power2.out"},T+0.1)`;
+
+/** Stars drawn with CSS (no font needed); halves are filled half way. */
+function stars(rating: number): string {
+  let out = "";
+  for (let i = 1; i <= 5; i++) {
+    const fill = rating >= i ? 100 : rating >= i - 0.5 ? 50 : 0;
+    out += `<span class="star" style="--fill:${fill}%"></span>`;
+  }
+  return `<div class="stars" role="img" aria-label="${rating} of 5">${out}</div>`;
+}
+
+/** Real customer quotes, as written by the user. */
+function reviews(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  const n = p.reviews.length;
+  const max = by(f, n === 1 ? 54 : n === 2 ? 40 : 34, n === 1 ? 44 : n === 2 ? 34 : 30, n === 1 ? 46 : 34);
+  const lines = by(f, n === 1 ? 4 : 5, n === 1 ? 6 : 4, n === 1 ? 5 : n === 2 ? 4 : 3);
+  const cards = p.reviews
+    .map((r) => {
+      const who = [r.author, r.source].filter(Boolean).join(" · ");
+      return `<figure class="review-card">${r.rating ? stars(r.rating) : ""}${fit("blockquote", "review-text", r.text, max, by(f, 26, 22, 22), lines, 1.24)}${who ? fit("figcaption", "review-who", who, by(f, 28, 26, 24), 20, 1, 1.2) : ""}</figure>`;
+    })
+    .join("");
+  const html = `${head(p, f, p.labels.reviews)}
+    <div class="review-grid count-${n}">${cards}</div>
+    ${f === "portrait" ? heroFrame(a, "reviews-hero", p.name) : ""}`;
+  const motion = [
+    HEAD_MOTION,
+    `tl.fromTo(S+" .review-card",{opacity:0,y:40},{opacity:1,y:0,duration:0.8,stagger:0.3,ease:"power3.out"},T+0.35)`,
+    `tl.fromTo(S+" .star",{opacity:0,scale:0.4},{opacity:1,scale:1,duration:0.35,stagger:0.05,ease:"back.out(2)"},T+0.7)`,
+    `tl.fromTo(S+" .reviews-hero .product-img",{opacity:0,y:80},{opacity:1,y:0,duration:1,ease:"power3.out"},T+0.2)`,
+    `tl.to(S+" .review-grid",{scale:1.015,duration:D-2,ease:"none"},T+2)`,
+  ];
+  return { html, motion };
+}
+
+/** Certification marks and standards the product meets. */
+function certs(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  const n = p.certs.length;
+  const tiles = p.certs
+    .map((c, i) => {
+      const img = a.certs?.[i];
+      const mark = img ? `<div class="cert-mark"><img src="${esc(img)}" alt="${esc(c.name)}" /></div>` : `<div class="cert-mark"><div class="cert-seal"><span class="cert-check"></span></div></div>`;
+      return `<div class="cert-tile">${mark}${fit("div", "cert-name", c.name, by(f, 32, 28, 28), 20, 2, 1.15)}${c.note ? fit("div", "cert-note", c.note, by(f, 24, 22, 22), 18, 2, 1.2) : ""}</div>`;
+    })
+    .join("");
+  const html = `${head(p, f, p.labels.certs)}
+    <div class="cert-grid count-${n}">${tiles}</div>
+    ${f === "portrait" && n <= 4 ? heroFrame(a, "certs-hero", p.name) : ""}`;
+  const motion = [
+    HEAD_MOTION,
+    `tl.fromTo(S+" .cert-tile",{opacity:0,y:30,scale:0.92},{opacity:1,y:0,scale:1,duration:0.6,stagger:${Math.min(0.2, 1.4 / n).toFixed(2)},ease:"back.out(1.6)"},T+0.35)`,
+    `tl.fromTo(S+" .certs-hero .product-img",{opacity:0,y:80},{opacity:1,y:0,duration:1,ease:"power3.out"},T+0.2)`,
+    `tl.to(S+" .cert-grid",{scale:1.015,duration:D-2,ease:"none"},T+2)`,
+  ];
+  return { html, motion };
+}
+
+/** The user's own models side by side, row by row. */
+function compare(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  const c = p.compare!;
+  const cols = c.columns.length;
+  const hi = c.highlight;
+  const cell = (t: string, cls: string, j: number) => `<div class="cmp-cell ${cls}${j === hi ? " cmp-hi" : ""}">${fit("span", "cmp-text", t, by(f, 34, 28, 28), 20, 2, 1.15)}</div>`;
+  const header = `<div class="cmp-row cmp-head"><div class="cmp-cell cmp-label"></div>${c.columns.map((t, j) => cell(t, "cmp-col", j)).join("")}</div>`;
+  const rows = c.rows
+    .map((r) => `<div class="cmp-row"><div class="rule"></div><div class="cmp-cell cmp-label">${fit("span", "cmp-label-text", r.label, by(f, 28, 24, 24), 18, 2, 1.15)}</div>${r.values.map((v, j) => cell(v, "cmp-val", j)).join("")}</div>`)
+    .join("");
+  const html = `${head(p, f, p.labels.compare)}
+    <div class="cmp-table cols-${cols} rows-${c.rows.length}">${header}${rows}</div>
+    ${f === "portrait" ? heroFrame(a, "compare-hero", p.name) : ""}`;
+  const motion = [
+    HEAD_MOTION,
+    `tl.fromTo(S+" .cmp-head .cmp-cell",{opacity:0,y:-20},{opacity:1,y:0,duration:0.5,stagger:0.1,ease:"power2.out"},T+0.3)`,
+    `tl.fromTo(S+" .cmp-row .rule",{scaleX:0},{scaleX:1,duration:0.5,stagger:0.1,ease:"power2.inOut"},T+0.5)`,
+    `tl.fromTo(S+" .cmp-row:not(.cmp-head)",{opacity:0,x:-30},{opacity:1,x:0,duration:0.5,stagger:0.12,ease:"power2.out"},T+0.6)`,
+    `tl.fromTo(S+" .compare-hero .product-img",{opacity:0,y:80},{opacity:1,y:0,duration:1,ease:"power3.out"},T+0.2)`,
+  ];
+  return { html, motion };
+}
+
+const BA_AREA: Record<Format, { x: number; y: number; w: number; h: number }> = {
+  landscape: { x: 120, y: 290, w: 1680, h: 700 },
+  square: { x: 70, y: 250, w: 940, h: 770 },
+  feed: { x: 70, y: 270, w: 940, h: 1010 },
+  portrait: { x: 90, y: 560, w: 900, h: 1260 },
+};
+
+/** Before and after: the after photo wipes in over the before photo and stops at the middle. */
+function beforeafter(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  const ba = a.beforeAfter!;
+  const cap = p.beforeAfter?.caption;
+  // The frame takes the photos' shape, as large as the area allows, so nothing is cropped.
+  const area = BA_AREA[f];
+  const w = Math.min(area.w, area.h * ba.aspect);
+  const h = w / ba.aspect;
+  const box = `left:${Math.round(area.x + (area.w - w) / 2)}px;top:${Math.round(area.y + (area.h - h) / 2)}px;width:${Math.round(w)}px;height:${Math.round(h)}px`;
+  const html = `
+    <header class="scene-head">
+      <div class="eyebrow">${esc(p.labels.before)} / ${esc(p.labels.after)}</div>
+      ${fit("h2", "head-name", cap ?? p.name, by(f, 40, 40, 34), 28, 2, 1.15)}
+    </header>
+    <div class="ba-frame" style="${box}">
+      <img class="ba-img ba-before" src="${esc(ba.before)}" alt="${esc(p.labels.before)}" />
+      <img class="ba-img ba-after" src="${esc(ba.after)}" alt="${esc(p.labels.after)}" />
+      <div class="ba-line"><span class="ba-knob"></span></div>
+      <div class="ba-tag ba-tag-before">${fit("span", "ba-tag-text", p.labels.before, 28, 18, 1, 1.1)}</div>
+      <div class="ba-tag ba-tag-after">${fit("span", "ba-tag-text", p.labels.after, 28, 18, 1, 1.1)}</div>
+    </div>`;
+  const motion = [
+    HEAD_MOTION,
+    `tl.fromTo(S+" .ba-frame",{opacity:0,scale:0.97},{opacity:1,scale:1,duration:0.7,ease:"power3.out"},T)`,
+    `tl.fromTo(S+" .ba-tag-before",{opacity:0,y:-12},{opacity:1,y:0,duration:0.4,ease:"power2.out"},T+0.5)`,
+    `tl.fromTo(S+" .ba-after",{clipPath:"inset(0% 0% 0% 100%)"},{clipPath:"inset(0% 0% 0% 50%)",duration:1.4,ease:"power2.inOut"},T+1) /*keep-time*/`,
+    `tl.fromTo(S+" .ba-line",{left:"100%"},{left:"50%",duration:1.4,ease:"power2.inOut"},T+1) /*keep-time*/`,
+    `tl.fromTo(S+" .ba-tag-after",{opacity:0,y:-12},{opacity:1,y:0,duration:0.4,ease:"power2.out"},T+1.9) /*keep-time*/`,
+  ];
+  return { html, motion };
+}
+
+/** The brand's own sting before the opener or after the closer. */
+function bumper(which: "open" | "close") {
+  return (p: Product, a: AssetMap, f: Format, sc: Scene): Built => {
+    const b = a.bumpers?.[which];
+    const fitCls = p.bumpers[which]?.fit ?? "contain";
+    if (!b) return { html: "", motion: [] };
+    const sound = b.sound ? `data-has-audio="true" data-volume="1"` : "muted";
+    const media =
+      b.kind === "video"
+        ? `<video id="${sc.id}-video" class="bumper-media fit-${fitCls}" src="${esc(b.src)}" data-start="0" data-duration="${sc.duration}" data-media-start="0" ${sound} playsinline data-layout-allow-occlusion></video>`
+        : `<img class="bumper-media bumper-img fit-${fitCls}" src="${esc(b.src)}" alt="${esc(p.brand.name ?? "")}" />`;
+    const html = `<div class="bumper bumper-${which}">${media}</div>`;
+    const motion =
+      b.kind === "image"
+        ? [`tl.fromTo(S+" .bumper-img",{opacity:0,scale:0.92},{opacity:1,scale:1,duration:0.7,ease:"power3.out"},T+0.1)`, `tl.to(S+" .bumper-img",{scale:1.03,duration:D-0.8,ease:"none"},T+0.8)`]
+        : [];
+    return { html, motion };
+  };
+}
+
+/** One of the user's own scenes, prepared by generateProject(). */
+function custom(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  const c = p.customScenes[sc.index ?? 0];
+  const done = c ? a.custom?.[c.id] : undefined;
+  if (!c || !done) return { html: "", motion: [] };
+  return { html: `<div class="custom-scene custom-${c.id}">${done.html}</div>`, motion: done.motion };
+}
+
 const BUILDERS: Record<ShotId | "spotlight", (p: Product, a: AssetMap, f: Format, sc: Scene) => Built> = {
+  "brand-in": bumper("open"),
+  "brand-out": bumper("close"),
+  reviews,
+  certs,
+  compare,
+  beforeafter,
+  custom,
   intro,
   clips: clip,
   gallery,
@@ -556,6 +728,7 @@ function baseCss(p: Product, f: Format, families: string[]): string {
         --halo: ${rgba(dark ? c.accent : c.primary, dark ? 0.12 : 0.1)};
         --glow: ${rgba(c.accent, 0.3)};
         --card: ${dark ? mix(c.background, "#FFFFFF", 0.07) : "#FFFFFF"};
+        --hi-bg: ${rgba(c.accent, dark ? 0.2 : 0.12)};
         --font-stack: ${stack};
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -683,6 +856,59 @@ function baseCss(p: Product, f: Format, families: string[]): string {
       .qr-tile { background: #FFFFFF; padding: 22px; border-radius: 18px; width: 100%; aspect-ratio: 1; }
       .qr-img { display: block; width: 100%; height: 100%; }
       .qr-label { color: var(--on-primary); font-weight: 600; width: 100%; text-align: center; }
+      /* Customer reviews */
+      .review-grid { position: absolute; display: grid; gap: 32px; }
+      .review-card { background: var(--card); border-radius: 26px; padding: 40px 44px 36px; display: flex; flex-direction: column; justify-content: center; gap: 18px; min-width: 0; box-shadow: 0 24px 50px ${rgba(shadow, dark ? 0.35 : 0.08)}; border-inline-start: 8px solid var(--accent); }
+      .review-text { font-weight: 600; display: block; }
+      .review-who { color: var(--muted); font-weight: 600; display: block; }
+      .stars { display: flex; gap: 6px; }
+      .star { width: 34px; height: 34px; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); background: linear-gradient(90deg, var(--accent) var(--fill), var(--line) var(--fill)); }
+      /* Cert marks */
+      .cert-grid { position: absolute; display: grid; gap: 28px; }
+      .cert-tile { background: var(--card); border-radius: 24px; padding: 28px 24px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; min-width: 0; box-shadow: 0 24px 50px ${rgba(shadow, dark ? 0.35 : 0.08)}; }
+      .cert-mark { height: 140px; width: 100%; display: flex; align-items: center; justify-content: center; flex: none; }
+      .cert-mark img { max-height: 100%; max-width: 80%; object-fit: contain; display: block; }
+      .cert-seal { position: relative; height: 100%; aspect-ratio: 1; border-radius: 50%; border: 6px solid var(--accent); background: var(--hi-bg); }
+      .cert-check { position: absolute; left: 34%; top: 18%; width: 30%; height: 50%; border: solid var(--accent-ink); border-width: 0 10px 10px 0; transform: rotate(45deg); }
+      .cert-name, .cert-note { display: block; width: 100%; text-align: center; }
+      .cert-name { font-weight: 700; }
+      .cert-note { color: var(--muted); }
+      /* Model comparison */
+      .cmp-table { position: absolute; display: flex; flex-direction: column; }
+      .cmp-row { position: relative; display: grid; align-items: stretch; }
+      .cmp-table.cols-2 .cmp-row { grid-template-columns: var(--cmp-label) 1fr 1fr; }
+      .cmp-table.cols-3 .cmp-row { grid-template-columns: var(--cmp-label) 1fr 1fr 1fr; }
+      .cmp-row .rule { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--line); transform-origin: left center; }
+      .cmp-cell { padding: 18px 20px; min-width: 0; display: flex; align-items: center; }
+      .cmp-head .cmp-col { font-weight: 800; }
+      .cmp-head .cmp-cell.cmp-hi { background: var(--accent); color: var(--on-accent); border-radius: 18px 18px 0 0; }
+      .cmp-val.cmp-hi { background: var(--hi-bg); }
+      .cmp-table .cmp-row:last-child .cmp-hi { border-radius: 0 0 18px 18px; }
+      .cmp-label-text { color: var(--muted); font-weight: 600; display: block; width: 100%; }
+      .cmp-text { font-weight: 600; display: block; width: 100%; }
+      .cmp-col .cmp-text { font-weight: 800; }
+      /* Before and after */
+      .ba-frame { position: absolute; overflow: hidden; border-radius: var(--photo-radius, 28px); background: var(--card); }
+      .ba-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+      .ba-after { clip-path: inset(0% 0% 0% 50%); }
+      .ba-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; margin-left: -3px; background: #FFFFFF; box-shadow: 0 0 24px rgba(0, 0, 0, 0.35); }
+      .ba-knob { position: absolute; top: 50%; left: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); }
+      .ba-tag { position: absolute; top: 28px; padding: 10px 22px; border-radius: 999px; background: rgba(0, 0, 0, 0.62); color: #FFFFFF; max-width: 40%; }
+      .ba-tag-before { left: 28px; }
+      .ba-tag-after { right: 28px; background: var(--accent); color: var(--on-accent); }
+      .ba-tag-text { display: block; font-weight: 700; }
+      /* Brand bumpers */
+      .bumper { position: absolute; inset: 0; background: var(--bg); }
+      .bumper-media { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+      .bumper-media.fit-contain { object-fit: contain; }
+      .bumper-media.fit-cover { object-fit: cover; }
+      .bumper-img.fit-contain { left: 15%; top: 15%; width: 70%; height: 70%; }
+      /* Your own scenes */
+      .custom-scene { position: absolute; inset: 0; }
+      /* QR code with the logo in the middle (error correction H keeps it readable) */
+      .qr-tile { position: relative; }
+      .qr-logo { position: absolute; left: 50%; top: 50%; width: 24%; height: 24%; transform: translate(-50%, -50%); background: #FFFFFF; border-radius: 14%; padding: 3%; display: flex; }
+      .qr-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
       .spot-copy { position: absolute; display: flex; flex-direction: column; gap: 26px; }
       .spot-num { font-size: 96px; line-height: 1; font-weight: 800; color: var(--accent-ink); letter-spacing: -0.02em; }
       .spot-of { font-size: 40px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
@@ -743,6 +969,15 @@ function landscapeCss(): string {
       .box-panel { left: 940px; top: 0; height: 1080px; width: 860px; justify-content: center; }
       .dims-head { left: 1200px; top: 0; height: 1080px; width: 600px; justify-content: center; }
       .promo-sticker { left: 1520px; top: 110px; }
+      .review-grid { left: 120px; top: 300px; width: 1680px; height: 690px; align-content: center; }
+      .review-grid.count-1 { grid-template-columns: 1fr; padding: 0 160px; }
+      .review-grid.count-2 { grid-template-columns: 1fr 1fr; }
+      .review-grid.count-3 { grid-template-columns: repeat(3, 1fr); }
+      .cert-grid { left: 120px; top: 300px; width: 1680px; height: 690px; align-content: center; justify-content: center; grid-template-columns: repeat(3, 400px); }
+      .cert-grid.count-1 { grid-template-columns: 440px; }
+      .cert-grid.count-2 { grid-template-columns: repeat(2, 440px); }
+      .cert-grid.count-4 { grid-template-columns: repeat(4, 380px); }
+      .cmp-table { left: 120px; top: 290px; width: 1680px; --cmp-label: 420px; }
       .outro-copy.has-qr { left: 120px; width: 1180px; }
       .outro-qr { left: 1420px; top: 300px; width: 360px; }
 `;
@@ -791,6 +1026,14 @@ function squareCss(): string {
       .dims-head .dim-list { flex-direction: row; flex-wrap: wrap; gap: 12px 40px; margin-top: 0; }
       .dims-head .dim-row { width: 320px; }
       .promo-sticker { left: 770px; top: 600px; width: 260px; padding: 18px 20px; }
+      .review-grid { left: 70px; top: 250px; width: 940px; height: 770px; align-content: center; grid-template-columns: 1fr; gap: 22px; }
+      .review-card { padding: 28px 34px; gap: 12px; }
+      .cert-grid { left: 70px; top: 250px; width: 940px; height: 770px; align-content: center; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+      .cert-grid.count-1 { grid-template-columns: 420px; justify-content: center; }
+      .cert-grid.count-2, .cert-grid.count-4 { grid-template-columns: repeat(2, 1fr); }
+      .cert-mark { height: 110px; }
+      .cmp-table { left: 70px; top: 250px; width: 940px; --cmp-label: 250px; }
+      .cmp-cell { padding: 14px 14px; }
       .outro-copy.has-qr { left: 60px; width: 620px; }
       .outro-qr { left: 720px; top: 330px; width: 300px; }
 `;
@@ -827,6 +1070,8 @@ function feedCss(): string {
       .box-hero { left: 240px; top: 760px; width: 600px; height: 540px; }
       .dims-head { top: 70px; }
       .promo-sticker { left: 760px; top: 600px; width: 270px; }
+      .review-grid, .cert-grid { top: 270px; height: 1010px; }
+      .cmp-table { top: 270px; }
       .outro-copy.has-qr { left: 80px; width: 920px; top: 90px; height: 600px; }
       .outro-qr { left: 370px; top: 760px; width: 340px; }
 `;
@@ -874,6 +1119,19 @@ function portraitCss(): string {
       .box-panel .box-list { width: 660px; gap: 10px; }
       .box-hero { left: 190px; top: 1250px; width: 700px; height: 580px; }
       .dims-head { width: 660px; }
+      .review-grid { left: 120px; top: 490px; width: 660px; height: 750px; align-content: start; grid-template-columns: 1fr; gap: 18px; }
+      .review-card { padding: 24px 28px; gap: 10px; }
+      .star { width: 28px; height: 28px; }
+      .reviews-hero, .certs-hero, .compare-hero { left: 240px; top: 1270px; width: 700px; height: 580px; }
+      .reviews-hero .halo, .reviews-hero .floor, .certs-hero .halo, .certs-hero .floor, .compare-hero .halo, .compare-hero .floor { display: none; }
+      .cert-grid { left: 120px; top: 490px; width: 660px; grid-template-columns: 1fr 1fr; gap: 18px; }
+      .cert-grid.count-1 { grid-template-columns: 1fr; }
+      .cert-tile { padding: 20px 18px; gap: 8px; }
+      .cert-mark { height: 100px; }
+      .cmp-table { left: 120px; top: 490px; width: 660px; --cmp-label: 190px; }
+      .cmp-cell { padding: 12px 10px; }
+      .ba-tag-before { left: 40px; }
+      .ba-tag-after { right: 130px; }
       .outro-copy.has-qr { left: 192px; top: 288px; width: 696px; height: 552px; }
       .outro-qr { left: 330px; top: 980px; width: 420px; }
 `;
@@ -935,6 +1193,15 @@ export interface Composition {
   duration: number;
 }
 
+/** How each scene leaves before the next one starts (theme "transition"). */
+const EXITS: Record<string, string | undefined> = {
+  lift: `{opacity:0,y:-20,duration:0.35,ease:"power2.in"}`,
+  fade: `{opacity:0,duration:0.35,ease:"power1.in"}`,
+  slide: `{opacity:0,x:-120,duration:0.35,ease:"power2.in"}`,
+  zoom: `{opacity:0,scale:1.08,duration:0.35,ease:"power2.in"}`,
+  cut: undefined,
+};
+
 /** Mirror horizontal positions for right-to-left text (16:9 and 1:1 only; 9:16 keeps its safe-area layout). */
 function mirror(css: string): string {
   return css.replace(/(?<![-\w])(left|right):/g, (_, side: string) => (side === "left" ? "right:" : "left:"));
@@ -945,8 +1212,18 @@ export function buildComposition(input: RenderInput): Composition {
   const { width, height } = FORMATS[f];
   const look = p.brand.look;
   const pace = look?.motion === "calm" ? 1.25 : look?.motion === "lively" ? 0.8 : 1;
-  const style = { ...STYLES[p.style], speed: STYLES[p.style].speed * pace };
+  const base = STYLES[p.style];
+  const th = p.theme;
+  const style = {
+    ...base,
+    speed: base.speed * pace * (th?.speed ?? 1),
+    distance: base.distance * (th?.distance ?? 1),
+    ease: { ...base.ease, ...(th?.ease ?? {}) },
+    css: base.css + (th?.css ? `\n      /* theme: ${(th.name ?? "custom").replace(/\*\//g, "")} */\n${th.css}\n` : ""),
+  };
+
   const rtl = RTL_LANGUAGES.includes(p.language);
+  const exit = EXITS[th?.transition ?? "lift"]?.replace("x:-120", rtl ? "x:120" : "x:-120");
   lineScale = p.language === "ar" ? 1.22 : 1;
   const files: Record<string, string> = {};
   const mounts: string[] = [];
@@ -959,14 +1236,14 @@ export function buildComposition(input: RenderInput): Composition {
     const S = `[data-composition-id="${id}"]`;
     // Tweens go through fromTo()/to() below, which skip targets this product does not have.
     const motion = scene.motion.map((m) => `        ${styleMotion(m, style, rtl).replace(/^tl\.(fromTo|to)\(/, "$1(")};`);
-    if (i < scenes.length - 1) {
-      motion.push(`        to(S+" .stage",{opacity:0,y:-20,duration:0.35,ease:"power2.in"},T+D-0.38);`);
+    if (i < scenes.length - 1 && exit) {
+      motion.push(`        to(S+" .stage",${exit},T+D-0.38);`);
     }
     const title = sc.shot === "spotlight" ? `Selling-point spotlight ${(sc.index ?? 0) + 1}` : SHOTS[sc.shot].title;
     files[file] = `<!-- ${title}. Times below are relative to the start of this scene. -->
 <template id="${id}-template">
   <div data-composition-id="${id}" data-width="${width}" data-height="${height}" data-duration="${d}">
-    <div class="scene shot-${sc.shot}">
+    <div class="scene shot-${sc.shot} fmt-${f}${th ? " has-theme" : ""}">
       <div class="stage">${scene.html}
       </div>
     </div>
@@ -1012,7 +1289,7 @@ ${motion.join("\n")}
     </style>
   </head>
   <body>
-    <div id="root" class="fmt-${f} style-${p.style}" data-composition-id="main" data-start="0" data-duration="${duration}" data-width="${width}" data-height="${height}" data-fps="${fps}">
+    <div id="root" class="fmt-${f} style-${p.style}${th ? " has-theme" : ""}" data-composition-id="main" data-start="0" data-duration="${duration}" data-width="${width}" data-height="${height}" data-fps="${fps}">
 ${mounts.join("\n")}
     </div>
     <script>

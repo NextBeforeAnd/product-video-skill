@@ -1,5 +1,24 @@
 /** Every shot, in the order they appear in a video. */
-export const SHOT_IDS = ["intro", "clips", "gallery", "variants", "detail", "dimensions", "specs", "features", "steps", "box", "outro"] as const;
+export const SHOT_IDS = [
+  "brand-in",
+  "intro",
+  "clips",
+  "gallery",
+  "beforeafter",
+  "variants",
+  "detail",
+  "dimensions",
+  "compare",
+  "specs",
+  "features",
+  "reviews",
+  "certs",
+  "steps",
+  "box",
+  "custom",
+  "outro",
+  "brand-out",
+] as const;
 export type ShotId = (typeof SHOT_IDS)[number];
 
 export interface ShotInfo {
@@ -20,6 +39,13 @@ export const SHOTS: Record<ShotId, ShotInfo> = {
   features: { id: "features", title: "Selling-point card", duration: 4.5, needs: "features (1-4)" },
   steps: { id: "steps", title: "How to use", duration: 5, needs: "steps (2-4)" },
   box: { id: "box", title: "In the box", duration: 4, needs: "box (1-8 items)" },
+  "brand-in": { id: "brand-in", title: "Brand sting (opening)", duration: 2, needs: "bumpers.open (your video or image)" },
+  beforeafter: { id: "beforeafter", title: "Before and after", duration: 4.5, needs: "beforeAfter (two photos)" },
+  compare: { id: "compare", title: "Model comparison", duration: 5, needs: "compare (2-3 of your models)" },
+  reviews: { id: "reviews", title: "Customer reviews", duration: 5, needs: "reviews (1-3 real quotes)" },
+  certs: { id: "certs", title: "Certifications", duration: 4, needs: "certs (1-6)" },
+  custom: { id: "custom", title: "Your own scenes", duration: 4, needs: "customScenes (HTML files), one scene each" },
+  "brand-out": { id: "brand-out", title: "Brand sting (closing)", duration: 2, needs: "bumpers.close (your video or image)" },
   outro: { id: "outro", title: "Brand closer", duration: 3.5, needs: "brand.logo or brand.name, cta (optional)" },
 };
 
@@ -39,6 +65,12 @@ interface ProductLike {
   steps?: unknown[];
   box?: unknown;
   dimensions?: unknown;
+  reviews?: unknown[];
+  certs?: unknown[];
+  compare?: unknown;
+  beforeAfter?: unknown;
+  bumpers?: { open?: unknown; close?: unknown };
+  customScenes?: unknown[];
 }
 
 export function shotAvailability(p: ProductLike): ShotAvailability[] {
@@ -68,6 +100,20 @@ export function shotAvailability(p: ProductLike): ShotAvailability[] {
         return p.box ? { id, available: true } : { id, available: false, reason: "no box" };
       case "dimensions":
         return p.dimensions ? { id, available: true } : { id, available: false, reason: "no dimensions" };
+      case "reviews":
+        return p.reviews?.length ? { id, available: true } : { id, available: false, reason: "no reviews" };
+      case "certs":
+        return p.certs?.length ? { id, available: true } : { id, available: false, reason: "no certs" };
+      case "compare":
+        return p.compare ? { id, available: true } : { id, available: false, reason: "no compare" };
+      case "beforeafter":
+        return p.beforeAfter ? { id, available: true } : { id, available: false, reason: "no beforeAfter" };
+      case "brand-in":
+        return p.bumpers?.open ? { id, available: true } : { id, available: false, reason: "no bumpers.open" };
+      case "brand-out":
+        return p.bumpers?.close ? { id, available: true } : { id, available: false, reason: "no bumpers.close" };
+      case "custom":
+        return p.customScenes?.length ? { id, available: true } : { id, available: false, reason: "no customScenes" };
       default:
         return { id, available: true };
     }

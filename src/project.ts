@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { Product } from "./schema.ts";
+import { imageSize, type Product } from "./schema.ts";
 import { selectShots, type ShotId } from "./shots.ts";
 import { buildComposition, FORMATS, type AssetMap, type Format } from "./template.ts";
 import { prepareFonts, screenText } from "./fonts.ts";
@@ -12,6 +12,7 @@ import { qrSvg } from "./qr.ts";
 import { analyzePhoto } from "./photos.ts";
 import { MusicError, prepareMusic } from "./music.ts";
 import { preparePhoto } from "./photos.ts";
+import { prepareCustomScene } from "./custom.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -66,6 +67,8 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     target: opts.duration ?? product.duration,
     fixed: Boolean(requested && requested.length),
     clipLengths: product.clips.map((c) => c.length),
+    customScenes: product.customScenes.map((c) => ({ id: c.id, duration: c.duration, ...(c.after ? { after: c.after } : {}) })),
+    bumpers: { open: product.bumpers.open?.duration, close: product.bumpers.close?.duration },
   });
   const fps = opts.fps ?? 30;
   const notes = [...plan.notes];
@@ -121,8 +124,37 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     assets.dims = { src, aspect: info ? info.width / info.height : 1, content };
     if (!info) notes.push("dimensions: could not measure the photo (SVG, or ffmpeg missing); the measure lines follow the whole image");
   }
+  if (used.has("certs")) assets.certs = product.certs.map((c, i) => (c.image ? copyAsset(c.image.absPath, path.join(dir, "assets"), `cert-${i + 1}`) : undefined));
+  if (used.has("beforeafter") && product.beforeAfter) {
+    assets.beforeAfter = {
+      before: copyAsset(product.beforeAfter.before.absPath, path.join(dir, "assets"), "before"),
+      after: copyAsset(product.beforeAfter.after.absPath, path.join(dir, "assets"), "after"),
+      aspect: (() => {
+        const sz = imageSize(product.beforeAfter!.before.absPath);
+        return sz ? sz.width / sz.height : 1;
+      })(),
+    };
+  }
+  for (const [k, shot] of [["open", "brand-in"], ["close", "brand-out"]] as const) {
+    const b = product.bumpers[k];
+    if (!b || !used.has(shot)) continue;
+    assets.bumpers ??= {};
+    try {
+      const src = b.kind === "video" ? prepareClip({ ...b, length: b.duration, sound: b.sound }, path.join(dir, "assets"), `bumper-${k}`) : copyAsset(b.absPath, path.join(dir, "assets"), `bumper-${k}`);
+      assets.bumpers[k] = { src, kind: b.kind, sound: b.sound };
+    } catch (e) {
+      if (e instanceof ClipError) throw new OpmError(e.message);
+      throw e;
+    }
+  }
+  if (used.has("custom")) {
+    assets.custom = {};
+    for (const c of product.customScenes) {
+      if (plan.scenes.some((s) => s.id === `custom-${c.id}`)) assets.custom[c.id] = prepareCustomScene(product, c, dir, { hero: assets.hero, logo: assets.logo });
+    }
+  }
   if (product.cta?.url) {
-    writeFileSync(path.join(dir, "assets", "qr.svg"), qrSvg(product.cta.url));
+    writeFileSync(path.join(dir, "assets", "qr.svg"), qrSvg(product.cta.url, product.cta.qrLogo && assets.logo ? "H" : "M"));
     assets.qr = "assets/qr.svg";
   }
   if (product.brand.fonts) {

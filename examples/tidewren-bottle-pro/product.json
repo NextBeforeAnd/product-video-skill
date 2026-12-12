@@ -1,0 +1,85 @@
+{
+  "$schema": "../../schema/product.schema.json",
+  "name": "Trailflask 750 Insulated Steel Bottle",
+  "sku": "TW-TF750-TL",
+  "tagline": "Double-wall bottle for long days outdoors",
+  "brand": {
+    "name": "Tidewren",
+    "logo": "../tidewren-bottle/assets/logo.png",
+    "colors": { "primary": "#0F4C5C", "accent": "#E36414", "background": "#F4F1EA", "text": "#13212B" }
+  },
+  "images": {
+    "hero": "../tidewren-bottle/assets/hero.png",
+    "details": [
+      { "src": "../tidewren-bottle/assets/detail-cap.png", "caption": "Ridged steel cap with a carry loop" }
+    ]
+  },
+  "features": [
+    "Double-wall vacuum insulation",
+    "Wide mouth fits ice cubes",
+    "Custom logo printing available"
+  ],
+  "specs": [
+    { "label": "Capacity", "value": "750 ml" },
+    { "label": "Material", "value": "18/8 stainless steel" },
+    { "label": "MOQ", "value": "500 pcs" }
+  ],
+  "beforeAfter": {
+    "before": "assets/before.png",
+    "after": "assets/after.png",
+    "caption": "Your logo, printed on every bottle"
+  },
+  "compare": {
+    "columns": ["Trailflask 500", "Trailflask 750", "Trailflask 1000"],
+    "rows": [
+      { "label": "Capacity", "values": ["500 ml", "750 ml", "1000 ml"] },
+      { "label": "Height", "values": ["22 cm", "26.5 cm", "30 cm"] },
+      { "label": "Weight", "values": ["310 g", "390 g", "470 g"] },
+      { "label": "Mouth", "values": ["Standard", "Wide", "Wide"] }
+    ],
+    "highlight": 1
+  },
+  "reviews": [
+    { "text": "Sample review: replace this with a real quote from your customer, used with permission.", "author": "Sample reviewer", "rating": 5 },
+    { "text": "Sample review: a second real quote goes here. Keep it short so it reads in a few seconds.", "author": "Sample reviewer", "source": "Example data", "rating": 4.5 }
+  ],
+  "certs": [
+    { "name": "Certificate A", "note": "Example: your test report" },
+    { "name": "Certificate B", "note": "Example: your standard" },
+    { "name": "Quality checked", "image": "assets/shield.png", "note": "Example mark" }
+  ],
+  "customScenes": [
+    {
+      "id": "warranty",
+      "file": "scenes/warranty.html",
+      "duration": 4,
+      "after": "certs",
+      "text": { "years": "2 years", "headline": "Example warranty scene, written in HTML", "note": "Edit scenes/warranty.html" }
+    }
+  ],
+  "bumpers": { "close": { "src": "assets/logo-sting.mp4", "duration": 2.5 } },
+  "cta": { "headline": "Request a sample", "detail": "sales@tidewren.example", "url": "https://tidewren.example/trailflask", "qrLogo": true },
+  "hashtags": ["Tidewren", "Trailflask", "InsulatedBottle"],
+  "theme": "themes/harbor.json",
+  "music": { "src": "../tidewren-bottle/assets/music.m4a", "volume": 0.7, "fadeIn": 1, "fadeOut": 2 },
+  "versions": [
+    { "name": "short", "duration": 15, "shots": ["intro", "beforeafter", "features", "outro", "brand-out"] },
+    { "name": "classic", "style": "classic", "theme": null }
+  ],
+  "translations": {
+    "zh-CN": {
+      "name": "Trailflask 750 真空保温不锈钢水壶",
+      "tagline": "双层真空结构，户外一整天都够用",
+      "images": { "details": [{ "caption": "带提环的钢制螺纹盖" }] },
+      "features": ["双层真空保温", "宽口径，可放冰块", "支持定制 Logo 印刷"],
+      "specs": [{ "label": "容量" }, { "label": "材质", "value": "18/8 不锈钢" }, { "label": "起订量", "value": "500 个" }],
+      "beforeAfter": { "caption": "印上你的 Logo" },
+      "compare": { "rows": [{ "label": "容量" }, { "label": "高度" }, { "label": "重量" }, { "label": "瓶口", "values": ["标准口", "宽口", "宽口"] }] },
+      "reviews": [{ "text": "示例评价：请换成客户的真实评价，并取得授权。", "author": "示例" }, { "text": "示例评价：第二条真实评价放在这里，尽量简短。", "author": "示例", "source": "示例数据" }],
+      "certs": [{ "name": "证书 A", "note": "示例：你的检测报告" }, { "name": "证书 B", "note": "示例：你的标准" }, { "name": "质量检验", "note": "示例标志" }],
+      "customScenes": [{ "text": { "years": "2 年", "headline": "示例质保镜头，用 HTML 编写", "note": "修改 scenes/warranty.html" } }],
+      "cta": { "headline": "申请样品" },
+      "hashtags": ["Tidewren", "保温杯", "户外水壶"]
+    }
+  }
+}
