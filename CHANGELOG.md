@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - `opm mcp`: a local MCP server over stdio with tools to write, validate, preview, check, render,
   import and batch-render product videos, and write a review page. Long renders send progress
@@ -8,9 +8,6 @@
 - `opm view [folder]`: a read-only review page of an output folder (videos, covers, clickable scene
   timeline, preview frames, exports, batch report; filters by format and language). Writes
   `opm-view.html` and serves the folder on 127.0.0.1 with seeking support.
-
-## 0.5.0
-
 - Your own footage: `"clips"` (up to 3 video files) become full-frame scenes, cropped to the format,
   converted to H.264 with FFmpeg, muted unless `"sound": true`, with an optional caption. A clip scene
   is never longer than its footage.

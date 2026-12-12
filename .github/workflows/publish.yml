@@ -1,0 +1,49 @@
+# Publishes the package to npm when a GitHub Release is published, with npm trusted publishing
+# (OIDC): no npm token is stored in this repository. Set up once on npmjs.com under the package's
+# Settings > Trusted publishing: GitHub Actions, repository NextBeforeAnd/product-video-skill,
+# workflow file publish.yml. The very first version is published by hand (the package must exist
+# before a trusted publisher can be added).
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@latest
+      - run: npm ci
+      - run: npm test
+      - name: Check the release tag matches package.json
+        if: github.event_name == 'release'
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if [ "$v" != "${{ github.event.release.tag_name }}" ]; then
+            echo "::error::release tag ${{ github.event.release.tag_name }} does not match package.json version $v"
+            exit 1
+          fi
+      - name: Publish
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if ! npm view "$name" name >/dev/null 2>&1; then
+            echo "::warning::$name is not on npm yet. Publish the first version by hand, then add this workflow as its trusted publisher."
+            exit 0
+          fi
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm; nothing to do."
+            exit 0
+          fi
+          npm publish --access public
