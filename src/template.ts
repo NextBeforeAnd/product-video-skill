@@ -3,6 +3,7 @@ import { SHOTS, type ShotId } from "./shots.ts";
 import { readableOn, rgba, inkOn, luminance, mix } from "./color.ts";
 import type { Scene } from "./plan.ts";
 import { STYLES, styleMotion } from "./styles.ts";
+import { positionKeys, type FramePoint } from "./framing.ts";
 
 export type Format = "landscape" | "portrait" | "square" | "feed";
 export const FORMATS: Record<Format, { width: number; height: number; label: string }> = {
@@ -26,7 +27,7 @@ export interface AssetMap {
   /** Background color of photos shot on a plain background, by asset path; they are framed on a card. */
   photoBg?: Record<string, string>;
   /** Footage, already trimmed and converted to H.264. */
-  clips?: { src: string; sound: boolean }[];
+  clips?: { src: string; sound: boolean; size?: { width: number; height: number }; path?: FramePoint[] }[];
   variants?: string[];
   steps?: string[];
   box?: string;
@@ -338,6 +339,17 @@ function clip(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
     `tl.fromTo(S+" .clip-wrap",{scale:1.06},{scale:1,duration:D,ease:"none"},T) /*keep-time*/`,
     `tl.fromTo(S+" .clip-caption",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},T+0.3)`,
   ];
+  // Crop to follow the product: object-position keyframes along the tracked path (no re-encode).
+  if (c?.path?.length && c.size) {
+    const F = FORMATS[f];
+    const keys = positionKeys(c.path, c.size.width, c.size.height, F.width, F.height, sc.duration);
+    const pos = (k: (typeof keys)[number]) => `"${k.pos[0]}% ${k.pos[1]}%"`;
+    keys.forEach((k, j) => {
+      const prev = keys[j - 1];
+      if (!prev) motion.push(`tl.set(S+" .clip-video",{objectPosition:${pos(k)}},T)`);
+      else motion.push(`tl.to(S+" .clip-video",{objectPosition:${pos(k)},duration:${Math.round((k.t - prev.t) * 100) / 100},ease:"none"},T+${prev.t}) /*keep-time*/`);
+    });
+  }
   return { html, motion };
 }
 

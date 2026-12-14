@@ -199,6 +199,8 @@ export interface Clip extends ResolvedImage {
   caption?: string;
   /** Keep the clip's own sound (otherwise muted). */
   sound: boolean;
+  /** How the clip is cropped to the format: undefined follows the product ("auto"). */
+  framing?: "center" | { x: number; y: number };
   /** Pixel size of the source video, when ffprobe could read it. */
   width?: number;
   height?: number;
@@ -1229,6 +1231,16 @@ function only(ctx: Ctx, o: Record<string, unknown>, p: string, keys: string[]) {
   for (const k of Object.keys(o)) if (!keys.includes(k)) ctx.warn(`${p}.${k}`, `unknown field, ignored. Known: ${keys.join(", ")}`);
 }
 
+/** A clip's "framing": "auto" (or nothing) follows the product, "center" keeps the middle, {x, y} holds a point. */
+function parseFraming(ctx: Ctx, v: unknown, p: string): Clip["framing"] {
+  if (v === undefined || v === null || v === "auto") return undefined;
+  if (v === "center") return "center";
+  const unit = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
+  if (isObject(v) && unit(v.x) && unit(v.y) && Object.keys(v).every((k) => k === "x" || k === "y")) return { x: v.x as number, y: v.y as number };
+  ctx.err(p, `must be "auto", "center" or {"x": 0-1, "y": 0-1} (where the product is, as a share of the frame), got ${JSON.stringify(v)}`);
+  return undefined;
+}
+
 /** Footage, variants, steps, box contents, dimensions and the promo badge. */
 function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
   const out: Extras = { clips: [], variants: [], steps: [] };
@@ -1237,7 +1249,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "framing"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1253,6 +1265,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const start = num("start") ?? 0;
     const want = num("duration");
     if (o.sound !== undefined && typeof o.sound !== "boolean") ctx.err(`${p}.sound`, "must be true or false");
+    const framing = parseFraming(ctx, o.framing, `${p}.framing`);
     if (!file) return;
     const info = probeMedia(file.absPath);
     if (!info) return ctx.err(`${p}.src`, `could not read "${file.input}" as a video. Clips need FFmpeg (ffprobe) and a video stream`);
@@ -1268,6 +1281,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     if (sound && !info.audio) ctx.warn(`${p}.sound`, `"${file.input}" has no sound track; it plays silent`);
     const clip: Clip = { ...file, start, length: Math.round(length * 100) / 100, sound: sound && info.audio };
     if (caption) clip.caption = caption;
+    if (framing) clip.framing = framing;
     if (info.width) clip.width = info.width;
     if (info.height) clip.height = info.height;
     out.clips.push(clip);

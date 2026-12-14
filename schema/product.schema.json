@@ -436,6 +436,38 @@
               "sound": {
                 "type": "boolean",
                 "default": false
+              },
+              "framing": {
+                "description": "How the clip is cropped when its shape differs from the video's: \"auto\" follows the product, \"center\" keeps the middle, {x, y} keeps that point (0-1 of the frame) in view.",
+                "default": "auto",
+                "oneOf": [
+                  {
+                    "enum": [
+                      "auto",
+                      "center"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                ]
               }
             }
           }

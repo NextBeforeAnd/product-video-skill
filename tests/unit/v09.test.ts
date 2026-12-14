@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -406,4 +406,72 @@ test("translate: CLI against an OpenAI-compatible endpoint writes marked transla
     server.close();
     rmSync(dir, { recursive: true });
   }
+});
+
+// --- framing ----------------------------------------------------------------------------------
+const fr = await import("../../src/framing.ts");
+
+/** A plain frame of `w`×`h` with a red square of side `s` centered at (cx, cy) pixels. */
+function frame(w: number, h: number, cx: number, cy: number, s: number, bg = 245) {
+  const f = new Uint8Array(w * h * 3).fill(bg);
+  for (let y = Math.round(cy - s / 2); y < cy + s / 2; y++) for (let x = Math.round(cx - s / 2); x < cx + s / 2; x++) { const i = (y * w + x) * 3; f[i] = 220; f[i + 1] = 20; f[i + 2] = 30; }
+  return f;
+}
+
+test("framing: the product is found against a plain background; a busy frame gives no guess", () => {
+  const c = fr.subjectCenter(frame(96, 54, 70, 20, 12), 96, 54)!;
+  assert.ok(Math.abs(c.x - 70 / 96) < 0.02 && Math.abs(c.y - 20 / 54) < 0.03, JSON.stringify(c));
+  const noise = new Uint8Array(96 * 54 * 3).map((_, i) => (i * 2654435761) % 251);
+  assert.equal(fr.subjectCenter(noise, 96, 54), undefined);
+  assert.equal(fr.subjectCenter(frame(96, 54, 48, 27, 0), 96, 54), undefined, "nothing stands out");
+});
+
+test("framing: the path fills gaps, ignores a one-frame jump, and pans no faster than the limit", () => {
+  const raw = [0.2, 0.2, undefined, 0.2, 0.9, 0.2, 0.2, 0.8, 0.8, 0.8, 0.8, 0.8].map((x) => (x === undefined ? undefined : { x, y: 0.5 }));
+  const p = fr.smoothPath(raw)!;
+  assert.equal(p.length, raw.length);
+  assert.ok(p[4]!.x < 0.4, `outlier kept: ${p[4]!.x}`);
+  for (let i = 1; i < p.length; i++) assert.ok(Math.abs(p[i]!.x - p[i - 1]!.x) <= 0.18 / 4 + 1e-9);
+  assert.equal(fr.smoothPath([undefined, undefined, { x: 0.5, y: 0.5 }]), undefined, "mostly unsure: centered");
+});
+
+test("framing: object-position puts the product mid-frame as far as the crop allows", () => {
+  // 16:9 footage in a 9:16 frame: only x can move.
+  assert.deepEqual(fr.objectPosition(0.5, 0.5, 1920, 1080, 1080, 1920), [50, 50]);
+  assert.deepEqual(fr.objectPosition(0, 0.2, 1920, 1080, 1080, 1920), [0, 50]);
+  const [x] = fr.objectPosition(0.3, 0.5, 1920, 1080, 1080, 1920);
+  // Scaled width 3413; the 1080 window centered on 0.3 starts at 484 of 2333 overflow.
+  assert.ok(Math.abs(x - 20.8) < 0.2, String(x));
+  const keys = fr.positionKeys([{ t: 0, x: 0.5, y: 0.5 }, { t: 0.25, x: 0.5005, y: 0.5 }, { t: 0.5, x: 0.7, y: 0.5 }], 1920, 1080, 1080, 1920, 5);
+  assert.equal(keys.length, 2, "a still product gives one setting");
+});
+
+test("framing: a clip of another shape follows the product in the video; center and a fixed point are kept", { skip: hasFfmpeg ? false : "needs FFmpeg" }, () => {
+  const dir = tmp();
+  const clip = path.join(dir, "move.mp4");
+  const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=white:s=640x360:d=4:r=30[bg];color=c=red:s=80x80:d=4:r=30[box];[bg][box]overlay=x='40+t*120':y=150", "-pix_fmt", "yuv420p", clip]);
+  assert.equal(r.status, 0, String(r.stderr));
+  const make = (framing: unknown, format: "portrait" | "landscape" = "portrait") => {
+    const out = path.join(dir, `out-${JSON.stringify(framing)}-${format}`.replace(/[^a-z0-9-]/gi, ""));
+    const r = validateProduct(bottle({ clips: [{ src: clip, ...(framing === undefined ? {} : { framing }) }], shots: ["intro", "clips", "outro"], soundtrack: false, sfx: false }), base);
+    assert.ok(r.product, JSON.stringify(r.errors));
+    const res = generateProject(r.product, { outDir: out, format });
+    return { html: readFileSync(path.join(out, "index.html"), "utf8") + readdirSafe(path.join(out, "compositions")), notes: res.notes };
+  };
+  const auto = make(undefined);
+  const moves = auto.html.match(/objectPosition:"[\d.]+% 50%"/g) ?? [];
+  assert.ok(moves.length >= 3, `expected a pan, got ${moves.length}`);
+  assert.ok(auto.notes.some((n) => /clips\[0\]\.framing: followed the product/.test(n)), auto.notes.join("\n"));
+  assert.ok(!make("center").html.includes("objectPosition"));
+  assert.match(make({ x: 0.9, y: 0.5 }).html, /objectPosition:"100% 50%"/);
+  assert.ok(!make(undefined, "landscape").html.includes("objectPosition"), "same shape: nothing to crop");
+});
+
+function readdirSafe(d: string) {
+  return existsSync(d) ? readdirSync(d).map((f) => readFileSync(path.join(d, f), "utf8")).join("\n") : "";
+}
+
+test("framing: a bad value is an error that says what is allowed", { skip: hasFfmpeg ? false : "needs ffprobe" }, () => {
+  const r = validateProduct(bottle({ clips: [{ src: path.join(root, "examples/tidewren-bottle-plus/assets/bottle-turn.mp4"), framing: "left" }] }), base);
+  assert.ok(r.errors.some((e) => e.path === "clips[0].framing" && /"auto", "center"/.test(e.message)), JSON.stringify(r.errors));
 });

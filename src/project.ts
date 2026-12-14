@@ -8,6 +8,7 @@ import { prepareFonts, screenText } from "./fonts.ts";
 import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
 import { detectBeats } from "./beats.ts";
 import { prepareClip, ClipError } from "./clips.ts";
+import { trackSubject } from "./framing.ts";
 import { qrSvg } from "./qr.ts";
 import { analyzePhoto } from "./photos.ts";
 import { MusicError, prepareMusic } from "./music.ts";
@@ -184,7 +185,24 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
     if (used.has("clips")) {
       try {
-        assets.clips = product.clips.map((c, i) => ({ src: prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`), sound: c.sound }));
+        assets.clips = product.clips.map((c, i) => {
+          const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`);
+          const out: NonNullable<AssetMap["clips"]>[number] = { src, sound: c.sound };
+          if (c.width && c.height) {
+            out.size = { width: c.width, height: c.height };
+            const F = FORMATS[opts.format];
+            const sameShape = Math.abs(c.width / c.height - F.width / F.height) < 0.02;
+            if (c.framing === "center" || sameShape) { /* the middle, as before */ }
+            else if (c.framing) out.path = [{ t: 0, ...c.framing }];
+            else {
+              out.path = trackSubject(path.join(dir, src), c.width, c.height);
+              notes.push(out.path
+                ? `clips[${i}].framing: followed the product when cropping to ${F.label}. "framing": "center" to turn this off`
+                : `clips[${i}].framing: could not tell the product from the background; cropped to the middle. Set "framing": {"x": 0.5, "y": 0.5} to choose the point`);
+            }
+          }
+          return out;
+        });
       } catch (e) {
         if (e instanceof ClipError) throw new OpmError(e.message);
         throw e;
