@@ -33,7 +33,7 @@ export function hyperframesBin(): string {
   return path.join(path.dirname(pkgJson), "bin", "hyperframes.mjs");
 }
 
-function hfEnv(): NodeJS.ProcessEnv {
+export function hfEnv(): NodeJS.ProcessEnv {
   // HyperFrames sends anonymous usage data by default; this tool opts out unless the user set the variable.
   return { HYPERFRAMES_NO_TELEMETRY: "1", ...process.env };
 }

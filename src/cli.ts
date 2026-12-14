@@ -62,6 +62,7 @@ Usage:
   opm init [product.json]
   opm qc <video.mp4>... [--preset NAME] [--json]
   opm view [folder] [--port 4173] [--no-serve]
+  opm studio [product.json] [--format landscape|portrait|square|feed] [--port 4180]
   opm mcp
 
 Commands:
@@ -109,6 +110,9 @@ Commands:
   view       Read-only page of the videos, covers, scene timelines, preview frames and batch report in a
              folder (default opm-out), with 2-4 videos side by side to compare versions:
              writes opm-view.html there and serves it on 127.0.0.1.
+  studio     Edit product.json in the browser: text, photos, scene order, with the video playing
+             beside it. Changes are previewed as you type; Save writes product.json (the first save
+             keeps product.json.studio-backup); Render makes the MP4. 127.0.0.1 only.
   mcp        Run as an MCP server over stdio, so AI tools can make videos on this machine.
 
 Shots: ${SHOT_IDS.join(", ")}
@@ -895,6 +899,20 @@ async function main(argv: string[]) {
       }
       console.log(`  open ${s.url} (read-only, this computer only). Ctrl+C to stop.`);
       await new Promise<void>((resolve) => process.once("SIGINT", () => { s.server.close(); resolve(); }));
+      return;
+    }
+    case "studio": {
+      const { startStudio } = await import("./studio.ts");
+      const file = arg ?? "product.json";
+      const fmt = values.format as string | undefined;
+      if (fmt !== undefined && !(fmt in FORMATS)) fail(`--format must be one of ${Object.keys(FORMATS).join(", ")} for studio`);
+      const want = values.port === undefined ? undefined : Number(values.port);
+      if (want !== undefined && (!Number.isInteger(want) || want < 0 || want > 65535)) fail(`--port must be a port number, got "${values.port}"`);
+      await ensureFfmpeg();
+      const s = await startStudio(file, { port: want, format: fmt as Format | undefined, log: console.log });
+      console.log(`✓ opm studio for ${file}\n  open ${s.url} (this computer only). Ctrl+C to stop.`);
+      await new Promise<void>((resolve) => process.once("SIGINT", resolve));
+      await s.close();
       return;
     }
     case "setup":
