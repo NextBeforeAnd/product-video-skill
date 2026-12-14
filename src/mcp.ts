@@ -103,6 +103,9 @@ const genShape = {
   force: z.boolean().optional().describe("Overwrite an existing output folder"),
   voiceover: z.enum(["on", "off"]).optional().describe('Narration read from the copy, with subtitles timed to the voice and the music turned down under it. "on" also works when product.json has no "voiceover"; "off" leaves it out'),
   voice: z.string().optional().describe('Voice for the narration: a local voice model ("kokoro", "kokoro:5", "piper-de"; see list_voices) or a system voice name. Turns the voiceover on'),
+  soundtrack: z.enum(["on", "off", "upbeat", "calm", "bold", "elegant"]).optional().describe('Music made for the video when product.json has no music file (on by default, in the mood of the style): "off" for none, or a mood'),
+  sfx: z.enum(["on", "off"]).optional().describe("Soft whooshes at the scene changes (on by default)"),
+  captions: z.boolean().optional().describe("Big word-by-word captions of the voiceover burned into the picture (needs the voiceover)"),
   cutout: z.boolean().optional().describe("Cut the product out of photos that have no plain background (needs the cut-out add-on: opm setup cutout; without it the photos are used as they are)"),
 };
 
@@ -133,6 +136,9 @@ function genArgs(a: Record<string, unknown>): string[] {
   if (Array.isArray(a.export) && a.export.length) s("--export", a.export.join(","));
   s("--voiceover", a.voiceover);
   s("--voice", a.voice);
+  s("--soundtrack", a.soundtrack);
+  s("--sfx", a.sfx);
+  if (a.captions) out.push("--captions");
   if (a.cutout) out.push("--cutout");
   if (a.force) out.push("--force");
   if (a.skip_qc) out.push("--skip-qc");
@@ -411,6 +417,32 @@ export function createServer(): McpServer {
       inputSchema: { config: z.string().describe("Path of the shop config JSON"), offline: z.boolean().optional() },
     },
     async (a, extra) => textResult(await runOpm(["shop", "pull", abs(a.config), ...(a.offline ? ["--offline"] : [])], { signal: extra.signal })),
+  );
+
+  server.registerTool(
+    "translate_product",
+    {
+      title: "Translate a product's text with a language model",
+      description:
+        "Write the product's text in other languages into product.json \"translations\", with Claude (credentials from `ant auth login` or ANTHROPIC_API_KEY in the server's environment) " +
+        "or an OpenAI-compatible endpoint (url and model; key in OPM_LLM_API_KEY or OPENAI_API_KEY). Each translation is marked \"machineTranslated\" until a person checks it, " +
+        "and numbers that differ from the original are listed. Languages already translated are kept unless force. Then make_video with lang.",
+      inputSchema: {
+        product: z.string().describe("Path of product.json"),
+        to: z.string().describe(`One language, a comma list, or "all": ${LANGUAGES.join(", ")}`),
+        model: z.string().optional().describe('Model name (default: claude-opus-5-5 with Claude)'),
+        engine: z.enum(["anthropic", "openai"]).optional(),
+        url: z.string().optional().describe("OpenAI-compatible chat completions URL (turns on engine openai)"),
+        force: z.boolean().optional(),
+      },
+    },
+    async (a, extra) =>
+      textResult(
+        await runOpm(
+          ["translate", abs(a.product), "--to", a.to, ...(a.model ? ["--model", a.model] : []), ...(a.engine ? ["--engine", a.engine] : []), ...(a.url ? ["--url", a.url] : []), ...(a.force ? ["--force"] : [])],
+          { signal: extra.signal },
+        ),
+      ),
   );
 
   server.registerTool(

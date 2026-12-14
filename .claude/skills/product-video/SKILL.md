@@ -19,11 +19,16 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      (right to left) and write the text in that language. Keep numbers and units as given.
    - Only if the user asks: `"style"` (classic, minimal, industrial, premium), `"duration"`
      (8-120 s, e.g. 15/30/60) and `"music"` (a file the user supplied; never download music;
-     `"beatSync": true` puts cuts on the beat).
+     `"beatSync": true` puts cuts on the beat). Without `"music"` the video gets music made for it
+     in the style's mood plus whooshes at the cuts; `"soundtrack": false` / `"sfx": false` only if
+     the user wants silence. `"captions": true` (big word-by-word captions) only with a voiceover.
    - When the material has them: `"clips"` (the user's own video files), `"variants"` (one photo per
      color or model), `"steps"`, `"box"` (contents list), `"dimensions"` (sizes exactly as written),
      `"promo"` (only an offer the user states), `cta.url` (becomes a QR code), `brand.fonts` and
      `brand.look`. Translations the user gives go under `"translations"`; then use `--lang all`.
+     Only if the user asks for machine translation: `opm translate product.json --to LANGS` (key from
+     the environment), and tell them the result is marked `"machineTranslated"` until checked. Clips
+     follow the product when cropped; `"framing": "center"` when the subject isn't what stands out.
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).
@@ -36,9 +41,10 @@ Work from the repository root. Build once with `npm install` (it also compiles `
    (`--format both` for 16:9 + 9:16, or a comma list). Pick shots with `--shots` only if the
    user asks; by default every shot with data is used.
 5. If the built-in check reports text that does not fit, shorten that text in `product.json`
-   and run `make` again with `--force`. Do not change templates or font sizes.
+   and run `make` again (no `--force` needed unless someone edited the generated project by hand).
+   Do not change templates or font sizes.
 6. Report the MP4 paths, their length, which scenes were used (and any `note:` lines about
-   dropped shots, added spotlights or looped music), which fields were left out, and the quality
+   dropped shots, added spotlights, looped or made-up music), which fields were left out, and the quality
    lines printed after each render (black or frozen picture, loudness, platform limits). Each MP4
    has `.srt`, `.vtt` and `-post.txt` next to it.
 

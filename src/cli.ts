@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { loadProduct, validateProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Product } from "./schema.ts";
 import { STYLES, STYLE_IDS } from "./styles.ts";
 import { SHOTS, SHOT_IDS, shotAvailability, type ShotId } from "./shots.ts";
+import { MOODS } from "./soundtrack.ts";
 import { generateProject, OpmError, HYPERFRAMES_VERSION, type GeneratedProject } from "./project.ts";
-import { renderProject, probeVideo, runHyperframes, checkProject, type Quality, type CheckReport } from "./render.ts";
+import { renderProject, probeVideo, runHyperframes, checkProject, ensureFfmpeg, type Quality, type CheckReport } from "./render.ts";
 import { FORMATS, type Format } from "./template.ts";
 import { availableParallelism } from "node:os";
 import { exportVideo, EXPORT_FORMATS, type ExportFormat } from "./export.ts";
@@ -52,14 +53,16 @@ Usage:
   opm check <project-dir> [--json]
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
-  opm doctor
-  opm setup [list] | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
+  opm doctor [--fix]
+  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
+  opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
   opm qc <video.mp4>... [--preset NAME] [--json]
   opm view [folder] [--port 4173] [--no-serve]
+  opm studio [product.json] [--format landscape|portrait|square|feed] [--port 4180]
   opm mcp
 
 Commands:
@@ -88,11 +91,18 @@ Commands:
   preview    Still frame of every scene plus a contact sheet, in seconds, without rendering.
   cover      Cover image (PNG) from a project without rendering. make and render also write one.
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering, and list the add-ons.
-  setup      Install an optional local AI add-on into ~/.opm (OPM_HOME): voice (a voice runtime and
+             --fix installs FFmpeg and Chrome when they are missing.
+  setup      Install into ~/.opm (OPM_HOME): ffmpeg (a static FFmpeg and FFprobe; the first render
+             also does this when FFmpeg is missing, unless OPM_AUTO_INSTALL=0), chrome (the Chrome
+             build used for rendering), or an optional local AI add-on: voice (a voice runtime and
              voice models: Kokoro for English and Mandarin, Piper voices for other languages) or
-             cutout (background removal). Everything else works without them.
+             cutout (background removal). Everything else works without the AI add-ons.
   voice      List the voices this computer has, or say a line to try one.
   cutout     Cut the product out of photos (transparent PNG next to each, or in --out).
+  translate  Translate the product's text with a language model into product.json "translations",
+             marked "machineTranslated" until a person has checked it. Claude by default
+             (ant auth login or ANTHROPIC_API_KEY), or any OpenAI-compatible endpoint (--url,
+             key in OPM_LLM_API_KEY or OPENAI_API_KEY). Numbers are checked against the original.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
   qc         Check rendered videos: black or frozen picture, a flat first frame, loudness and peaks,
@@ -100,6 +110,9 @@ Commands:
   view       Read-only page of the videos, covers, scene timelines, preview frames and batch report in a
              folder (default opm-out), with 2-4 videos side by side to compare versions:
              writes opm-view.html there and serves it on 127.0.0.1.
+  studio     Edit product.json in the browser: text, photos, scene order, with the video playing
+             beside it. Changes are previewed as you type; Save writes product.json (the first save
+             keeps product.json.studio-backup); Render makes the MP4. 127.0.0.1 only.
   mcp        Run as an MCP server over stdio, so AI tools can make videos on this machine.
 
 Shots: ${SHOT_IDS.join(", ")}
@@ -161,6 +174,16 @@ function overrides(values: Record<string, unknown>): Record<string, unknown> {
     if (values.voiceover !== "on" && values.voiceover !== "off") fail(`--voiceover must be on or off`);
     o.voiceover = values.voiceover === "on";
   }
+  if (values.soundtrack !== undefined) {
+    const v = String(values.soundtrack);
+    if (v !== "on" && v !== "off" && v !== "auto" && !(MOODS as readonly string[]).includes(v)) fail(`--soundtrack must be on, off or a mood (${MOODS.join(", ")})`);
+    o.soundtrack = v === "off" ? false : v === "on" || v === "auto" ? true : v;
+  }
+  if (values.sfx !== undefined) {
+    if (values.sfx !== "on" && values.sfx !== "off") fail(`--sfx must be on or off`);
+    o.sfx = values.sfx === "on";
+  }
+  if (values.captions) o.captions = true;
   if (values.cutout) o.cutout = true;
   return o;
 }
@@ -427,6 +450,8 @@ interface MakeOptions {
 async function makeOne(productFile: string, values: Record<string, unknown>, o: MakeOptions = {}): Promise<{ projects: GeneratedProject[]; files: string[]; warnings: string[]; name: string; qc: QcResult[] }> {
   const log = o.log ?? console.log;
   const { items, warnings } = loadLangs(productFile, values, o.kit);
+  // Photos, music and the voice are prepared with FFmpeg: make sure it is there before generating.
+  if (!values["generate-only"] && !values.only) await ensureFfmpeg();
   const projects = generateAll(items, productFile, values, o.outDir, log);
   if (!values["skip-check"]) {
     for (const g of projects) {
@@ -652,11 +677,18 @@ async function main(argv: string[]) {
       from: { type: "string" },
       name: { type: "string" },
       voiceover: { type: "string" },
+      soundtrack: { type: "string" },
+      sfx: { type: "string" },
+      captions: { type: "boolean" },
       voice: { type: "string" },
       engine: { type: "string" },
+      to: { type: "string" },
+      url: { type: "string" },
+      "dry-run": { type: "boolean" },
       cutout: { type: "boolean" },
       model: { type: "string" },
       list: { type: "boolean" },
+      fix: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -805,8 +837,20 @@ async function main(argv: string[]) {
       return;
     }
     case "doctor": {
+      if (values.fix) {
+        const { doctorFix, CommandError } = await import("./addcmd.ts");
+        try {
+          await doctorFix(console.log);
+        } catch (e) {
+          if (e instanceof CommandError) fail(e.message);
+          throw e;
+        }
+        console.log("");
+      }
       await runHyperframes(["doctor"], { cwd: process.cwd() });
       const { addonStatus } = await import("./addons.ts");
+      const { ffmpegStatus } = await import("./ffmpeg.ts");
+      console.log(`\n${ffmpegStatus()}`);
       console.log("\nOptional add-ons (opm setup):");
       for (const l of addonStatus()) console.log(`  ${l}`);
       return;
@@ -857,6 +901,20 @@ async function main(argv: string[]) {
       await new Promise<void>((resolve) => process.once("SIGINT", () => { s.server.close(); resolve(); }));
       return;
     }
+    case "studio": {
+      const { startStudio } = await import("./studio.ts");
+      const file = arg ?? "product.json";
+      const fmt = values.format as string | undefined;
+      if (fmt !== undefined && !(fmt in FORMATS)) fail(`--format must be one of ${Object.keys(FORMATS).join(", ")} for studio`);
+      const want = values.port === undefined ? undefined : Number(values.port);
+      if (want !== undefined && (!Number.isInteger(want) || want < 0 || want > 65535)) fail(`--port must be a port number, got "${values.port}"`);
+      await ensureFfmpeg();
+      const s = await startStudio(file, { port: want, format: fmt as Format | undefined, log: console.log });
+      console.log(`✓ opm studio for ${file}\n  open ${s.url} (this computer only). Ctrl+C to stop.`);
+      await new Promise<void>((resolve) => process.once("SIGINT", resolve));
+      await s.close();
+      return;
+    }
     case "setup":
     case "voice":
     case "cutout": {
@@ -867,6 +925,34 @@ async function main(argv: string[]) {
         else cutoutCommand(positionals.slice(1), values, console.log);
       } catch (e) {
         if (e instanceof CommandError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
+    case "translate": {
+      if (!arg) fail("missing <product.json> argument");
+      if (!values.to) fail(`--to is required: one language or a comma list (${LANGUAGES.join(", ")}), or "all"`);
+      const { translateProduct, TranslateError } = await import("./translate.ts");
+      const to = String(values.to) === "all" ? [...LANGUAGES] : String(values.to).split(",").map((x) => x.trim()).filter(Boolean);
+      try {
+        const rs = await translateProduct(arg, to as never, {
+          engine: values.engine as string | undefined,
+          model: values.model as string | undefined,
+          url: values.url as string | undefined,
+          force: Boolean(values.force),
+          dryRun: Boolean(values["dry-run"]),
+        });
+        for (const r of rs) {
+          if (r.skipped) console.log(`= ${r.lang}: ${r.skipped}`);
+          else {
+            console.log(`✓ ${r.lang}: ${r.count} text(s) translated, marked "machineTranslated" until someone checks them`);
+            for (const i of r.issues) console.log(`  check: ${i}`);
+            if (values["dry-run"]) console.log(JSON.stringify(r.translation, null, 2));
+          }
+        }
+        if (rs.some((r) => !r.skipped)) console.log(values["dry-run"] ? "(dry run: product.json not changed)" : `Make the videos with: opm make ${arg} --lang ${rs.filter((r) => !r.skipped).map((r) => r.lang).join(",")}`);
+      } catch (e) {
+        if (e instanceof TranslateError) fail(e.message);
         throw e;
       }
       return;

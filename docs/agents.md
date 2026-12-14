@@ -20,6 +20,8 @@ Rendering happens on your machine.
 - Set `"style"` (`classic`, `minimal`, `industrial`, `premium`) and `"duration"` (for example 15, 30
   or 60 seconds) only when the user asks for a look or a length.
 - Add `"music"` only with a file the user supplied and has the right to use. Never download music.
+  Without it the video gets original music made on the spot in the style's mood (`"soundtrack"`),
+  and soft whooshes at the cuts (`"sfx"`); turn them off only when the user wants a silent video.
 - Put 2-4 photos of the product from different angles in `images.gallery` if there are any,
   and close-up photos in `images.details`.
 - Use `"clips"` only for video files the user supplied, `"variants"` only when there is one photo per
@@ -27,6 +29,15 @@ Rendering happens on your machine.
   converted), `"promo"` only for an offer the user states, and `cta.url` only for a link the user gives.
 - For several languages, write the user's own translations under `"translations"` and run with
   `--lang all`. Do not machine-translate product facts unless the user asks you to, and say so if you do.
+  When they ask, `opm translate product.json --to LANGS` drafts them (it needs an API key in the
+  environment; never ask the user to paste one into the chat) and marks each language
+  `"machineTranslated"`: leave the mark in place and tell the user a reader of that language should
+  check the text and then delete it.
+- Clips cropped to another shape follow the product by default. If a clip's subject is not what
+  stands out from the background (a person holding it, a busy scene), set `"framing"` to `"center"` or
+  `{"x": 0-1, "y": 0-1}` and say why.
+- To let the user change text, photos or scene order themselves, point them to
+  `opm studio product.json`; it runs only on their computer.
 - For a Shopify or WooCommerce export, run `opm import` on the file as it is, then read every generated
   `product.json`: shorten or remove lines that do not suit a short video, and tell the user what you changed.
 - `"reviews"` only with real quotes the user gives and may use, copied word for word; never write a
@@ -112,6 +123,9 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js pack out/ --platforms tiktok,reels,shorts` | Upload folders per platform: video, cover, caption, subtitles, `uploads.csv` |
 | `node dist/cli.js template list` | Team templates and the `"@name/item"` references they offer |
 | `node dist/cli.js make input/product.json --voiceover on` | A narration from the copy, subtitles timed to the voice, music turned down under it |
+| `node dist/cli.js make input/product.json --voiceover on --captions` | The same, with big word-by-word captions burned into the picture |
+| `node dist/cli.js make input/product.json --soundtrack calm` / `--soundtrack off --sfx off` | Pick the mood of the made-up music, or a silent video |
+| `node dist/cli.js doctor --fix` | Install FFmpeg (into `~/.opm/bin`) and Chrome when they are missing |
 | `node dist/cli.js voice list --lang zh-CN` | Which voice a language would use; `voice test "text"` writes a WAV to listen to |
 | `node dist/cli.js setup voice kokoro` / `setup cutout` | Install the local voice or background removal add-on into `~/.opm` |
 | `node dist/cli.js cutout photo.jpg` | Cut the product out of one photo, to check before `--cutout` |

@@ -3,6 +3,7 @@ import { SHOTS, type ShotId } from "./shots.ts";
 import { readableOn, rgba, inkOn, luminance, mix } from "./color.ts";
 import type { Scene } from "./plan.ts";
 import { STYLES, styleMotion } from "./styles.ts";
+import { positionKeys, type FramePoint } from "./framing.ts";
 
 export type Format = "landscape" | "portrait" | "square" | "feed";
 export const FORMATS: Record<Format, { width: number; height: number; label: string }> = {
@@ -26,7 +27,7 @@ export interface AssetMap {
   /** Background color of photos shot on a plain background, by asset path; they are framed on a card. */
   photoBg?: Record<string, string>;
   /** Footage, already trimmed and converted to H.264. */
-  clips?: { src: string; sound: boolean }[];
+  clips?: { src: string; sound: boolean; size?: { width: number; height: number }; path?: FramePoint[] }[];
   variants?: string[];
   steps?: string[];
   box?: string;
@@ -63,6 +64,10 @@ export interface RenderInput {
   music?: Pick<Music, "volume" | "start" | "fadeIn" | "fadeOut"> & { src: string };
   /** Voiceover track, as long as the video, already placed and mixed. */
   voice?: { src: string; volume: number };
+  /** Sound effects track (whooshes at the scene changes), as long as the video. */
+  sfx?: { src: string; volume: number };
+  /** Word-by-word captions: their composition file and CSS (captions.ts). */
+  captions?: { html: string; css: string };
 }
 
 export function esc(s: string): string {
@@ -334,6 +339,17 @@ function clip(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
     `tl.fromTo(S+" .clip-wrap",{scale:1.06},{scale:1,duration:D,ease:"none"},T) /*keep-time*/`,
     `tl.fromTo(S+" .clip-caption",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},T+0.3)`,
   ];
+  // Crop to follow the product: object-position keyframes along the tracked path (no re-encode).
+  if (c?.path?.length && c.size) {
+    const F = FORMATS[f];
+    const keys = positionKeys(c.path, c.size.width, c.size.height, F.width, F.height, sc.duration);
+    const pos = (k: (typeof keys)[number]) => `"${k.pos[0]}% ${k.pos[1]}%"`;
+    keys.forEach((k, j) => {
+      const prev = keys[j - 1];
+      if (!prev) motion.push(`tl.set(S+" .clip-video",{objectPosition:${pos(k)}},T)`);
+      else motion.push(`tl.to(S+" .clip-video",{objectPosition:${pos(k)},duration:${Math.round((k.t - prev.t) * 100) / 100},ease:"none"},T+${prev.t}) /*keep-time*/`);
+    });
+  }
   return { html, motion };
 }
 
@@ -1289,6 +1305,13 @@ ${motion.join("\n")}
   if (input.voice) {
     mounts.push(`      <audio id="voice" src="${esc(input.voice.src)}" data-start="0" data-duration="${duration}" data-media-start="0" data-volume="${input.voice.volume}" data-track-index="2"></audio>`);
   }
+  if (input.captions) {
+    files["compositions/captions.html"] = input.captions.html;
+    mounts.push(`      <div id="captions" class="scene-mount captions-mount" data-track-kind="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="${duration}" data-track-index="4" data-width="${width}" data-height="${height}"></div>`);
+  }
+  if (input.sfx) {
+    mounts.push(`      <audio id="sfx" src="${esc(input.sfx.src)}" data-start="0" data-duration="${duration}" data-media-start="0" data-volume="${input.sfx.volume}" data-track-index="3"></audio>`);
+  }
   const families = input.fonts?.families ?? [];
   const layout = f === "feed" ? squareCss() + feedCss() : by(f, landscapeCss(), portraitCss(), squareCss());
   files["index.html"] = `<!doctype html>
@@ -1299,7 +1322,7 @@ ${motion.join("\n")}
     <meta name="viewport" content="width=${width}, height=${height}" />
     <title>${esc(p.name)} (${FORMATS[f].label})</title>
     <script src="vendor/gsap.min.js"></script>
-    <style>${input.fonts?.css ?? ""}${brandFontCss(a)}${baseCss(p, f, families)}${rtl && f !== "portrait" ? mirror(layout) : layout}${style.css}${lookCss(p, a)}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
+    <style>${input.fonts?.css ?? ""}${brandFontCss(a)}${baseCss(p, f, families)}${rtl && f !== "portrait" ? mirror(layout) : layout}${style.css}${lookCss(p, a)}${input.captions?.css ?? ""}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
     </style>
   </head>
   <body>

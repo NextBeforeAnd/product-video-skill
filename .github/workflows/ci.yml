@@ -57,30 +57,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install FFmpeg (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ffmpeg
-      - name: Install FFmpeg (Windows)
-        if: runner.os == 'Windows'
-        run: choco install ffmpeg -y --no-progress
       - run: npm ci
-      - name: Download the renderer's browser
-        run: npx hyperframes browser ensure
-        env:
-          HYPERFRAMES_NO_TELEMETRY: "1"
-      - name: Doctor
-        run: node dist/cli.js doctor
+      # No FFmpeg from Homebrew or Chocolatey: opm downloads its own, the way users get it.
+      - name: Download FFmpeg with opm
+        run: node dist/cli.js setup ffmpeg
+      - name: Set up the rest (Chrome) with doctor --fix
+        run: node dist/cli.js doctor --fix
+      - name: FFmpeg comes from opm
+        shell: bash
+        run: |
+          node dist/cli.js setup list
+          ls "$HOME/.opm/bin"
+          # the render tests call ffmpeg themselves to measure the videos
+          echo "$HOME/.opm/bin" >> "$GITHUB_PATH"
       - name: Render smoke tests
         run: node --test --test-concurrency=1 --test-name-pattern="smoke|brightquill-lamp-ar|tidewren-bottle-zh/product.json square" tests/render/render.test.ts
       - name: End-to-end make
+        run: node dist/cli.js make examples/brightquill-lamp/product.json --format square --duration 15 --quality draft --out opm-out/ci
+      - name: Second make over the same folder, without --force
         run: node dist/cli.js make examples/brightquill-lamp/product.json --format square --duration 15 --quality draft --out opm-out/ci
       # Voiceover with the computer's own voice: macOS say, Windows speech.
       - name: Voices on this system
         run: node dist/cli.js voice list
       - name: Voiceover smoke test
         run: node --test --test-concurrency=1 --test-name-pattern="smoke" tests/render/v08.test.ts
-      - name: End-to-end make with voiceover
-        run: node dist/cli.js make examples/tidewren-bottle/product.json --format portrait --duration 15 --quality draft --voiceover on --out opm-out/ci-voice
+      - name: End-to-end make with voiceover and captions
+        run: node dist/cli.js make examples/tidewren-bottle/product.json --format portrait --duration 15 --quality draft --voiceover on --captions --out opm-out/ci-voice
       - uses: actions/upload-artifact@v4
         if: always()
         with:

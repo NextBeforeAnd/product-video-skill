@@ -1,9 +1,14 @@
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { OpmError } from "./project.ts";
+import { autoInstallAllowed, binDir, installFfmpeg, missingTools, useOpmBin } from "./ffmpeg.ts";
+
+// FFmpeg installed by `opm setup ffmpeg` lives in <OPM_HOME>/bin: make it findable by every
+// part of opm and by HyperFrames, after any FFmpeg the user installed.
+useOpmBin();
 
 const require = createRequire(import.meta.url);
 
@@ -28,10 +33,13 @@ export function hyperframesBin(): string {
   return path.join(path.dirname(pkgJson), "bin", "hyperframes.mjs");
 }
 
-function hfEnv(): NodeJS.ProcessEnv {
+export function hfEnv(): NodeJS.ProcessEnv {
   // HyperFrames sends anonymous usage data by default; this tool opts out unless the user set the variable.
   return { HYPERFRAMES_NO_TELEMETRY: "1", ...process.env };
 }
+
+/** HyperFrames processes running now, stopped with opm on Ctrl+C. */
+const children = new Set<ReturnType<typeof spawn>>();
 
 export function runHyperframes(args: string[], opts: { cwd: string; quiet?: boolean }): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -40,11 +48,13 @@ export function runHyperframes(args: string[], opts: { cwd: string; quiet?: bool
       env: hfEnv(),
       stdio: opts.quiet ? ["ignore", "pipe", "pipe"] : "inherit",
     });
+    children.add(child);
     let log = "";
     child.stdout?.on("data", (d) => (log += d));
     child.stderr?.on("data", (d) => (log += d));
     child.on("error", reject);
     child.on("close", (code) => {
+      children.delete(child);
       if (code === 0) resolve();
       else reject(new OpmError(`hyperframes ${args[0]} exited with code ${code}${log ? "\n" + log.slice(-4000) : ""}`));
     });
@@ -80,18 +90,59 @@ export function scaledFeedCopy(src: string, dest: string, size: { width: number;
 
 /** Before a render (and before the first render downloads Chrome): FFmpeg and FFprobe must run. */
 export function requireFfmpeg(): void {
-  const missing = (["ffmpeg", "ffprobe"] as const).filter((tool) => {
-    const custom = process.env[`HYPERFRAMES_${tool.toUpperCase()}_PATH`];
-    return spawnSync(custom || tool, ["-version"], { stdio: "ignore" }).status !== 0;
-  });
+  const missing = missingTools();
   if (!missing.length) return;
   const how =
     process.platform === "win32"
-      ? "Install it with: winget install --id Gyan.FFmpeg -e   then open a new terminal window and run the command again."
+      ? "Install it with: opm setup ffmpeg   (or: winget install --id Gyan.FFmpeg -e, then open a new terminal window and run the command again)."
       : process.platform === "darwin"
-        ? "Install it with: brew install ffmpeg"
-        : "Install it with your package manager, for example: sudo apt install ffmpeg";
-  throw new OpmError(`${missing.join(" and ")} not found, and rendering needs FFmpeg (FFprobe comes with it). ${how} "opm doctor" checks everything rendering needs.`);
+        ? "Install it with: opm setup ffmpeg   (or: brew install ffmpeg)"
+        : "Install it with: opm setup ffmpeg   (or your package manager, for example: sudo apt install ffmpeg)";
+  throw new OpmError(`${missing.join(" and ")} not found, and rendering needs FFmpeg (FFprobe comes with it). ${how} "opm doctor --fix" sets up everything rendering needs.`);
+}
+
+/**
+ * Like requireFfmpeg, but when FFmpeg is missing it is downloaded into <OPM_HOME>/bin first
+ * (once, about 50 MB), unless OPM_AUTO_INSTALL=0 or HYPERFRAMES_FFMPEG_PATH names your own.
+ */
+let installing: Promise<void> | undefined;
+
+export async function ensureFfmpeg(log: (s: string) => void = (s) => console.error(s)): Promise<void> {
+  if (installing) await installing;
+  if (!missingTools().length) return;
+  if (autoInstallAllowed()) {
+    // batch --jobs renders several products at once: one download for all of them
+    installing ??= (async () => {
+      log(`FFmpeg is not installed; downloading it once into ${binDir()} (set OPM_AUTO_INSTALL=0 to stop this)`);
+      try {
+        await installFfmpeg(log);
+      } catch (e) {
+        log(`could not install FFmpeg: ${(e as Error).message}`);
+      }
+    })();
+    await installing;
+  }
+  requireFfmpeg();
+}
+
+/** Videos being written now; Ctrl+C removes them before opm stops. */
+const rendering = new Set<string>();
+function onStop(): void {
+  for (const c of children) c.kill();
+  for (const f of rendering) removePart(f);
+  process.exit(130);
+}
+
+/** Remove a temporary render output and the transaction folder HyperFrames writes it through. */
+function removePart(f: string): void {
+  rmSync(f, { force: true });
+  const dir = path.dirname(f);
+  const stem = `.${path.basename(f, ".mp4")}.hf-`;
+  try {
+    for (const n of readdirSync(dir)) if (n.startsWith(stem)) rmSync(path.join(dir, n), { recursive: true, force: true });
+  } catch {
+    // folder gone
+  }
 }
 
 /** Render a generated project folder to an MP4 with the pinned HyperFrames CLI. */
@@ -100,11 +151,20 @@ export async function renderProject(projectDir: string, opts: RenderOptions): Pr
   if (!existsSync(path.join(dir, "index.html"))) {
     throw new OpmError(`${dir} has no index.html. Run "opm generate" first.`);
   }
-  requireFfmpeg();
+  await ensureFfmpeg();
   const out = path.resolve(opts.output);
   mkdirSync(path.dirname(out), { recursive: true });
   const quality = opts.quality ?? "standard";
-  const args = ["render", dir, "-o", out, "--quality", quality];
+  // Render to a temporary name next to the MP4 and rename it at the end, so a failed or stopped
+  // render never leaves a half-written video (or an older one that looks new) behind.
+  const part = path.join(path.dirname(out), `.${path.basename(out, ".mp4")}.rendering-${process.pid}.mp4`);
+  rmSync(part, { force: true });
+  rendering.add(part);
+  if (rendering.size === 1) {
+    process.on("SIGINT", onStop);
+    process.on("SIGTERM", onStop);
+  }
+  const args = ["render", dir, "-o", part, "--quality", quality];
   if (opts.fps) args.push("--fps", String(opts.fps));
   if (opts.workers) args.push("--workers", String(opts.workers));
   let work = dir;
@@ -118,10 +178,18 @@ export async function renderProject(projectDir: string, opts: RenderOptions): Pr
   } else if (opts.resolution) args.push("--resolution", opts.resolution);
   try {
     await runHyperframes(args, { cwd: work, quiet: opts.quiet });
+    if (!existsSync(part)) throw new OpmError(`render finished but ${out} was not written`);
+    rmSync(out, { force: true });
+    renameSync(part, out);
   } finally {
+    rendering.delete(part);
+    if (rendering.size === 0) {
+      process.off("SIGINT", onStop);
+      process.off("SIGTERM", onStop);
+    }
     if (tmp) rmSync(tmp, { recursive: true, force: true });
+    removePart(part);
   }
-  if (!existsSync(out)) throw new OpmError(`render finished but ${out} was not written`);
   return out;
 }
 

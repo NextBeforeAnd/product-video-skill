@@ -5,6 +5,7 @@ import path from "node:path";
 import { isTemplateRef, resolveTemplateRef } from "./templates.ts";
 import { SHOT_IDS, type ShotId } from "./shots.ts";
 import { contrast } from "./color.ts";
+import { MOODS, type Mood } from "./soundtrack.ts";
 import { STYLES, STYLE_IDS, type StyleId } from "./styles.ts";
 
 /** Limits that keep every text field inside its layout box at the minimum font size. */
@@ -95,6 +96,24 @@ export interface Music extends ResolvedImage {
   fadeOut: number;
 }
 
+/** Music made on the spot (see soundtrack.ts), used when the product has no music file. */
+export interface Soundtrack {
+  /** Absent: the mood of the style (classic upbeat, minimal calm, industrial bold, premium elegant). */
+  mood?: Mood;
+  volume: number;
+}
+
+/** Big captions of the voiceover, word by word (see captions.ts). */
+export interface Captions {
+  position: "bottom" | "middle";
+  size: number;
+}
+
+/** Sound effects at the scene changes. */
+export interface Sfx {
+  volume: number;
+}
+
 /** Narration spoken over the video (see voice.ts). */
 export interface Voiceover {
   engine: "auto" | "system" | "local" | "command" | "http";
@@ -180,6 +199,8 @@ export interface Clip extends ResolvedImage {
   caption?: string;
   /** Keep the clip's own sound (otherwise muted). */
   sound: boolean;
+  /** How the clip is cropped to the format: undefined follows the product ("auto"). */
+  framing?: "center" | { x: number; y: number };
   /** Pixel size of the source video, when ffprobe could read it. */
   width?: number;
   height?: number;
@@ -319,6 +340,12 @@ export interface Product {
   /** Target video length in seconds; absent keeps the default length of each shot. */
   duration?: number;
   music?: Music;
+  /** Music made for the video when there is no music file: absent means on, in the style's mood. */
+  soundtrack?: Soundtrack | false;
+  /** Whooshes at the scene changes: absent means on. */
+  sfx?: Sfx | false;
+  /** Word-by-word captions of the voiceover burned into the picture. */
+  captions?: Captions;
   voiceover?: Voiceover;
   cutout?: Cutout;
   /** Languages with a translation in product.json (besides `language`). */
@@ -383,10 +410,13 @@ const KNOWN_TOP = new Set([
   "versions",
   "voiceover",
   "cutout",
+  "soundtrack",
+  "sfx",
+  "captions",
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -651,7 +681,7 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags", "voiceover"];
 
 /** Fields a version may change. */
-const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "labels", "hashtags", "voiceover", "cutout"];
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "labels", "hashtags", "voiceover", "cutout"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
@@ -721,7 +751,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
         else if (!isObject(t)) ctx.err(`translations.${lang}`, "must be an object with the translated fields");
         else {
           translations.push(lang as Language);
-          for (const k of Object.keys(t)) if (!TRANSLATABLE.includes(k)) ctx.warn(`translations.${lang}.${k}`, `not a translatable field, ignored. Translatable: ${TRANSLATABLE.join(", ")}`);
+          for (const k of Object.keys(t)) if (!TRANSLATABLE.includes(k) && k !== "machineTranslated") ctx.warn(`translations.${lang}.${k}`, `not a translatable field, ignored. Translatable: ${TRANSLATABLE.join(", ")}`);
         }
       }
     }
@@ -735,6 +765,13 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     }
     const picked = Object.fromEntries(Object.entries(t).filter(([k]) => TRANSLATABLE.includes(k)));
     raw = { ...(mergeTranslation(raw, picked) as Record<string, unknown>), language: opts.lang };
+    // opm translate marks what a language model wrote until a person has checked it
+    const mt = t.machineTranslated;
+    if (mt) {
+      const by = isObject(mt) && typeof mt.by === "string" ? ` by ${mt.by}` : "";
+      const check = isObject(mt) && Array.isArray(mt.check) && mt.check.length ? `; ${mt.check.length} text(s) to look at first: ${mt.check.slice(0, 3).join("; ")}` : "";
+      ctx.warn(`translations.${opts.lang}`, `machine translated${by}: have someone who reads this language check it, then delete "machineTranslated"${check}`);
+    }
   }
   // versions: named sets of overrides, applied after the translation so a version can change the language's text too
   const versionNames: string[] = [];
@@ -1051,6 +1088,9 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     }
   }
 
+  const soundtrack = parseSoundtrack(ctx, raw.soundtrack);
+  const sfx = parseSfx(ctx, raw.sfx);
+  const captions = parseCaptions(ctx, raw.captions);
   const voiceover = parseVoiceover(ctx, raw.voiceover, opts.voice);
   let cutout: Cutout | undefined;
   if (raw.cutout !== undefined && raw.cutout !== null && raw.cutout !== false) {
@@ -1092,6 +1132,9 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (translations.length) product.translations = translations;
   if (duration !== undefined) product.duration = duration;
   if (music) product.music = music;
+  if (soundtrack !== undefined) product.soundtrack = soundtrack;
+  if (sfx !== undefined) product.sfx = sfx;
+  if (captions) product.captions = captions;
   if (voiceover) product.voiceover = voiceover;
   if (cutout) product.cutout = cutout;
   if (sku) product.sku = sku;
@@ -1188,6 +1231,16 @@ function only(ctx: Ctx, o: Record<string, unknown>, p: string, keys: string[]) {
   for (const k of Object.keys(o)) if (!keys.includes(k)) ctx.warn(`${p}.${k}`, `unknown field, ignored. Known: ${keys.join(", ")}`);
 }
 
+/** A clip's "framing": "auto" (or nothing) follows the product, "center" keeps the middle, {x, y} holds a point. */
+function parseFraming(ctx: Ctx, v: unknown, p: string): Clip["framing"] {
+  if (v === undefined || v === null || v === "auto") return undefined;
+  if (v === "center") return "center";
+  const unit = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
+  if (isObject(v) && unit(v.x) && unit(v.y) && Object.keys(v).every((k) => k === "x" || k === "y")) return { x: v.x as number, y: v.y as number };
+  ctx.err(p, `must be "auto", "center" or {"x": 0-1, "y": 0-1} (where the product is, as a share of the frame), got ${JSON.stringify(v)}`);
+  return undefined;
+}
+
 /** Footage, variants, steps, box contents, dimensions and the promo badge. */
 function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
   const out: Extras = { clips: [], variants: [], steps: [] };
@@ -1196,7 +1249,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "framing"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1212,6 +1265,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const start = num("start") ?? 0;
     const want = num("duration");
     if (o.sound !== undefined && typeof o.sound !== "boolean") ctx.err(`${p}.sound`, "must be true or false");
+    const framing = parseFraming(ctx, o.framing, `${p}.framing`);
     if (!file) return;
     const info = probeMedia(file.absPath);
     if (!info) return ctx.err(`${p}.src`, `could not read "${file.input}" as a video. Clips need FFmpeg (ffprobe) and a video stream`);
@@ -1227,6 +1281,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     if (sound && !info.audio) ctx.warn(`${p}.sound`, `"${file.input}" has no sound track; it plays silent`);
     const clip: Clip = { ...file, start, length: Math.round(length * 100) / 100, sound: sound && info.audio };
     if (caption) clip.caption = caption;
+    if (framing) clip.framing = framing;
     if (info.width) clip.width = info.width;
     if (info.height) clip.height = info.height;
     out.clips.push(clip);
@@ -1658,4 +1713,64 @@ function parseTheme(ctx: Ctx, raw: unknown): { theme: Theme; colors?: Partial<Br
   for (const w of sub.warnings) ctx.warn(`${where}.${w.path}`, w.message);
   if (sub.errors.length) return undefined;
   return { theme, colors, look, fonts };
+}
+
+function volumeOf(ctx: Ctx, field: string, v: unknown, def: number): number {
+  if (v === undefined || v === null) return def;
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 2) {
+    ctx.err(field, `must be a number from 0 to 2, got ${JSON.stringify(v)}`);
+    return def;
+  }
+  return v;
+}
+
+/** "soundtrack": true / false / "auto" / a mood name / {"mood": "calm", "volume": 0.8}. */
+function parseSoundtrack(ctx: Ctx, raw: unknown): Soundtrack | false | undefined {
+  if (raw === undefined || raw === null || raw === true || raw === "auto") return undefined;
+  if (raw === false || raw === "off") return false;
+  const o = typeof raw === "string" ? { mood: raw } : raw;
+  if (!isObject(o)) {
+    ctx.err("soundtrack", `must be true, false, a mood (${MOODS.join(", ")}) or an object {"mood": "calm", "volume": 0.8}`);
+    return undefined;
+  }
+  for (const key of Object.keys(o)) if (!["mood", "volume"].includes(key)) ctx.warn(`soundtrack.${key}`, "unknown field, ignored");
+  const out: Soundtrack = { volume: volumeOf(ctx, "soundtrack.volume", o.volume, 0.8) };
+  if (o.mood !== undefined && o.mood !== null && o.mood !== "auto") {
+    if (!(MOODS as readonly unknown[]).includes(o.mood)) ctx.err(typeof raw === "string" ? "soundtrack" : "soundtrack.mood", `must be one of ${MOODS.join(", ")}, got ${JSON.stringify(o.mood)}`);
+    else out.mood = o.mood as Mood;
+  }
+  return out;
+}
+
+/** "sfx": true / false / {"volume": 0.5}. */
+function parseSfx(ctx: Ctx, raw: unknown): Sfx | false | undefined {
+  if (raw === undefined || raw === null || raw === true) return undefined;
+  if (raw === false) return false;
+  if (!isObject(raw)) {
+    ctx.err("sfx", `must be true, false or an object {"volume": 0.5}`);
+    return undefined;
+  }
+  for (const key of Object.keys(raw)) if (key !== "volume") ctx.warn(`sfx.${key}`, "unknown field, ignored");
+  return { volume: volumeOf(ctx, "sfx.volume", raw.volume, 0.5) };
+}
+
+/** "captions": true / false / {"position": "middle", "size": 1.2}. */
+function parseCaptions(ctx: Ctx, raw: unknown): Captions | undefined {
+  if (raw === undefined || raw === null || raw === false) return undefined;
+  if (raw === true) return { position: "bottom", size: 1 };
+  if (!isObject(raw)) {
+    ctx.err("captions", `must be true, false or an object {"position": "bottom", "size": 1}`);
+    return undefined;
+  }
+  for (const key of Object.keys(raw)) if (!["position", "size"].includes(key)) ctx.warn(`captions.${key}`, "unknown field, ignored");
+  const out: Captions = { position: "bottom", size: 1 };
+  if (raw.position !== undefined) {
+    if (raw.position !== "bottom" && raw.position !== "middle") ctx.err("captions.position", `must be "bottom" or "middle", got ${JSON.stringify(raw.position)}`);
+    else out.position = raw.position;
+  }
+  if (raw.size !== undefined) {
+    if (typeof raw.size !== "number" || !(raw.size >= 0.6 && raw.size <= 1.6)) ctx.err("captions.size", `must be a number from 0.6 to 1.6, got ${JSON.stringify(raw.size)}`);
+    else out.size = raw.size;
+  }
+  return out;
 }

@@ -1,13 +1,14 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { imageSize, type Product } from "./schema.ts";
+import { imageSize, RTL_LANGUAGES, type Product } from "./schema.ts";
 import { selectShots, type ShotId } from "./shots.ts";
 import { buildComposition, FORMATS, type AssetMap, type Format } from "./template.ts";
 import { prepareFonts, screenText } from "./fonts.ts";
 import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
 import { detectBeats } from "./beats.ts";
 import { prepareClip, ClipError } from "./clips.ts";
+import { trackSubject } from "./framing.ts";
 import { qrSvg } from "./qr.ts";
 import { analyzePhoto } from "./photos.ts";
 import { MusicError, prepareMusic } from "./music.ts";
@@ -16,11 +17,15 @@ import { prepareCustomScene } from "./custom.ts";
 import { buildCues, postData, postText, toSrt, toVtt } from "./publish.ts";
 import { duckMusic, narrate, placeClips, voiceCues, VoiceError, writeVoiceTrack, type Placed } from "./voice.ts";
 import { cutoutMissing, cutoutModel, cutoutPhotos, CutoutError, wantsCutout } from "./cutout.ts";
+import { captionComposition, captionWidth, chunkWords, wordTimes } from "./captions.ts";
+import { cachedMusic, planMusic, seedOf, STYLE_MOOD, synthSfx, writeAudio, type MusicPlan } from "./soundtrack.ts";
+import { editedFiles, removeRecorded, writeManifest } from "./manifest.ts";
 
 const require = createRequire(import.meta.url);
 
 /** HyperFrames version this release was tested with. Generated projects pin it. */
 export const HYPERFRAMES_VERSION = "0.10.33";
+const OPM_VERSION: string = (require("../package.json") as { version: string }).version;
 
 export interface GenerateOptions {
   outDir: string;
@@ -101,222 +106,295 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
       notes.push(`music.beatSync: ${grid.bpm} BPM; ${on} of ${plan.scenes.length - 1} cut(s) on the beat (${moved} moved)`);
     }
   }
+  // Without a music file the video gets music made for it, with the cuts moved onto its beat.
+  const wantTrack = !product.music && product.soundtrack !== false;
+  let track: { plan: MusicPlan; volume: number; seed: number } | undefined;
+  if (wantTrack) {
+    const st = product.soundtrack || undefined;
+    const mood = st?.mood ?? STYLE_MOOD[product.style] ?? "upbeat";
+    const seed = seedOf(`${product.brand.name ?? ""}|${product.name}`);
+    const mp = planMusic(mood, seed, plan.duration + 1);
+    const moved = snapToBeats(plan.scenes, mp.beats, { fps });
+    const on = cutsOnBeat(plan.scenes, mp.beats, fps);
+    notes.push(`soundtrack: ${mood} music made for this video, ${mp.bpm} BPM; ${on} of ${plan.scenes.length - 1} cut(s) on the beat (${moved} moved). "soundtrack": false or --soundtrack off for none`);
+    track = { plan: mp, volume: st?.volume ?? 0.8, seed };
+  }
+  const sfxOn = product.sfx !== false;
+  const sfxVolume = (product.sfx || undefined)?.volume ?? 0.5;
   const shots = wanted.filter((id) => plan.scenes.some((s) => s.shot === id));
 
   const dir = path.resolve(opts.outDir);
-  if (existsSync(dir) && readdirSync(dir).length > 0 && !opts.force) {
-    throw new OpmError(`${dir} already exists and is not empty. Pass --force to overwrite it (your edits there will be lost).`);
-  }
-  for (const sub of ["assets", "fonts", "vendor"]) mkdirSync(path.join(dir, sub), { recursive: true });
-  const used = new Set(plan.scenes.map((s) => s.shot));
-
-  // Photos of the product itself (not close-ups or how-to steps) lose a busy background when asked.
-  const cut = new Map<string, string>();
-  if (product.cutout) {
-    const cands = [product.hero.absPath, ...product.gallery.map((g) => g.absPath)];
-    if (used.has("variants")) cands.push(...product.variants.map((v) => v.image.absPath));
-    if (used.has("box") && product.box?.image) cands.push(product.box.image.absPath);
-    if (used.has("dimensions") && product.dimensions?.image) cands.push(product.dimensions.image.absPath);
-    const want = [...new Set(cands)].filter((f) => wantsCutout(f, product.cutout!));
-    const missing = want.length ? cutoutMissing() : undefined;
-    if (missing) notes.push(`cutout: ${missing}; ${want.length} photo(s) used as they are`);
-    else if (want.length) {
-      try {
-        const model = cutoutModel();
-        for (const r of cutoutPhotos(want, model)) {
-          if (r.out) cut.set(r.file, r.out);
-          else notes.push(`cutout: ${path.basename(r.file)}: ${r.error}; used as it is`);
-        }
-        if (cut.size) notes.push(`cutout: background removed from ${cut.size} photo(s) (${model})`);
-      } catch (e) {
-        if (e instanceof CutoutError) notes.push(`${e.message}; photos used as they are`);
-        else throw e;
+  const fresh = !existsSync(dir) || readdirSync(dir).length === 0;
+  if (!fresh) {
+    // A project opm wrote earlier and nobody edited since is simply written again (also after a
+    // failed render). Anything else needs --force.
+    const edited = editedFiles(dir);
+    if (!opts.force) {
+      if (edited === undefined) throw new OpmError(`${dir} already exists and was not made by this version of opm. Pass --force to overwrite it (any edits there will be lost).`);
+      if (edited.length) {
+        const list = edited.slice(0, 5).join(", ") + (edited.length > 5 ? ` and ${edited.length - 5} more` : "");
+        throw new OpmError(`${dir} was edited by hand since opm wrote it (${list}). Pass --force to overwrite it (those edits will be lost), or --out to write somewhere else.`);
       }
     }
+    if (edited !== undefined) removeRecorded(dir);
   }
+  const started = Date.now();
+  try {
+    for (const sub of ["assets", "fonts", "vendor"]) mkdirSync(path.join(dir, sub), { recursive: true });
+    const used = new Set(plan.scenes.map((s) => s.shot));
 
-  const photoBg: Record<string, string> = {};
-  const photo = (abs0: string, base: string, label: string) => {
-    const abs = cut.get(abs0) ?? abs0;
-    const r = preparePhoto(abs, path.join(dir, "assets"), base);
-    if (r.background) photoBg[r.src] = r.background;
-    if (r.trimmed) notes.push(`${label}: cropped the plain ${r.background} background around the product`);
-    return r.src;
-  };
-  const assets: AssetMap = {
-    hero: photo(product.hero.absPath, "hero", "images.hero"),
-    details: product.details.map((d, i) => photo(d.absPath, `detail-${i + 1}`, `images.details[${i}]`)),
-    gallery: product.gallery.map((g, i) => photo(g.absPath, `gallery-${i + 1}`, `images.gallery[${i}]`)),
-    photoBg,
-  };
-  if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
-  if (used.has("clips")) {
-    try {
-      assets.clips = product.clips.map((c, i) => ({ src: prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`), sound: c.sound }));
-    } catch (e) {
-      if (e instanceof ClipError) throw new OpmError(e.message);
-      throw e;
+    // Photos of the product itself (not close-ups or how-to steps) lose a busy background when asked.
+    const cut = new Map<string, string>();
+    if (product.cutout) {
+      const cands = [product.hero.absPath, ...product.gallery.map((g) => g.absPath)];
+      if (used.has("variants")) cands.push(...product.variants.map((v) => v.image.absPath));
+      if (used.has("box") && product.box?.image) cands.push(product.box.image.absPath);
+      if (used.has("dimensions") && product.dimensions?.image) cands.push(product.dimensions.image.absPath);
+      const want = [...new Set(cands)].filter((f) => wantsCutout(f, product.cutout!));
+      const missing = want.length ? cutoutMissing() : undefined;
+      if (missing) notes.push(`cutout: ${missing}; ${want.length} photo(s) used as they are`);
+      else if (want.length) {
+        try {
+          const model = cutoutModel();
+          for (const r of cutoutPhotos(want, model)) {
+            if (r.out) cut.set(r.file, r.out);
+            else notes.push(`cutout: ${path.basename(r.file)}: ${r.error}; used as it is`);
+          }
+          if (cut.size) notes.push(`cutout: background removed from ${cut.size} photo(s) (${model})`);
+        } catch (e) {
+          if (e instanceof CutoutError) notes.push(`${e.message}; photos used as they are`);
+          else throw e;
+        }
+      }
     }
-  }
-  if (used.has("variants")) assets.variants = product.variants.map((v, i) => photo(v.image.absPath, `variant-${i + 1}`, `variants[${i}].image`));
-  if (used.has("steps")) assets.steps = product.steps.filter((x) => x.image).map((x, i) => photo(x.image!.absPath, `step-${i + 1}`, `steps[${i}].image`));
-  if (used.has("box") && product.box?.image) assets.box = photo(product.box.image.absPath, "box", "box.image");
-  if (used.has("dimensions") && product.dimensions) {
-    const src = product.dimensions.image ? photo(product.dimensions.image.absPath, "dimensions", "dimensions.image") : assets.hero;
-    const info = analyzePhoto(path.join(dir, src));
-    const content = info?.content ?? { x: 0, y: 0, w: 1, h: 1 };
-    // Photos on a card are measured edge to edge of the product, not the card.
-    assets.dims = { src, aspect: info ? info.width / info.height : 1, content };
-    if (!info) notes.push("dimensions: could not measure the photo (SVG, or ffmpeg missing); the measure lines follow the whole image");
-  }
-  if (used.has("certs")) assets.certs = product.certs.map((c, i) => (c.image ? copyAsset(c.image.absPath, path.join(dir, "assets"), `cert-${i + 1}`) : undefined));
-  if (used.has("beforeafter") && product.beforeAfter) {
-    assets.beforeAfter = {
-      before: copyAsset(product.beforeAfter.before.absPath, path.join(dir, "assets"), "before"),
-      after: copyAsset(product.beforeAfter.after.absPath, path.join(dir, "assets"), "after"),
-      aspect: (() => {
-        const sz = imageSize(product.beforeAfter!.before.absPath);
-        return sz ? sz.width / sz.height : 1;
-      })(),
+
+    const photoBg: Record<string, string> = {};
+    const photo = (abs0: string, base: string, label: string) => {
+      const abs = cut.get(abs0) ?? abs0;
+      const r = preparePhoto(abs, path.join(dir, "assets"), base);
+      if (r.background) photoBg[r.src] = r.background;
+      if (r.trimmed) notes.push(`${label}: cropped the plain ${r.background} background around the product`);
+      return r.src;
     };
-  }
-  for (const [k, shot] of [["open", "brand-in"], ["close", "brand-out"]] as const) {
-    const b = product.bumpers[k];
-    if (!b || !used.has(shot)) continue;
-    assets.bumpers ??= {};
-    try {
-      const src = b.kind === "video" ? prepareClip({ ...b, length: b.duration, sound: b.sound }, path.join(dir, "assets"), `bumper-${k}`) : copyAsset(b.absPath, path.join(dir, "assets"), `bumper-${k}`);
-      assets.bumpers[k] = { src, kind: b.kind, sound: b.sound };
-    } catch (e) {
-      if (e instanceof ClipError) throw new OpmError(e.message);
-      throw e;
+    const assets: AssetMap = {
+      hero: photo(product.hero.absPath, "hero", "images.hero"),
+      details: product.details.map((d, i) => photo(d.absPath, `detail-${i + 1}`, `images.details[${i}]`)),
+      gallery: product.gallery.map((g, i) => photo(g.absPath, `gallery-${i + 1}`, `images.gallery[${i}]`)),
+      photoBg,
+    };
+    if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
+    if (used.has("clips")) {
+      try {
+        assets.clips = product.clips.map((c, i) => {
+          const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`);
+          const out: NonNullable<AssetMap["clips"]>[number] = { src, sound: c.sound };
+          if (c.width && c.height) {
+            out.size = { width: c.width, height: c.height };
+            const F = FORMATS[opts.format];
+            const sameShape = Math.abs(c.width / c.height - F.width / F.height) < 0.02;
+            if (c.framing === "center" || sameShape) { /* the middle, as before */ }
+            else if (c.framing) out.path = [{ t: 0, ...c.framing }];
+            else {
+              out.path = trackSubject(path.join(dir, src), c.width, c.height);
+              notes.push(out.path
+                ? `clips[${i}].framing: followed the product when cropping to ${F.label}. "framing": "center" to turn this off`
+                : `clips[${i}].framing: could not tell the product from the background; cropped to the middle. Set "framing": {"x": 0.5, "y": 0.5} to choose the point`);
+            }
+          }
+          return out;
+        });
+      } catch (e) {
+        if (e instanceof ClipError) throw new OpmError(e.message);
+        throw e;
+      }
     }
-  }
-  if (used.has("custom")) {
-    assets.custom = {};
-    for (const c of product.customScenes) {
-      if (plan.scenes.some((s) => s.id === `custom-${c.id}`)) assets.custom[c.id] = prepareCustomScene(product, c, dir, { hero: assets.hero, logo: assets.logo });
+    if (used.has("variants")) assets.variants = product.variants.map((v, i) => photo(v.image.absPath, `variant-${i + 1}`, `variants[${i}].image`));
+    if (used.has("steps")) assets.steps = product.steps.filter((x) => x.image).map((x, i) => photo(x.image!.absPath, `step-${i + 1}`, `steps[${i}].image`));
+    if (used.has("box") && product.box?.image) assets.box = photo(product.box.image.absPath, "box", "box.image");
+    if (used.has("dimensions") && product.dimensions) {
+      const src = product.dimensions.image ? photo(product.dimensions.image.absPath, "dimensions", "dimensions.image") : assets.hero;
+      const info = analyzePhoto(path.join(dir, src));
+      const content = info?.content ?? { x: 0, y: 0, w: 1, h: 1 };
+      // Photos on a card are measured edge to edge of the product, not the card.
+      assets.dims = { src, aspect: info ? info.width / info.height : 1, content };
+      if (!info) notes.push("dimensions: could not measure the photo (SVG, or ffmpeg missing); the measure lines follow the whole image");
     }
-  }
-  if (product.cta?.url) {
-    writeFileSync(path.join(dir, "assets", "qr.svg"), qrSvg(product.cta.url, product.cta.qrLogo && assets.logo ? "H" : "M"));
-    assets.qr = "assets/qr.svg";
-  }
-  if (product.brand.fonts) {
-    assets.fonts = {};
-    for (const k of ["heading", "body"] as const) {
-      const f = product.brand.fonts[k];
-      if (!f) continue;
-      const name = `brand-${k}${path.extname(f.absPath).toLowerCase()}`;
-      copyFileSync(f.absPath, path.join(dir, "fonts", name));
-      assets.fonts[k] = `fonts/${name}`;
+    if (used.has("certs")) assets.certs = product.certs.map((c, i) => (c.image ? copyAsset(c.image.absPath, path.join(dir, "assets"), `cert-${i + 1}`) : undefined));
+    if (used.has("beforeafter") && product.beforeAfter) {
+      assets.beforeAfter = {
+        before: copyAsset(product.beforeAfter.before.absPath, path.join(dir, "assets"), "before"),
+        after: copyAsset(product.beforeAfter.after.absPath, path.join(dir, "assets"), "after"),
+        aspect: (() => {
+          const sz = imageSize(product.beforeAfter!.before.absPath);
+          return sz ? sz.width / sz.height : 1;
+        })(),
+      };
     }
-  }
+    for (const [k, shot] of [["open", "brand-in"], ["close", "brand-out"]] as const) {
+      const b = product.bumpers[k];
+      if (!b || !used.has(shot)) continue;
+      assets.bumpers ??= {};
+      try {
+        const src = b.kind === "video" ? prepareClip({ ...b, length: b.duration, sound: b.sound }, path.join(dir, "assets"), `bumper-${k}`) : copyAsset(b.absPath, path.join(dir, "assets"), `bumper-${k}`);
+        assets.bumpers[k] = { src, kind: b.kind, sound: b.sound };
+      } catch (e) {
+        if (e instanceof ClipError) throw new OpmError(e.message);
+        throw e;
+      }
+    }
+    if (used.has("custom")) {
+      assets.custom = {};
+      for (const c of product.customScenes) {
+        if (plan.scenes.some((s) => s.id === `custom-${c.id}`)) assets.custom[c.id] = prepareCustomScene(product, c, dir, { hero: assets.hero, logo: assets.logo });
+      }
+    }
+    if (product.cta?.url) {
+      writeFileSync(path.join(dir, "assets", "qr.svg"), qrSvg(product.cta.url, product.cta.qrLogo && assets.logo ? "H" : "M"));
+      assets.qr = "assets/qr.svg";
+    }
+    if (product.brand.fonts) {
+      assets.fonts = {};
+      for (const k of ["heading", "body"] as const) {
+        const f = product.brand.fonts[k];
+        if (!f) continue;
+        const name = `brand-${k}${path.extname(f.absPath).toLowerCase()}`;
+        copyFileSync(f.absPath, path.join(dir, "fonts", name));
+        assets.fonts[k] = `fonts/${name}`;
+      }
+    }
 
-  copyFileSync(pkgFile("gsap", "dist/gsap.min.js"), path.join(dir, "vendor", "gsap.min.js"));
+    copyFileSync(pkgFile("gsap", "dist/gsap.min.js"), path.join(dir, "vendor", "gsap.min.js"));
 
-  const fonts = prepareFonts(screenText(product), dir, product.language);
-  let music;
-  if (product.music) {
-    try {
-      music = prepareMusic(product.music, plan.duration, dir);
-    } catch (e) {
-      if (e instanceof MusicError) throw new OpmError(e.message);
-      throw e;
+    // Word-by-word captions show the spoken sentences: their characters go into the font subsets too.
+    const spokenText = narration && product.captions ? " " + narration.clipsByScene.flat().map((c) => c.text).join(" ") : "";
+    const fonts = prepareFonts(screenText(product) + spokenText, dir, product.language);
+    let music;
+    if (product.music) {
+      try {
+        music = prepareMusic(product.music, plan.duration, dir);
+      } catch (e) {
+        if (e instanceof MusicError) throw new OpmError(e.message);
+        throw e;
+      }
+      notes.push(...music.notes);
+    } else if (track) {
+      const src = writeAudio(dir, "music", cachedMusic(track.plan, plan.duration, track.seed));
+      music = { src, start: 0, volume: track.volume, fadeIn: 0.3, fadeOut: 1.2, notes: [] as string[] };
     }
-    notes.push(...music.notes);
-  }
-  let voice: { src: string; volume: number } | undefined;
-  let placed: Placed[] = [];
-  if (narration) {
-    placed = placeClips(plan.scenes, narration.clipsByScene);
-    voice = { src: writeVoiceTrack(placed, plan.duration, dir), volume: product.voiceover!.volume };
-    if (music && placed.length) {
-      const src = duckMusic(dir, music.src, music.start, plan.duration, placed, product.voiceover!.duck);
-      if (src) music = { ...music, src, start: 0 };
-      else notes.push("voiceover: ffmpeg could not turn the music down under the voice; lower music.volume if the voice is hard to hear");
+    let sfx: { src: string; volume: number } | undefined;
+    if (sfxOn && plan.scenes.length > 1) {
+      const cuts: number[] = [];
+      let t = 0;
+      for (const sc of plan.scenes.slice(0, -1)) cuts.push((t += sc.duration));
+      sfx = { src: writeAudio(dir, "sfx", synthSfx(cuts, plan.duration, seedOf(product.name))), volume: sfxVolume };
     }
-    notes.push(`voiceover: ${placed.length} sentence(s), ${narration.voice.label}`);
-  }
-  const { files, duration } = buildComposition({ product, scenes: plan.scenes, format: opts.format, assets, fps, fonts, music, voice });
-  for (const [rel, content] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-    writeFileSync(path.join(dir, rel), content);
-  }
+    let voice: { src: string; volume: number } | undefined;
+    let placed: Placed[] = [];
+    if (narration) {
+      placed = placeClips(plan.scenes, narration.clipsByScene);
+      voice = { src: writeVoiceTrack(placed, plan.duration, dir), volume: product.voiceover!.volume };
+      if (music && placed.length) {
+        const src = duckMusic(dir, music.src, music.start, plan.duration, placed, product.voiceover!.duck);
+        if (src) music = { ...music, src, start: 0 };
+        else notes.push("voiceover: ffmpeg could not turn the music down under the voice; lower music.volume if the voice is hard to hear");
+      }
+      notes.push(`voiceover: ${placed.length} sentence(s), ${narration.voice.label}`);
+    }
+    let captions: { html: string; css: string } | undefined;
+    if (product.captions && !narration) notes.push("captions: word-by-word captions follow the voiceover; turn it on (\"voiceover\": true or --voiceover on) to get them");
+    else if (product.captions && placed.length) {
+      const chunks = chunkWords(wordTimes(placed, product.language), captionWidth(opts.format, product.captions.size));
+      captions = captionComposition(chunks, product.captions, opts.format, plan.duration, product.brand.colors.accent, RTL_LANGUAGES.includes(product.language));
+      notes.push(`captions: ${chunks.length} caption line(s), word by word`);
+    }
+    const { files, duration } = buildComposition({ product, scenes: plan.scenes, format: opts.format, assets, fps, fonts, music, voice, sfx, captions });
+    for (const [rel, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      writeFileSync(path.join(dir, rel), content);
+    }
 
-  const slug = path.basename(dir);
-  writeFileSync(
-    path.join(dir, "package.json"),
-    JSON.stringify(
-      {
-        name: slug.toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
-        private: true,
-        type: "module",
-        scripts: {
-          dev: `npx --yes hyperframes@${HYPERFRAMES_VERSION} preview`,
-          check: `npx --yes hyperframes@${HYPERFRAMES_VERSION} check`,
-          render: `npx --yes hyperframes@${HYPERFRAMES_VERSION} render`,
+    const slug = path.basename(dir);
+    writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify(
+        {
+          name: slug.toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
+          private: true,
+          type: "module",
+          scripts: {
+            dev: `npx --yes hyperframes@${HYPERFRAMES_VERSION} preview`,
+            check: `npx --yes hyperframes@${HYPERFRAMES_VERSION} check`,
+            render: `npx --yes hyperframes@${HYPERFRAMES_VERSION} render`,
+          },
         },
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-  let start = 0;
-  const timeline = plan.scenes.map((sc) => {
-    const row = { id: sc.id, shot: sc.shot, start: +start.toFixed(3), duration: sc.duration };
-    start += sc.duration;
-    return row;
-  });
-  const first = plan.scenes[0]!;
-  // Cover frame: late in the opener, when the name and photo are in and before it fades out.
-  const coverAt = +Math.max(0.5, first.duration - 0.6).toFixed(2);
-  writeFileSync(
-    path.join(dir, "meta.json"),
-    JSON.stringify(
-      {
-        id: slug,
-        name: product.name,
-        format: opts.format,
-        style: product.style,
-        ...(product.theme ? { theme: product.theme.name ?? path.basename(product.theme.file, ".json") } : {}),
-        language: product.language,
-        version: product.version ?? "main",
-        duration,
+        null,
+        2,
+      ) + "\n",
+    );
+    let start = 0;
+    const timeline = plan.scenes.map((sc) => {
+      const row = { id: sc.id, shot: sc.shot, start: +start.toFixed(3), duration: sc.duration };
+      start += sc.duration;
+      return row;
+    });
+    const first = plan.scenes[0]!;
+    // Cover frame: late in the opener, when the name and photo are in and before it fades out.
+    const coverAt = +Math.max(0.5, first.duration - 0.6).toFixed(2);
+    writeFileSync(
+      path.join(dir, "meta.json"),
+      JSON.stringify(
+        {
+          id: slug,
+          name: product.name,
+          format: opts.format,
+          style: product.style,
+          ...(product.theme ? { theme: product.theme.name ?? path.basename(product.theme.file, ".json") } : {}),
+          language: product.language,
+          version: product.version ?? "main",
+          duration,
+          ...(track ? { soundtrack: { mood: track.plan.mood, bpm: track.plan.bpm } } : {}),
         ...(narration ? { voiceover: { voice: narration.voice.label, lines: placed.map((p) => ({ scene: p.scene, start: p.start, end: p.end, text: p.text })) } } : {}),
-        coverAt,
-        scenes: timeline,
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-  // With a voiceover the subtitles are what is said, when it is said; otherwise the text on screen.
-  const cues = narration ? voiceCues(placed) : buildCues(product, plan.scenes);
-  writeFileSync(path.join(dir, "captions.srt"), toSrt(cues));
-  writeFileSync(path.join(dir, "captions.vtt"), toVtt(cues));
-  writeFileSync(path.join(dir, "post.txt"), postText(product));
-  writeFileSync(path.join(dir, "post.json"), JSON.stringify(postData(product), null, 2) + "\n");
-  writeFileSync(
-    path.join(dir, "hyperframes.json"),
-    JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" } }, null, 2) + "\n",
-  );
-  writeFileSync(
-    path.join(dir, "README.md"),
-    `# ${product.name} (${FORMATS[opts.format].label})
+          coverAt,
+          scenes: timeline,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    // With a voiceover the subtitles are what is said, when it is said; otherwise the text on screen.
+    const cues = narration ? voiceCues(placed) : buildCues(product, plan.scenes);
+    writeFileSync(path.join(dir, "captions.srt"), toSrt(cues));
+    writeFileSync(path.join(dir, "captions.vtt"), toVtt(cues));
+    writeFileSync(path.join(dir, "post.txt"), postText(product));
+    writeFileSync(path.join(dir, "post.json"), JSON.stringify(postData(product), null, 2) + "\n");
+    writeFileSync(
+      path.join(dir, "hyperframes.json"),
+      JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" } }, null, 2) + "\n",
+    );
+    writeFileSync(
+      path.join(dir, "README.md"),
+      `# ${product.name} (${FORMATS[opts.format].label})
 
 Generated by Open Product Motion. This folder is a HyperFrames ${HYPERFRAMES_VERSION} project.
 
 - \`index.html\` holds the brand colors (\`:root\` variables), the layout CSS and the order and timing of the scenes.
 - \`compositions/\` holds one file per scene: its text and its GSAP animation.
 - \`captions.srt\` and \`captions.vtt\` are subtitles of ${narration ? "the voiceover, timed to the voice" : "the text on screen"}; \`post.txt\` is a title, description and hashtags to paste when posting. Both are written from product.json.
-- \`assets/\` holds copies of your input images${product.music ? " and music" : ""}${narration ? ", and the voiceover (voice.m4a; its sentences and times are in meta.json)" : ""}. \`fonts/\` holds the font subsets the text needs (SIL Open Font License; license files are next to them). \`vendor/gsap.min.js\` is GSAP (its own license, https://gsap.com/standard-license).
+- \`assets/\` holds copies of your input images${product.music ? " and music" : track ? ", the music made for this video (music.m4a)" : ""}${sfx ? ", the scene-change sounds (sfx.m4a)" : ""}${narration ? ", and the voiceover (voice.m4a; its sentences and times are in meta.json)" : ""}. \`fonts/\` holds the font subsets the text needs (SIL Open Font License; license files are next to them). \`vendor/gsap.min.js\` is GSAP (its own license, https://gsap.com/standard-license).
 
 Preview: \`npx hyperframes@${HYPERFRAMES_VERSION} preview\`
 Render:  \`npx hyperframes@${HYPERFRAMES_VERSION} render -o video.mp4\`
 `,
-  );
+    );
 
-  const { width, height } = FORMATS[opts.format];
-  return { dir, format: opts.format, shots, scenes: plan.scenes.map((s) => s.id), duration, notes, width, height, version: product.version ?? "main", language: product.language };
+    writeManifest(dir, OPM_VERSION, started);
+    const { width, height } = FORMATS[opts.format];
+    return { dir, format: opts.format, shots, scenes: plan.scenes.map((s) => s.id), duration, notes, width, height, version: product.version ?? "main", language: product.language };
+  } catch (e) {
+    // Do not leave a half-written project behind: the next run would find it in the way.
+    // Over an earlier project, record what was written so the next run may replace it.
+    if (fresh) rmSync(dir, { recursive: true, force: true });
+    else writeManifest(dir, OPM_VERSION, started);
+    throw e;
+  }
 }
