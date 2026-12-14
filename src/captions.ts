@@ -118,7 +118,8 @@ const FONT: Record<Format, number> = { landscape: 58, portrait: 60, square: 58, 
 /** Light the spoken word in the accent color when it reads well on the dark caption box, else in yellow. */
 export function highlightColor(accent: string): string {
   try {
-    return contrast(accent, "#161616") >= 4.5 ? accent : "#FFD84D";
+    // against the box as it looks over a white scene
+    return contrast(accent, "#2E2E2E") >= 3.5 ? accent : "#FFD84D";
   } catch {
     return "#FFD84D";
   }
@@ -142,7 +143,7 @@ export function captionComposition(chunks: Chunk[], o: CaptionOptions, format: F
       .captions-mount { z-index: 50; pointer-events: none; }
       .opm-captions { position: absolute; inset: 0; }
       .opm-captions .cap { position: absolute; left: ${center}%; bottom: ${bottom}px; transform: translateX(-50%); max-width: ${maxW}px; width: max-content; visibility: hidden;
-        padding: ${Math.round(size * 0.18)}px ${Math.round(size * 0.36)}px; border-radius: ${Math.round(size * 0.3)}px; background: rgba(16, 16, 16, 0.78);
+        padding: ${Math.round(size * 0.18)}px ${Math.round(size * 0.36)}px; border-radius: ${Math.round(size * 0.3)}px; background: rgba(16, 16, 16, 0.88);
         color: #ffffff; font-family: var(--font-stack, sans-serif); font-weight: 800; font-size: ${size}px; line-height: 1.15; text-align: center; letter-spacing: 0; }
       .opm-captions .w { display: inline-block; white-space: pre; }
       .opm-captions .w.on { color: ${hl}; }
