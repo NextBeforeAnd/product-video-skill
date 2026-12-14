@@ -26,6 +26,9 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      color or model), `"steps"`, `"box"` (contents list), `"dimensions"` (sizes exactly as written),
      `"promo"` (only an offer the user states), `cta.url` (becomes a QR code), `brand.fonts` and
      `brand.look`. Translations the user gives go under `"translations"`; then use `--lang all`.
+     Only if the user asks for machine translation: `opm translate product.json --to LANGS` (key from
+     the environment), and tell them the result is marked `"machineTranslated"` until checked. Clips
+     follow the product when cropped; `"framing": "center"` when the subject isn't what stands out.
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).

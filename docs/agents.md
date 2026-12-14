@@ -29,6 +29,15 @@ Rendering happens on your machine.
   converted), `"promo"` only for an offer the user states, and `cta.url` only for a link the user gives.
 - For several languages, write the user's own translations under `"translations"` and run with
   `--lang all`. Do not machine-translate product facts unless the user asks you to, and say so if you do.
+  When they ask, `opm translate product.json --to LANGS` drafts them (it needs an API key in the
+  environment; never ask the user to paste one into the chat) and marks each language
+  `"machineTranslated"`: leave the mark in place and tell the user a reader of that language should
+  check the text and then delete it.
+- Clips cropped to another shape follow the product by default. If a clip's subject is not what
+  stands out from the background (a person holding it, a busy scene), set `"framing"` to `"center"` or
+  `{"x": 0-1, "y": 0-1}` and say why.
+- To let the user change text, photos or scene order themselves, point them to
+  `opm studio product.json`; it runs only on their computer.
 - For a Shopify or WooCommerce export, run `opm import` on the file as it is, then read every generated
   `product.json`: shorten or remove lines that do not suit a short video, and tell the user what you changed.
 - `"reviews"` only with real quotes the user gives and may use, copied word for word; never write a

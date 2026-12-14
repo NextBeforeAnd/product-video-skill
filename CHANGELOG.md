@@ -24,6 +24,19 @@ Ready out of the box, with sound.
 - Word-by-word captions of the voiceover burned into the picture: `"captions": true` or
   `--captions`; `{"position": "middle", "size": 1.2}`. On 9:16 they stay in the area TikTok, Reels
   and Shorts leave clear.
+- `opm studio [product.json]`: a page on this computer to edit the product by hand: text, selling
+  points, specs, photos (Replace copies the file into `assets/`), scene order, and the rest as JSON,
+  with the video in the HyperFrames player beside it, previewed as you type. Save writes
+  `product.json` (the first save keeps `product.json.studio-backup`); Render MP4 runs `make`.
+  127.0.0.1 only, its own host name only, and changes need the page's session token.
+- `opm translate product.json --to zh-CN,ja`: drafts translations with Claude (`claude-opus-5-5`,
+  with refusal fallbacks) or any OpenAI-compatible endpoint (`--engine openai --url --model`, or
+  `OPM_LLM_*`). Only text is sent; numbers the translation lost are pointed out. Each language is
+  marked `"machineTranslated"`, and `validate` warns until someone checks it and deletes the mark.
+  Keys come from the environment only. MCP tool `translate_product`.
+- Footage follows the product: a clip whose shape differs from the video's is cropped around the
+  product (found against the background four times a second, smoothed, panned no faster than a
+  fifth of the frame a second) instead of the middle. `"framing": "center"` or `{"x", "y"}` per clip.
 - MCP: `soundtrack`, `sfx` and `captions` on make, generate and batch.
 
 ## 0.8.1

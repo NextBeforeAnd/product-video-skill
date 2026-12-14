@@ -20,7 +20,8 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **接入现有工作流（v0.7）：** 直接从 Shopify 或 WooCommerce 店铺拉取商品，店铺里改了就重新出片；监听素材文件夹，放进新产品就自动出片；按平台整理的分发包（视频、按平台尺寸的封面、按字数限制裁好的文案、字幕、上传表）；团队模板（主题、镜头、片头片尾、音乐、品牌设置）放在一个 git 仓库里共用。
 - **配音和抠图（v0.8）：** 用视频的语言、由你电脑上的语音朗读文案生成旁白，字幕跟着配音走，配音时背景音乐自动压低；在桌面、货架上拍的产品照，可以用本地 AI 模型（可选安装）抠出产品，效果接近棚拍图。
 - **开箱即用（v0.9）：** 首次使用时自动安装 FFmpeg 和 Chrome；渲染失败不会挡住下一次运行；默认有配乐和镜头切换音效；配音可以配上逐词高亮的大字幕。
-- **本地运行。** 不需要账号、订阅或 AI API Key。语音和抠图模型都在你的电脑上运行。不会重新生成或重画产品。
+- **手动改、翻译、智能取景（v0.9）：** `opm studio` 在你电脑上打开一个页面，改文字、换图、调镜头顺序，旁边实时播放视频；`opm translate` 用 Claude 或任何 OpenAI 兼容模型起草其他语言版本，在有人校对前一直带着“机器翻译”标记；视频素材裁成其他画幅时，镜头跟着产品走，而不是只取中间。
+- **本地运行。** 不需要账号或订阅；除了可选的 `opm translate`，也不需要 AI API Key。语音和抠图模型都在你的电脑上运行。不会重新生成或重画产品。
 
 | 16:9 | 9:16 |
 | --- | --- |
@@ -287,7 +288,7 @@ opm cutout photo.jpg             # 先试一张：在照片旁边写出 photo-cu
 }
 ```
 
-- **`clips`**（最多 3 段）：你自己拍的视频（`.mp4`、`.mov`、`.m4v`、`.webm` 或 `.mkv`）。每段是一个铺满画面的镜头，按画幅从中心裁切，所以拍摄时请让产品在画面中间。`start` 是从文件第几秒开始，`duration` 限制最多用多长（视频片段镜头不会比你给的素材长，最长 8 秒）。片段会用 FFmpeg 转成 H.264 放进工程；默认去掉原声，写 `"sound": true` 才保留。字幕放在实色底板上，任何画面上都看得清。
+- **`clips`**（最多 3 段）：你自己拍的视频（`.mp4`、`.mov`、`.m4v`、`.webm` 或 `.mkv`）。每段是一个铺满画面的镜头。素材形状和视频不同时（比如横拍素材放进 9:16 视频），裁切会跟着产品走：opm 每秒几次在背景上找到产品，平滑地跟着它移动画面。`"framing": "center"` 改为从中间裁切，`{"x": 0.7, "y": 0.5}` 则始终保留画面中这个位置（占宽和高的比例）。在干净的桌面或背景布前拍效果最好；画面太杂时 opm 会从中间裁切并给出提示。`start` 是从文件第几秒开始，`duration` 限制最多用多长（视频片段镜头不会比你给的素材长，最长 8 秒）。片段会用 FFmpeg 转成 H.264 放进工程；默认去掉原声，写 `"sound": true` 才保留。字幕放在实色底板上，任何画面上都看得清。
 - **`variants`**（2 到 4 款）：每款一张图和一个名称，可加一句简短说明。各款的拍摄角度和构图请保持一致。
 - **`steps`**（2 到 4 步）：直接写文字，或写成 `{"text": ..., "image": ...}`。要么每一步都配图，要么都不配。横版且每步有图时分栏展示；其他情况是编号列表，旁边显示当前步骤的图（没有则显示主图）。
 - **`box`**：最多 8 项，可配一张图（默认用主图）。
@@ -418,7 +419,16 @@ opm cutout photo.jpg             # 先试一张：在照片旁边写出 photo-cu
 }
 ```
 
-翻译里只放文字。对象列表（`specs`、`images.details`、`variants`、`steps`、`clips`）按顺序逐项合并，所以可以只翻译规格名称，数值和所有图片路径都沿用产品里的；文字列表（`features`、`box.items`）整体替换。`--lang zh-CN` 生成中文版，`--lang en,zh-CN` 或 `--lang all` 每种语言各生成一版，放在 `<out>/<语言>/` 下。翻译由你提供，工具不做机器翻译。
+翻译里只放文字。对象列表（`specs`、`images.details`、`variants`、`steps`、`clips`）按顺序逐项合并，所以可以只翻译规格名称，数值和所有图片路径都沿用产品里的；文字列表（`features`、`box.items`）整体替换。`--lang zh-CN` 生成中文版，`--lang en,zh-CN` 或 `--lang all` 每种语言各生成一版，放在 `<out>/<语言>/` 下。翻译可以自己写，也可以让模型起草：
+
+```bash
+export ANTHROPIC_API_KEY=...            # 或者：ant auth login
+node dist/cli.js translate product.json --to zh-CN,ja
+# 任何 OpenAI 兼容接口（OpenAI、本地模型服务等）：
+OPM_LLM_API_KEY=... node dist/cli.js translate product.json --to de --engine openai --url https://api.example.com/v1 --model 模型名
+```
+
+`translate` 只把文字（产品名、卖点、规格名称和数值、图片说明、结尾号召、配音台词；不含路径、链接和品牌名）发给模型，默认是 Claude（`claude-opus-5-5`），然后写进 `product.json` 的 `translations.<语言>`。译文丢了数字会被指出来。它写入的每种语言都带 `"machineTranslated"`：在懂这门语言的人校对并删掉这个字段之前，`validate` 和 `make` 会一直提醒。`--dry-run` 只打印译文不写入；已有的翻译默认保留，加 `--force` 才覆盖。密钥只从环境变量读取（`ANTHROPIC_API_KEY` 或 `ant auth login`；`--engine openai` 时用 `OPM_LLM_API_KEY` 或 `OPENAI_API_KEY`）。
 
 ## 命令
 
@@ -444,6 +454,8 @@ node dist/cli.js setup [list] | ffmpeg [--from 文件夹] | chrome | voice [模�
 node dist/cli.js voice list [--lang 语言] | test "文字" [--lang 语言] [--voice 名字] [--engine 引擎] [-o 文件.wav]
 node dist/cli.js cutout <照片>... [--out 目录] [--model 名字]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
+node dist/cli.js studio [product.json] [--format 画幅] [--port 4180]
+node dist/cli.js translate <product.json> --to 语言 [--engine anthropic|openai] [--model 模型名] [--url 地址] [--force] [--dry-run]
 node dist/cli.js mcp
 ```
 
@@ -674,6 +686,14 @@ node dist/cli.js template check team-templates
 
 [`examples/opm-templates/harbor`](examples/opm-templates/harbor) 是一个模板样例，[`examples/tidewren-bottle-team`](examples/tidewren-bottle-team) 是使用它的产品。
 
+## 在浏览器里编辑：opm studio
+
+```bash
+node dist/cli.js studio examples/tidewren-bottle/product.json --format portrait
+```
+
+会打开 `http://127.0.0.1:4180/`：左边是 `product.json`（文字、卖点、参数、图片、镜头顺序，其他字段可以直接改 JSON），右边用 HyperFrames 播放器播放视频。改动边输入边检查、边预览（只在内存里）；点**保存**才写入 `product.json`（每次启动后的第一次保存会把旧文件留作 `product.json.studio-backup`）；**渲染 MP4** 按所选画幅运行 `make`，输出到 `opm-out/`。**换图**会把你选的图片复制到产品的 `assets/` 文件夹。页面只在本机提供，只响应自己的地址；修改需要页面里的令牌，其他网站改不了你的文件。按 Ctrl+C 关闭。
+
 ## 修改生成的工程
 
 每个工程目录都是一个普通的 HyperFrames 工程：
@@ -786,7 +806,7 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 
 ## 限制
 
-- 语言：只支持上面列出的十一种，暂不支持希伯来文、印地文、泰文和越南文。工具不翻译产品文字。
+- 语言：只支持上面列出的十一种，暂不支持希伯来文、印地文、泰文和越南文。只有运行 `opm translate` 才会翻译产品文字，它需要 API Key，并会把文字发给对应模型；译文在懂这门语言的人校对之前只是草稿。
 - v0.5 新镜头在阿拉伯文下只用测试文字做过从右到左的版面检查，没有阿拉伯文样例。
 - 阿拉伯文、日文和韩文排版通过了自动布局测试，并人工看过画面，但没有请母语读者审阅。
 - 只能自动识别纯色背景（边缘是同一种颜色）。复杂背景只能用可选的抠图插件去除，紧贴产品的东西可能会被保留，请检查结果。处理产品图需要 FFmpeg；没有 FFmpeg 时按原图使用。
@@ -798,10 +818,11 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - 四种风格预设、十六种内置镜头。布局会根据文字量调整，但不是自由排版；其他需求可以用 HTML 写自定义镜头。自定义镜头和主题 CSS 可能破坏布局：改完请跑 `check`（`make` 会自动跑）。
 - 客户评价和认证标志按你写的原样显示；工具无法核实评价是否真实、认证是否有效。
 - 渲染后的检查只测量文件（黑屏、静止、响度、限制），不判断内容。平台限制以 2026 年 12 月为准。
-- 视频片段按画幅从中心裁切，不会自动跟踪产品重新构图。片段至少要 1.5 秒。
-- 店铺：支持 Shopify 和 WooCommerce，可以读导出表，也可以连 API（只读、定时拉取，没有 Webhook）。API 导入是用本地模拟服务测试的，没有连真实店铺测过。其他平台请用通用表格列名。不提供机器翻译。
+- 视频素材里“跟着产品走”找的是和画面边缘背景不同的东西，并不识别产品本身：画面里有多个物体时会把它们一起框进来，画面太杂时退回从中间裁切。片段至少要 1.5 秒。
+- 店铺：支持 Shopify 和 WooCommerce，可以读导出表，也可以连 API（只读、定时拉取，没有 Webhook）。API 导入是用本地模拟服务测试的，没有连真实店铺测过。其他平台请用通用表格列名。
 - 分发包只准备文件和文案，不会替你上传或定时发布。
 - 默认输出 1080p；所有画幅最高可到 4K（4:5 为 2160x2700），最高 60 fps。4:5 高于 1080p 时通过缩放页面绘制，渲染比其他画幅慢（约为 4:5 1080p 的两倍时间）。
+- `opm studio` 用表单编辑 `product.json` 的主要字段；翻译、版本和不常用的字段在同一页面里以 JSON 编辑。它只在你的电脑上运行。
 - 暂不做：在线服务、账号系统、在线剪辑器、模板商城、代你发布到平台、克隆真人声音。
 
 ## 许可证

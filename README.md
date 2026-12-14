@@ -20,7 +20,8 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Into your workflow (v0.7):** products straight from a Shopify or WooCommerce store, made again when they change in the store; a watch folder that makes videos for products as they are dropped in; a distribution pack per platform (video, cover at the platform's size, caption cut to its limits, subtitles, upload sheet); and team templates (themes, scenes, bumpers, music, brand kit) shared from one git repository.
 - **Voiceover and cut-outs (v0.8):** a narration read from your copy in the video's language, by a voice on your computer, with the subtitles timed to the voice and the music turned down under it; and photos taken on a desk or a shelf cut out by a local AI model (an optional add-on), so they look like studio shots.
 - **Ready out of the box (v0.9):** FFmpeg and Chrome are installed for you on first use, a failed render leaves nothing in the way, music and scene-change sounds by default, and big word-by-word captions for the voiceover.
-- **Runs locally.** No account, subscription or AI API key. Voices and the background removal model run on your computer. Your product photos are never redrawn.
+- **Edit by hand, translate, reframe (v0.9):** `opm studio` opens a page on your computer to change the text, swap photos and reorder scenes with the video playing beside it; `opm translate` drafts the other languages with Claude or any OpenAI-compatible model, marked until someone checks them; footage cropped to another shape follows the product instead of the middle.
+- **Runs locally.** No account or subscription, and no AI API key except for the optional `opm translate`. Voices and the background removal model run on your computer. Your product photos are never redrawn.
 
 | 16:9 | 9:16 |
 | --- | --- |
@@ -286,7 +287,7 @@ The time of each word is worked out from the voice: every sentence is its own cl
 }
 ```
 
-- **`clips`** (up to 3): your own footage (`.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`). Each clip is one scene that fills the frame; it is cropped to the format from the center, so keep the product in the middle of the shot. `start` is where in the file to begin, `duration` caps how much of it is used (a clip scene is never longer than the footage you give, and at most 8 seconds). The clip is converted to H.264 with FFmpeg into the project; its own sound is dropped unless `"sound": true`. The caption sits on a solid panel so it stays readable over any footage.
+- **`clips`** (up to 3): your own footage (`.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`). Each clip is one scene that fills the frame. When its shape differs from the video's (16:9 footage in a 9:16 video), the crop follows the product: opm finds it against the background a few times a second and pans smoothly with it. `"framing": "center"` crops from the middle instead, and `{"x": 0.7, "y": 0.5}` keeps that point of the shot (as a share of its width and height) in view. Following works best on a plain table or backdrop; on a busy scene opm crops from the middle and says so. `start` is where in the file to begin, `duration` caps how much of it is used (a clip scene is never longer than the footage you give, and at most 8 seconds). The clip is converted to H.264 with FFmpeg into the project; its own sound is dropped unless `"sound": true`. The caption sits on a solid panel so it stays readable over any footage.
 - **`variants`** (2 to 4): one photo and a name per color or model, with an optional short note. Use the same angle and framing for each photo.
 - **`steps`** (2 to 4): text, or `{"text": ..., "image": ...}`. Give every step a photo or none. In 16:9 steps with photos are shown in columns; otherwise as a numbered list next to the photo of the current step (or the hero photo).
 - **`box`**: up to 8 items, and an optional photo (default: the hero photo).
@@ -417,7 +418,16 @@ Write the product once and add the text of other languages under `translations`:
 }
 ```
 
-A translation only holds text. Lists of objects (`specs`, `images.details`, `variants`, `steps`, `clips`) are merged item by item, so a spec label can be translated while its value and every image path stay as in the product; lists of text (`features`, `box.items`) are replaced. `--lang zh-CN` makes the Chinese video, `--lang en,zh-CN` or `--lang all` one video per language in `<out>/<language>/`. You write the translations; nothing is machine translated.
+A translation only holds text. Lists of objects (`specs`, `images.details`, `variants`, `steps`, `clips`) are merged item by item, so a spec label can be translated while its value and every image path stay as in the product; lists of text (`features`, `box.items`) are replaced. `--lang zh-CN` makes the Chinese video, `--lang en,zh-CN` or `--lang all` one video per language in `<out>/<language>/`. Write the translations yourself, or have a model draft them:
+
+```bash
+export ANTHROPIC_API_KEY=...            # or: ant auth login
+node dist/cli.js translate product.json --to zh-CN,ja
+# any OpenAI-compatible endpoint (OpenAI, a local server, ...):
+OPM_LLM_API_KEY=... node dist/cli.js translate product.json --to de --engine openai --url https://api.example.com/v1 --model NAME
+```
+
+`translate` sends only the text (name, tagline, selling points, spec labels and values, captions, call to action, the voiceover script; never paths, links or the brand name) to the model, Claude (`claude-opus-5-5`) by default, and writes `translations.<language>` into `product.json`. It points out numbers that the translation lost. Each language it writes carries `"machineTranslated"`: `validate` and `make` warn about it until someone who reads the language has checked the text and deleted that key. `--dry-run` prints the translation without writing; an existing translation is kept unless `--force`. The key is read from the environment only (`ANTHROPIC_API_KEY` or `ant auth login`; `OPM_LLM_API_KEY` or `OPENAI_API_KEY` with `--engine openai`).
 
 ## Commands
 
@@ -443,6 +453,8 @@ node dist/cli.js setup [list] | ffmpeg [--from FOLDER] | chrome | voice [MODEL..
 node dist/cli.js voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
 node dist/cli.js cutout <photo>... [--out DIR] [--model NAME]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
+node dist/cli.js studio [product.json] [--format FORMAT] [--port 4180]
+node dist/cli.js translate <product.json> --to LANGS [--engine anthropic|openai] [--model NAME] [--url URL] [--force] [--dry-run]
 node dist/cli.js mcp
 ```
 
@@ -673,6 +685,14 @@ node dist/cli.js template check team-templates
 
 [`examples/opm-templates/harbor`](examples/opm-templates/harbor) is an example template, and [`examples/tidewren-bottle-team`](examples/tidewren-bottle-team) a product that uses it.
 
+## Editing in the browser: opm studio
+
+```bash
+node dist/cli.js studio examples/tidewren-bottle/product.json --format portrait
+```
+
+opens `http://127.0.0.1:4180/` with `product.json` on the left (text, selling points, specs, photos, scene order, and every other field as JSON) and the video on the right, in the HyperFrames player. Changes are checked and previewed as you type, from memory; **Save** writes `product.json` (the first save of a session keeps the old one as `product.json.studio-backup`), and **Render MP4** runs `make` for the chosen format into `opm-out/`. **Replace** copies the photo you pick into the product's `assets/` folder. The page is served on this computer only and answers only to its own address; editing needs the token in the page, so other web sites can't change your files. Close it with Ctrl+C.
+
 ## Editing a generated project
 
 Each project folder is a normal HyperFrames project:
@@ -785,7 +805,7 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 
 ## Limits
 
-- Languages: the eleven listed above. Hebrew, Hindi, Thai and Vietnamese are not supported yet. Product text is not translated for you.
+- Languages: the eleven listed above. Hebrew, Hindi, Thai and Vietnamese are not supported yet. Product text is only translated when you run `opm translate`, which needs an API key and sends the text to that model; its translations are drafts until someone who reads the language checks them.
 - The v0.5 scenes were checked in Arabic only through the shared right-to-left layout rules, not with an Arabic example.
 - Arabic, Japanese and Korean layouts were checked by the automated layout tests and by eye; they have not been reviewed by native readers.
 - Photo backgrounds are detected only when they are plain (one even color at the edges). Busy backgrounds are removed only with the optional cut-out add-on, which can keep things that touch the product; check the result. Photo handling needs FFmpeg; without it photos are used as they are.
@@ -797,10 +817,11 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 - Four style presets with sixteen built-in scene types. Layouts adapt to the amount of text but are not free-form; for anything else write a custom scene in HTML. Custom scenes and theme CSS can break the layout: run `check` (part of `make`) after changing them.
 - Reviews and certification marks are shown as you write them; the tool cannot check that a quote is real or a mark is held.
 - The check after rendering measures the file (black, frozen, loudness, limits); it does not judge the content. Platform limits are as of December 2026.
-- Footage is cropped to the format from the center; there is no reframing that follows the product. Clips must be at least 1.5 seconds long.
-- Shops: Shopify and WooCommerce, by their product exports or their APIs (read only, polled; no webhooks). The API import was tested against local mocks of both APIs, not a live store. Other platforms: use the generic spreadsheet columns. Machine translation is not included.
+- Following the product in footage looks for whatever stands out from the background at the edges of the shot; it does not recognise the product. With several objects it frames all of them, and on a busy scene it falls back to the middle. Clips must be at least 1.5 seconds long.
+- Shops: Shopify and WooCommerce, by their product exports or their APIs (read only, polled; no webhooks). The API import was tested against local mocks of both APIs, not a live store. Other platforms: use the generic spreadsheet columns.
 - The distribution pack prepares files and text; it does not upload or schedule posts.
 - Output is 1080p by default, up to 4K in every format (4:5: 2160x2700), at up to 60 fps. 4:5 above 1080p is drawn by scaling the page, which renders more slowly than the other formats (about twice as long as 4:5 at 1080p).
+- `opm studio` edits the main fields of `product.json` with forms; translations, versions and the rarer fields are edited as JSON in the same page. It runs on your computer only.
 - Not planned for now: hosted service, accounts, online editor, template marketplace, posting to platforms for you, cloning a real person's voice.
 
 ## License
