@@ -20,6 +20,8 @@ Rendering happens on your machine.
 - Set `"style"` (`classic`, `minimal`, `industrial`, `premium`) and `"duration"` (for example 15, 30
   or 60 seconds) only when the user asks for a look or a length.
 - Add `"music"` only with a file the user supplied and has the right to use. Never download music.
+  Without it the video gets original music made on the spot in the style's mood (`"soundtrack"`),
+  and soft whooshes at the cuts (`"sfx"`); turn them off only when the user wants a silent video.
 - Put 2-4 photos of the product from different angles in `images.gallery` if there are any,
   and close-up photos in `images.details`.
 - Use `"clips"` only for video files the user supplied, `"variants"` only when there is one photo per
@@ -112,6 +114,9 @@ close-up or multi-angle photos. Run 'node dist/cli.js validate input/product.jso
 | `node dist/cli.js pack out/ --platforms tiktok,reels,shorts` | Upload folders per platform: video, cover, caption, subtitles, `uploads.csv` |
 | `node dist/cli.js template list` | Team templates and the `"@name/item"` references they offer |
 | `node dist/cli.js make input/product.json --voiceover on` | A narration from the copy, subtitles timed to the voice, music turned down under it |
+| `node dist/cli.js make input/product.json --voiceover on --captions` | The same, with big word-by-word captions burned into the picture |
+| `node dist/cli.js make input/product.json --soundtrack calm` / `--soundtrack off --sfx off` | Pick the mood of the made-up music, or a silent video |
+| `node dist/cli.js doctor --fix` | Install FFmpeg (into `~/.opm/bin`) and Chrome when they are missing |
 | `node dist/cli.js voice list --lang zh-CN` | Which voice a language would use; `voice test "text"` writes a WAV to listen to |
 | `node dist/cli.js setup voice kokoro` / `setup cutout` | Install the local voice or background removal add-on into `~/.opm` |
 | `node dist/cli.js cutout photo.jpg` | Cut the product out of one photo, to check before `--cutout` |

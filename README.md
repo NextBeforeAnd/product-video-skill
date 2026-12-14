@@ -8,7 +8,7 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Output:** an editable [HyperFrames](https://github.com/heygen-com/hyperframes) project (plain HTML, CSS and GSAP) and a 1080p MP4, in 16:9, 9:16, 1:1 and 4:5, plus a cover image.
 - **Languages:** English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, French, German, Portuguese, Russian and Arabic (laid out right to left).
 - **Length and look:** the default length of each shot, or a target such as 15, 30 or 60 seconds. Four style presets (`classic`, `minimal`, `industrial`, `premium`), each with its own palette and motion.
-- **Music:** optional background music that you supply, faded in and out and fitted to the video length.
+- **Music:** every video has sound: original music made on the spot in the mood of its style (nothing to license), with soft whooshes at the scene changes; or your own music file, faded in and out and fitted to the video length.
 - **Batch:** import a product spreadsheet (CSV or Excel), share one brand kit, and render the whole catalog with one command.
 - **Any product photo:** cut-out PNGs float on the background; photos shot on a plain white or grey backdrop are cropped to the product and shown on a matching card.
 - **Your own footage and more scenes:** short video clips you shot, colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
@@ -19,6 +19,7 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Ready to post:** every video is checked after rendering (black or frozen stretches, a blank first frame, loudness, platform length limits) and comes with SRT and WebVTT subtitles and a post text with title, description and hashtags. Several versions of one product (for example 15 s and 30 s, or two styles) in one run, side by side on the review page.
 - **Into your workflow (v0.7):** products straight from a Shopify or WooCommerce store, made again when they change in the store; a watch folder that makes videos for products as they are dropped in; a distribution pack per platform (video, cover at the platform's size, caption cut to its limits, subtitles, upload sheet); and team templates (themes, scenes, bumpers, music, brand kit) shared from one git repository.
 - **Voiceover and cut-outs (v0.8):** a narration read from your copy in the video's language, by a voice on your computer, with the subtitles timed to the voice and the music turned down under it; and photos taken on a desk or a shelf cut out by a local AI model (an optional add-on), so they look like studio shots.
+- **Ready out of the box (v0.9):** FFmpeg and Chrome are installed for you on first use, a failed render leaves nothing in the way, music and scene-change sounds by default, and big word-by-word captions for the voiceover.
 - **Runs locally.** No account, subscription or AI API key. Voices and the background removal model run on your computer. Your product photos are never redrawn.
 
 | 16:9 | 9:16 |
@@ -49,12 +50,12 @@ Demo videos of the example products are attached to the [releases](../../release
 
 ## Quick start
 
-Requirements: Node.js 22.19 or newer, FFmpeg, and Chrome or Chromium (HyperFrames finds an installed Chrome or downloads one on first render).
+Requirements: Node.js 22.19 or newer. FFmpeg and Chrome are set up for you: the first render downloads FFmpeg into `~/.opm/bin` when the computer has none (a pinned static build from GitHub, checked against its SHA-256; `OPM_AUTO_INSTALL=0` turns this off), and HyperFrames finds an installed Chrome or downloads one. `opm doctor --fix` does both up front.
 
 From npm, without cloning:
 
 ```bash
-npx -y product-video-skill doctor                     # checks Node.js, FFmpeg and Chrome
+npx -y product-video-skill doctor --fix               # checks Node.js, and installs FFmpeg and Chrome if missing
 npx -y product-video-skill init my-product/product.json
 npx -y product-video-skill make my-product/product.json --out out/my-product
 ```
@@ -65,7 +66,7 @@ Or install it once with `npm install -g product-video-skill` and run `opm` inste
 git clone https://github.com/NextBeforeAnd/product-video-skill.git
 cd product-video-skill
 npm install            # also builds the CLI into dist/
-node dist/cli.js doctor   # checks Node.js, FFmpeg and Chrome
+node dist/cli.js doctor --fix   # checks Node.js, and installs FFmpeg and Chrome if missing
 node dist/cli.js make examples/tidewren-bottle/product.json
 ```
 
@@ -78,6 +79,8 @@ opm-out/tidewren-bottle/
   portrait/         editable 1080x1920 project
   portrait.mp4      24.5 s
 ```
+
+Run the same command again after changing `product.json` and the projects are written again: opm keeps a list of the files it wrote (`.opm-files.json`) and only asks for `--force` when you edited one of them by hand. A render is written under a temporary name and renamed when it is complete, so a failed or stopped render (Ctrl+C) never leaves a half-written MP4 behind.
 
 Add `--format all` for the 1:1 and 4:5 versions too, or `--preset tiktok` (or `listing`, `instagram` and so on) to get the formats a platform uses. Each MP4 gets a cover image next to it (`landscape-cover.png`). Before rendering, `make` checks every scene for text that does not fit, text outside the 9:16 safe area and low contrast, and stops if it finds a problem. A render takes one to two minutes per format on a 4-core machine.
 
@@ -211,6 +214,15 @@ A style's palette is used for each brand color you do not set, so `"style": "ind
 
 ### Music
 
+Every video has sound by default. Without a music file, opm makes an instrumental for the video on the spot, in the mood of its style: `upbeat` for classic (104 BPM, light pop groove), `calm` for minimal (90 BPM, soft pads and bells), `bold` for industrial (120 BPM, four on the floor) and `elegant` for premium (78 BPM, slow and wide). It is exactly as long as the video, its last chord lands at the end, and the scene cuts move onto its beat (at most 0.45 s, within each scene's length limits). The music is synthesized on your computer from oscillators and noise, so there is nothing to download and no license to check; the same product always gets the same music, and different products get a different key and pattern. A soft whoosh plays at each scene change, on its own track (`assets/sfx.m4a`), also over your own music.
+
+```json
+"soundtrack": "calm",
+"sfx": { "volume": 0.3 }
+```
+
+`"soundtrack"` is `true` (the default), `false` for no music, a mood (`upbeat`, `calm`, `bold`, `elegant`), or `{"mood": "calm", "volume": 0.8}`. `"sfx"` is `true` (the default), `false`, or `{"volume": 0.5}`. From the command line: `--soundtrack off|on|calm|...` and `--sfx off|on`. The made-up music is simple background music; for a signature sound, bring your own track:
+
 Bring your own music file (`.mp3`, `.m4a`, `.aac`, `.wav` or `.ogg`) that you have the right to use. It plays from `start` seconds into the file, at `volume` (0 to 2, default 0.8), fades in over `fadeIn` seconds (default 1) and out over `fadeOut` seconds (default 2) at the end of the video. If the track is shorter than the video, it is looped with FFmpeg to fill it; if it is longer, it is cut at the end of the video. With a voiceover the music is turned down while the voice speaks (see below).
 
 With `"beatSync": true` the tempo and beats of the music are detected with FFmpeg, and each scene cut moves to the nearest beat (at most 0.45 s away) when both scenes stay within their length limits; the total length does not change. `generate` reports the tempo and how many cuts landed on a beat. Music without a steady pulse is left as planned, with a note. The detection works best on music with clear drums or note attacks.
@@ -250,6 +262,12 @@ Voices (`engine`):
 `voice` names the voice: a local model (`kokoro`, `kokoro:5` for its speaker 5, `piper-de`), a system voice (`Samantha`, `Microsoft Zira Desktop`, `en-us`) or an API voice. `--voice NAME` sets it from the command line. `opm voice list` shows the voices this computer has and which one each language would use; `opm voice test "Hello" --lang en` writes a WAV to listen to. Spoken sentences are cached in `~/.opm/cache/voice` (or `$OPM_HOME`), so other formats and later runs do not speak them again. The project's `meta.json` lists every sentence with its time, and `assets/voice.m4a` is the voice track.
 
 Japanese, Korean and Traditional Chinese have no local voice model yet: they use the system voice (macOS: Kyoko, Yuna, Meijia; Windows: the language's speech pack; Linux: espeak-ng, which sounds robotic). Have a native speaker listen before publishing.
+
+#### Word-by-word captions
+
+`"captions": true` (or `--captions`) burns big captions of the voiceover into the picture, the way short videos on TikTok and Reels show them: a few words at a time on a dark box, the word being spoken lit up in the accent color (or in yellow when the accent is too dark to read on the box). Chinese and Japanese are split into words, not single characters. On 9:16 the captions stay inside the area TikTok, Reels and Shorts leave clear (above their caption and left of their buttons), and `check` measures them like any other text. `{"position": "middle", "size": 1.2}` moves them to the middle and makes them larger (0.6 to 1.6).
+
+The time of each word is worked out from the voice: every sentence is its own clip, so its start and end are known, and inside it the words are spread over the part where the voice is heard by their length, with a short extra pause after commas. This is close but not exact (no speech recognition is used); a long word read quickly can light up a little early or late. Captions need the voiceover; without it `generate` says so and leaves them out.
 
 ### More scenes
 
@@ -420,8 +438,8 @@ node dist/cli.js preview <project-dir> [--out DIR]
 node dist/cli.js cover <project-dir> [-o FILE.png] [--at SECONDS]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
-node dist/cli.js doctor
-node dist/cli.js setup [list] | voice [MODEL...] | cutout [--model NAME] [--from FILE]
+node dist/cli.js doctor [--fix]
+node dist/cli.js setup [list] | ffmpeg [--from FOLDER] | chrome | voice [MODEL...] | cutout [--model NAME] [--from FILE]
 node dist/cli.js voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
 node dist/cli.js cutout <photo>... [--out DIR] [--model NAME]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
@@ -440,7 +458,7 @@ node dist/cli.js mcp
 
 Sizes follow the platforms' published recommendations as of December 2026 ([summary](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)). Presets only choose formats; length and style stay as you set them.
 
-Generate options also include `--voiceover on|off` and `--voice NAME` (see [Voiceover](#voiceover)), `--cutout` (see [Cut-outs](#cut-outs-from-busy-photos-optional-add-on)), `--lang LANGS` (see [Several languages](#several-languages)), `--versions NAMES` (see [Versions](#versions)) and `--fps 24|25|30|50|60` (default 30). Render options:
+Generate options also include `--soundtrack on|off|MOOD` and `--sfx on|off` (see [Music](#music)), `--voiceover on|off`, `--voice NAME` and `--captions` (see [Voiceover](#voiceover)), `--cutout` (see [Cut-outs](#cut-outs-from-busy-photos-optional-add-on)), `--lang LANGS` (see [Several languages](#several-languages)), `--versions NAMES` (see [Versions](#versions)) and `--fps 24|25|30|50|60` (default 30). Render options:
 
 - `--quality draft|standard|high`.
 - `--resolution 1080p|1440p|4k`: 16:9, 9:16 and 1:1 can be rendered at 2560 or 3840 pixels wide (or tall), 4:5 at 1440x1800 or 2160x2700. The layout is the same; Chrome draws it at a higher pixel density, so text and drawings are sharp, while photos and footage are only as sharp as the files you supply.
@@ -772,7 +790,9 @@ The CI runs keep their MP4s as a workflow artifact for 90 days.
 - Arabic, Japanese and Korean layouts were checked by the automated layout tests and by eye; they have not been reviewed by native readers.
 - Photo backgrounds are detected only when they are plain (one even color at the edges). Busy backgrounds are removed only with the optional cut-out add-on, which can keep things that touch the product; check the result. Photo handling needs FFmpeg; without it photos are used as they are.
 - Excel: `.xlsx` only (not the old `.xls`), first sheet, cell values only.
-- No sound effects. Beat sync moves cuts onto the beat but does not change the animation inside a scene.
+- The made-up music is simple, synthesized background music in four moods; it is not composed per product and has no melody to remember. Sound effects are whooshes at the scene changes only. Beat sync moves cuts onto the beat but does not change the animation inside a scene.
+- Word-by-word captions are timed from the length of the words inside each spoken sentence, not by speech recognition, so a word can light up a little early or late.
+- The FFmpeg that opm downloads (ffmpeg-static `b6.1.1`: FFmpeg 6.1 on Windows and macOS, 7.0 on Linux) is GPL-licensed and lives in `~/.opm/bin`, outside the package. There is no download for Windows on ARM: install FFmpeg yourself there, or use `opm setup ffmpeg --from FOLDER`.
 - Voiceover: local neural voices cover English, Mandarin, German, Spanish, French, Portuguese, Russian and Arabic; Japanese, Korean and Traditional Chinese use the system voice. The narration was checked by speech recognition (English and Mandarin) and by ear in English; it has not been reviewed by native speakers of the other languages. Brand names and unusual words may be mispronounced: spell them the way they sound in `voiceover.script`. The subtitles are the spoken sentences, timed by sentence (long ones split in two), not word by word.
 - Four style presets with sixteen built-in scene types. Layouts adapt to the amount of text but are not free-form; for anything else write a custom scene in HTML. Custom scenes and theme CSS can break the layout: run `check` (part of `make`) after changing them.
 - Reviews and certification marks are shown as you write them; the tool cannot check that a quote is real or a mark is held.

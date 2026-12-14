@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.9.0
+
+Ready out of the box, with sound.
+
+- FFmpeg without a manual install: `opm setup ffmpeg` downloads a static FFmpeg and FFprobe
+  (ffmpeg-static `b6.1.1`, pinned by SHA-256) into `~/.opm/bin`, and the first render does it by
+  itself when FFmpeg is missing (`OPM_AUTO_INSTALL=0` turns that off). An FFmpeg already on the
+  PATH always wins. `--from FOLDER` installs from files you downloaded yourself.
+- `opm doctor --fix` installs FFmpeg and Chrome when they are missing; `opm setup chrome` gets
+  Chrome alone. `doctor` and `setup list` show which FFmpeg is used.
+- No more `--force` after a failed render: a generated project records the files opm wrote
+  (`.opm-files.json`), and a later run writes it again unless one of them was edited by hand
+  (then it names the file). A project that fails half-way is removed. Renders are written under a
+  temporary name and renamed when complete; Ctrl+C removes the half-written file and stops the
+  renderer.
+- Music by default: without a music file, opm synthesizes an instrumental for the video in the
+  mood of its style (`upbeat`, `calm`, `bold`, `elegant`), as long as the video, with the last chord
+  at the end and the cuts moved onto its beat. `"soundtrack"`: `false`, a mood, or
+  `{"mood", "volume"}`; `--soundtrack`.
+- Whooshes at the scene changes on their own track, also over your own music. `"sfx"`: `false` or
+  `{"volume"}`; `--sfx`.
+- Word-by-word captions of the voiceover burned into the picture: `"captions": true` or
+  `--captions`; `{"position": "middle", "size": 1.2}`. On 9:16 they stay in the area TikTok, Reels
+  and Shorts leave clear.
+- MCP: `soundtrack`, `sfx` and `captions` on make, generate and batch.
+
 ## 0.8.1
 
 Fixes from a first run against a real Shopify store, on Windows.

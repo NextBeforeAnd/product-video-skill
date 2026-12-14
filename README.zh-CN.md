@@ -8,7 +8,7 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **输出：** 可编辑的 [HyperFrames](https://github.com/heygen-com/hyperframes) 工程（普通的 HTML、CSS 和 GSAP），以及 1080p MP4，支持横版 16:9、竖版 9:16、方形 1:1 和 4:5，同时输出封面图。
 - **语言：** 英文、简体中文、繁体中文、日文、韩文、西班牙文、法文、德文、葡萄牙文、俄文和阿拉伯文（从右到左排版）。
 - **时长和风格：** 默认按每个镜头的标准时长，也可以指定 15、30、60 秒等目标时长。四种风格预设（`classic` 经典、`minimal` 简约、`industrial` 工业、`premium` 高端），各有自己的配色和动效节奏。
-- **背景音乐：** 可选，用你自己提供的音乐文件，自动淡入淡出并对齐视频时长。
+- **背景音乐：** 默认按风格现场生成原创配乐（没有版权问题），镜头切换处有 whoosh 音效；也可以用你自己的音乐文件，自动淡入淡出并对齐视频时长。
 - **批量生成：** 导入产品表格（CSV 或 Excel），共用一份品牌设置，一条命令渲染整个产品目录。
 - **各种产品图都能用：** 透明背景的抠图 PNG 直接放在画面上；纯白或纯灰背景拍的产品图会自动裁掉多余边距，放在同色卡片上展示。
 - **自己拍的视频和更多镜头：** 可以放入你自己拍的产品短视频，还有多款颜色/型号并排、使用步骤、包装清单、尺寸标注图、促销角标，以及结尾页的二维码。
@@ -19,6 +19,7 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **拿来就能发：** 每条视频渲染后都会自动检查（黑屏或画面静止、首帧空白、响度、平台时长限制），并附带 SRT 和 WebVTT 字幕，以及含标题、描述和话题标签的发布文案。同一产品可一次出多个版本（例如 15 秒和 30 秒，或两种风格），在预览页上并排对比。
 - **接入现有工作流（v0.7）：** 直接从 Shopify 或 WooCommerce 店铺拉取商品，店铺里改了就重新出片；监听素材文件夹，放进新产品就自动出片；按平台整理的分发包（视频、按平台尺寸的封面、按字数限制裁好的文案、字幕、上传表）；团队模板（主题、镜头、片头片尾、音乐、品牌设置）放在一个 git 仓库里共用。
 - **配音和抠图（v0.8）：** 用视频的语言、由你电脑上的语音朗读文案生成旁白，字幕跟着配音走，配音时背景音乐自动压低；在桌面、货架上拍的产品照，可以用本地 AI 模型（可选安装）抠出产品，效果接近棚拍图。
+- **开箱即用（v0.9）：** 首次使用时自动安装 FFmpeg 和 Chrome；渲染失败不会挡住下一次运行；默认有配乐和镜头切换音效；配音可以配上逐词高亮的大字幕。
 - **本地运行。** 不需要账号、订阅或 AI API Key。语音和抠图模型都在你的电脑上运行。不会重新生成或重画产品。
 
 | 16:9 | 9:16 |
@@ -49,12 +50,12 @@ v0.6 新镜头（`examples/tidewren-bottle-pro`，`Harbor` 主题，评价和认
 
 ## 快速开始
 
-环境要求：Node.js 22.19 或更新版本、FFmpeg，以及 Chrome 或 Chromium（HyperFrames 会使用已安装的 Chrome，没有的话首次渲染时自动下载）。
+环境要求：Node.js 22.19 或更新版本。FFmpeg 和 Chrome 会自动准备：电脑上没有 FFmpeg 时，首次渲染会把它下载到 `~/.opm/bin`（固定版本的静态构建，来自 GitHub，按 SHA-256 校验；设置 `OPM_AUTO_INSTALL=0` 可关闭）；HyperFrames 会使用已安装的 Chrome，没有的话自动下载。`opm doctor --fix` 可以提前一次装好这两样。
 
 不用克隆仓库，直接从 npm 运行：
 
 ```bash
-npx -y product-video-skill doctor                     # 检查 Node.js、FFmpeg 和 Chrome
+npx -y product-video-skill doctor --fix               # 检查 Node.js，缺 FFmpeg 或 Chrome 时自动安装
 npx -y product-video-skill init my-product/product.json
 npx -y product-video-skill make my-product/product.json --out out/my-product
 ```
@@ -65,7 +66,7 @@ npx -y product-video-skill make my-product/product.json --out out/my-product
 git clone https://github.com/NextBeforeAnd/product-video-skill.git
 cd product-video-skill
 npm install            # 同时会把 CLI 编译到 dist/
-node dist/cli.js doctor   # 检查 Node.js、FFmpeg 和 Chrome
+node dist/cli.js doctor --fix   # 检查 Node.js，缺 FFmpeg 或 Chrome 时自动安装
 node dist/cli.js make examples/tidewren-bottle/product.json
 ```
 
@@ -78,6 +79,8 @@ opm-out/tidewren-bottle/
   portrait/         可编辑的 1080x1920 工程
   portrait.mp4      24.5 秒
 ```
+
+改完 `product.json` 后直接再运行同一条命令即可，工程会重新生成：opm 会记录它写过的文件（`.opm-files.json`），只有当你手动改过其中的文件时才需要 `--force`。渲染先写到临时文件名，完成后再改名，所以渲染失败或中途按 Ctrl+C，都不会留下写了一半的 MP4。
 
 加 `--format all` 可以同时生成方形 1:1 和 4:5 版本；也可以用 `--preset tiktok`（或 `listing`、`instagram` 等）直接按平台生成需要的画幅。每个 MP4 旁边都会生成一张封面图（例如 `landscape-cover.png`）。渲染前，`make` 会逐个镜头检查文字是否放得下、竖版文字是否超出安全区、对比度是否足够，有问题就停下。在 4 核机器上，每个画幅渲染大约需要 1 到 2 分钟。
 
@@ -212,6 +215,15 @@ opm cutout photo.jpg             # 先试一张：在照片旁边写出 photo-cu
 
 ### 背景音乐
 
+默认每个视频都有声音。没有提供音乐文件时，opm 会按风格现场为这个视频生成一段纯音乐：classic 用 `upbeat`（104 BPM，轻快的流行节奏），minimal 用 `calm`（90 BPM，柔和的铺底和钟声），industrial 用 `bold`（120 BPM，四拍底鼓），premium 用 `elegant`（78 BPM，舒缓开阔）。音乐和视频一样长，最后一个和弦正好落在结尾，镜头切换点会移到节拍上（最多 0.45 秒，且不超出各镜头的时长范围）。音乐是在你的电脑上用振荡器和噪声合成的，不需要下载，也没有版权需要核实；同一个产品每次生成的音乐相同，不同产品的调和节奏型不同。每次镜头切换还会有一声轻柔的 whoosh 音效，放在单独的音轨（`assets/sfx.m4a`），用你自己的音乐时也有。
+
+```json
+"soundtrack": "calm",
+"sfx": { "volume": 0.3 }
+```
+
+`"soundtrack"` 可以写 `true`（默认）、`false`（不要音乐）、一种情绪（`upbeat`、`calm`、`bold`、`elegant`），或 `{"mood": "calm", "volume": 0.8}`。`"sfx"` 可以写 `true`（默认）、`false` 或 `{"volume": 0.5}`。命令行用 `--soundtrack off|on|calm|...` 和 `--sfx off|on`。自动生成的是简单的背景音乐；想要有辨识度的声音，请用你自己的音乐：
+
 使用你自己有权使用的音乐文件（`.mp3`、`.m4a`、`.aac`、`.wav` 或 `.ogg`）。从文件的第 `start` 秒开始播放，音量为 `volume`（0 到 2，默认 0.8），开头用 `fadeIn` 秒淡入（默认 1），在视频结尾前用 `fadeOut` 秒淡出（默认 2）。音乐比视频短时，会用 FFmpeg 循环补满；比视频长时，在视频结束处截断。有配音时，说话期间背景音乐会自动压低（见下文）。
 
 写 `"beatSync": true` 时，会用 FFmpeg 检测音乐的速度和节拍，把每个镜头切换点移到最近的节拍上（最多移动 0.45 秒），前提是前后两个镜头都还在各自的时长范围内；总时长不变。`generate` 会报告检测到的 BPM 以及有多少个切换点落在节拍上。没有稳定节奏的音乐会保持原计划，并给出提示。鼓点或音符起音清楚的音乐检测效果最好。
@@ -251,6 +263,12 @@ opm cutout photo.jpg             # 先试一张：在照片旁边写出 photo-cu
 `voice` 指定声音：本地模型（`kokoro`、`kokoro:5` 表示第 5 号说话人、`piper-de`）、系统语音名（`Tingting`、`Microsoft Huihui Desktop`、`cmn`）或接口的声音名。命令行用 `--voice 名字` 设置。`opm voice list` 列出这台电脑上的语音以及每种语言会用哪个；`opm voice test "你好" --lang zh-CN` 生成一个 WAV 试听。念过的句子缓存在 `~/.opm/cache/voice`（或 `$OPM_HOME`），其他画幅和下次运行不会重新合成。工程里的 `meta.json` 列出每句话和它的时间，`assets/voice.m4a` 是配音音轨。
 
 日文、韩文和繁体中文暂时没有本地语音模型，使用系统语音（macOS：Kyoko、Yuna、Meijia；Windows：对应语言的语音包；Linux：espeak-ng，听起来比较机械）。发布前请找母语者听一遍。
+
+#### 逐词字幕
+
+`"captions": true`（或 `--captions`）会把配音的大字幕烧进画面，样式和 TikTok、Reels 上的短视频字幕一样：每次显示几个词，放在深色底框上，正在念的词用强调色点亮（强调色太深、在底框上看不清时改用黄色）。中文和日文按词切分，不是一个字一个字地跳。9:16 画幅里，字幕会留在 TikTok、Reels 和 Shorts 不遮挡的区域（平台文案的上方、右侧按钮的左边），`check` 会像检查其他文字一样检查它。写 `{"position": "middle", "size": 1.2}` 可以把字幕放到中间并放大（0.6 到 1.6）。
+
+每个词的时间由配音推算：每句话是单独的音频片段，开始和结束时间都已知，句子内部再按词的长度把词分配到有声音的部分，逗号后面多留一点停顿。结果接近但不精确（没有用语音识别），较长的词念得快时可能会提前或推后一点点亮。逐词字幕需要配音；没有配音时 `generate` 会提示并跳过。
 
 ### 更多镜头
 
@@ -421,8 +439,8 @@ node dist/cli.js preview <工程目录> [--out DIR]
 node dist/cli.js cover <工程目录> [-o FILE.png] [--at 秒数]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
-node dist/cli.js doctor
-node dist/cli.js setup [list] | voice [模型...] | cutout [--model 名字] [--from 文件]
+node dist/cli.js doctor [--fix]
+node dist/cli.js setup [list] | ffmpeg [--from 文件夹] | chrome | voice [模型...] | cutout [--model 名字] [--from 文件]
 node dist/cli.js voice list [--lang 语言] | test "文字" [--lang 语言] [--voice 名字] [--engine 引擎] [-o 文件.wav]
 node dist/cli.js cutout <照片>... [--out 目录] [--model 名字]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
@@ -441,7 +459,7 @@ node dist/cli.js mcp
 
 尺寸依据各平台截至 2026 年 12 月公布的推荐规格（[汇总](https://www.socialpilot.co/insights/social-media-video-sizes-cheat-sheet)）。预设只决定画幅，时长和风格仍按你的设置。
 
-generate 的选项还包括 `--voiceover on|off` 和 `--voice 名字`（见[配音](#配音)）、`--cutout`（见[复杂背景抠图](#复杂背景抠图可选插件)）、`--lang`（见[多语言](#多语言)）、`--versions`（见[多版本](#多版本)）和 `--fps 24|25|30|50|60`（默认 30）。渲染选项：
+generate 的选项还包括 `--soundtrack on|off|情绪` 和 `--sfx on|off`（见[背景音乐](#背景音乐)）、`--voiceover on|off`、`--voice 名字` 和 `--captions`（见[配音](#配音)）、`--cutout`（见[复杂背景抠图](#复杂背景抠图可选插件)）、`--lang`（见[多语言](#多语言)）、`--versions`（见[多版本](#多版本)）和 `--fps 24|25|30|50|60`（默认 30）。渲染选项：
 
 - `--quality draft|standard|high`。
 - `--resolution 1080p|1440p|4k`：16:9、9:16 和 1:1 可以渲染成宽（或高）2560 或 3840 像素，4:5 可以渲染成 1440x1800 或 2160x2700。布局不变，由 Chrome 用更高的像素密度绘制，所以文字和图形清晰；产品照片和视频片段的清晰度取决于你提供的原文件。
@@ -773,7 +791,9 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - 阿拉伯文、日文和韩文排版通过了自动布局测试，并人工看过画面，但没有请母语读者审阅。
 - 只能自动识别纯色背景（边缘是同一种颜色）。复杂背景只能用可选的抠图插件去除，紧贴产品的东西可能会被保留，请检查结果。处理产品图需要 FFmpeg；没有 FFmpeg 时按原图使用。
 - Excel 只支持 `.xlsx`（不支持旧的 `.xls`），只读第一个工作表的单元格值。
-- 没有音效。节拍对齐只移动镜头切换点，不改变镜头内部的动画。
+- 自动生成的音乐是四种情绪的简单合成背景音乐，不会为每个产品单独作曲，也没有让人记住的旋律。音效只有镜头切换时的 whoosh。节拍对齐只移动镜头切换点，不改变镜头内部的动画。
+- 逐词字幕按句子内词的长度推算时间，没有用语音识别，个别词可能会提前或推后一点点亮。
+- opm 下载的 FFmpeg（ffmpeg-static `b6.1.1`：Windows 和 macOS 上是 FFmpeg 6.1，Linux 上是 7.0）采用 GPL 许可，放在 `~/.opm/bin`，不属于本软件包。Windows on ARM 没有可下载的版本：请自行安装 FFmpeg，或用 `opm setup ffmpeg --from 文件夹`。
 - 配音：本地神经网络语音覆盖英文、普通话、德、西、法、葡、俄和阿拉伯文；日文、韩文和繁体中文使用系统语音。英文和普通话的旁白用语音识别逐句核对过，英文也人工听过；其他语言没有请母语者审听。品牌名和生僻词可能读错：在 `voiceover.script` 里按读音写。字幕按句（长句拆成两段）对齐，不是逐字对齐。
 - 四种风格预设、十六种内置镜头。布局会根据文字量调整，但不是自由排版；其他需求可以用 HTML 写自定义镜头。自定义镜头和主题 CSS 可能破坏布局：改完请跑 `check`（`make` 会自动跑）。
 - 客户评价和认证标志按你写的原样显示；工具无法核实评价是否真实、认证是否有效。
