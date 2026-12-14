@@ -522,8 +522,10 @@ test("JSON files saved with a byte order mark (Windows Notepad, PowerShell 5) ar
   const bom = String.fromCharCode(0xfeff);
   writeFileSync(path.join(d, "shop.json"), bom + JSON.stringify({ platform: "shopify", store: "acme" }));
   assert.equal(readShopConfig(path.join(d, "shop.json")).config.store, "acme");
-  const p = readFileSync(pro, "utf8");
-  const dir = path.dirname(pro);
+  // A product without video bumpers: unit tests run without FFmpeg.
+  const plain = path.join(root, "examples/tidewren-bottle/product.json");
+  const p = readFileSync(plain, "utf8");
+  const dir = path.dirname(plain);
   const copy = path.join(dir, "product.bom-test.json");
   writeFileSync(copy, bom + p);
   try {
