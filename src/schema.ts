@@ -749,7 +749,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
         else if (!isObject(t)) ctx.err(`translations.${lang}`, "must be an object with the translated fields");
         else {
           translations.push(lang as Language);
-          for (const k of Object.keys(t)) if (!TRANSLATABLE.includes(k)) ctx.warn(`translations.${lang}.${k}`, `not a translatable field, ignored. Translatable: ${TRANSLATABLE.join(", ")}`);
+          for (const k of Object.keys(t)) if (!TRANSLATABLE.includes(k) && k !== "machineTranslated") ctx.warn(`translations.${lang}.${k}`, `not a translatable field, ignored. Translatable: ${TRANSLATABLE.join(", ")}`);
         }
       }
     }
@@ -763,6 +763,13 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     }
     const picked = Object.fromEntries(Object.entries(t).filter(([k]) => TRANSLATABLE.includes(k)));
     raw = { ...(mergeTranslation(raw, picked) as Record<string, unknown>), language: opts.lang };
+    // opm translate marks what a language model wrote until a person has checked it
+    const mt = t.machineTranslated;
+    if (mt) {
+      const by = isObject(mt) && typeof mt.by === "string" ? ` by ${mt.by}` : "";
+      const check = isObject(mt) && Array.isArray(mt.check) && mt.check.length ? `; ${mt.check.length} text(s) to look at first: ${mt.check.slice(0, 3).join("; ")}` : "";
+      ctx.warn(`translations.${opts.lang}`, `machine translated${by}: have someone who reads this language check it, then delete "machineTranslated"${check}`);
+    }
   }
   // versions: named sets of overrides, applied after the translation so a version can change the language's text too
   const versionNames: string[] = [];

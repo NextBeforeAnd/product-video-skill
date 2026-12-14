@@ -57,6 +57,7 @@ Usage:
   opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
+  opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
   opm qc <video.mp4>... [--preset NAME] [--json]
@@ -97,6 +98,10 @@ Commands:
              cutout (background removal). Everything else works without the AI add-ons.
   voice      List the voices this computer has, or say a line to try one.
   cutout     Cut the product out of photos (transparent PNG next to each, or in --out).
+  translate  Translate the product's text with a language model into product.json "translations",
+             marked "machineTranslated" until a person has checked it. Claude by default
+             (ant auth login or ANTHROPIC_API_KEY), or any OpenAI-compatible endpoint (--url,
+             key in OPM_LLM_API_KEY or OPENAI_API_KEY). Numbers are checked against the original.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
   qc         Check rendered videos: black or frozen picture, a flat first frame, loudness and peaks,
@@ -673,6 +678,9 @@ async function main(argv: string[]) {
       captions: { type: "boolean" },
       voice: { type: "string" },
       engine: { type: "string" },
+      to: { type: "string" },
+      url: { type: "string" },
+      "dry-run": { type: "boolean" },
       cutout: { type: "boolean" },
       model: { type: "string" },
       list: { type: "boolean" },
@@ -899,6 +907,34 @@ async function main(argv: string[]) {
         else cutoutCommand(positionals.slice(1), values, console.log);
       } catch (e) {
         if (e instanceof CommandError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
+    case "translate": {
+      if (!arg) fail("missing <product.json> argument");
+      if (!values.to) fail(`--to is required: one language or a comma list (${LANGUAGES.join(", ")}), or "all"`);
+      const { translateProduct, TranslateError } = await import("./translate.ts");
+      const to = String(values.to) === "all" ? [...LANGUAGES] : String(values.to).split(",").map((x) => x.trim()).filter(Boolean);
+      try {
+        const rs = await translateProduct(arg, to as never, {
+          engine: values.engine as string | undefined,
+          model: values.model as string | undefined,
+          url: values.url as string | undefined,
+          force: Boolean(values.force),
+          dryRun: Boolean(values["dry-run"]),
+        });
+        for (const r of rs) {
+          if (r.skipped) console.log(`= ${r.lang}: ${r.skipped}`);
+          else {
+            console.log(`✓ ${r.lang}: ${r.count} text(s) translated, marked "machineTranslated" until someone checks them`);
+            for (const i of r.issues) console.log(`  check: ${i}`);
+            if (values["dry-run"]) console.log(JSON.stringify(r.translation, null, 2));
+          }
+        }
+        if (rs.some((r) => !r.skipped)) console.log(values["dry-run"] ? "(dry run: product.json not changed)" : `Make the videos with: opm make ${arg} --lang ${rs.filter((r) => !r.skipped).map((r) => r.lang).join(",")}`);
+      } catch (e) {
+        if (e instanceof TranslateError) fail(e.message);
         throw e;
       }
       return;

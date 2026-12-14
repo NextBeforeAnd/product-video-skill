@@ -302,3 +302,108 @@ test("captions: with a voiceover they become their own composition on top; witho
   assert.ok(!bad.ok);
   assert.ok(bad.errors.some((e) => e.path === "captions.position") && bad.errors.some((e) => e.path === "captions.size"));
 });
+
+// --- translate -------------------------------------------------------------------------------
+
+const tr = await import("../../src/translate.ts");
+const { createServer } = await import("node:http");
+
+test("translate: only text is collected, and the translation keeps the shape product.json expects", () => {
+  const raw = JSON.parse(readFileSync(path.join(root, "examples/tidewren-bottle-pro/product.json"), "utf8"));
+  const texts = tr.collectTexts(raw);
+  assert.equal(texts.name, raw.name);
+  assert.ok(texts["features.0"]);
+  assert.ok(texts["specs.0.label"] && texts["specs.0.value"]);
+  assert.equal(texts["cta.headline"], "Request a sample");
+  assert.ok(!Object.keys(texts).some((k) => /(^brand|\.src$|\.file$|\.url$|\.author$|cta\.detail|\.image$)/.test(k)), Object.keys(texts).join(", "));
+  assert.ok(!Object.values(texts).some((v) => /@|https?:|\.png$/.test(v)));
+  const t = tr.buildTranslation(raw, { "specs.1.value": "X", "features.0": "F0", "compare.rows.3.values.0": "标准口" });
+  assert.equal((t.specs as unknown[]).length, raw.specs.length, "objects keep their positions");
+  assert.deepEqual((t.specs as unknown[])[0], {});
+  assert.equal(((t.specs as Record<string, string>[])[1]!).value, "X");
+  assert.equal((t.features as string[]).length, raw.features.length, "a list of strings stays complete");
+  assert.equal((t.features as string[])[1], raw.features[1]);
+});
+
+test("translate: numbers the translation lost are pointed out", () => {
+  const issues = tr.numberIssues({ a: "750 ml", b: "Ships in 25 days", c: "1,000 pcs", d: "Hi" }, { a: "750 毫升", b: "二十五天内发货", c: "1000 件" });
+  assert.deepEqual(issues, ['b: 25 not found in "二十五天内发货"', "d: not translated"]);
+});
+
+test("translate: engine from flags or OPM_LLM_*; Claude by default", () => {
+  assert.deepEqual(tr.resolveEngine({}, {}), { engine: "anthropic", model: "claude-opus-5-5" });
+  assert.deepEqual(tr.resolveEngine({ url: "http://127.0.0.1:11434/v1/chat/completions", model: "qwen3" }, {}), { engine: "openai", model: "qwen3", url: "http://127.0.0.1:11434/v1/chat/completions" });
+  assert.deepEqual(tr.resolveEngine({}, { OPM_LLM_URL: "http://x/v1/chat/completions", OPM_LLM_MODEL: "m" }), { engine: "openai", model: "m", url: "http://x/v1/chat/completions" });
+  assert.throws(() => tr.resolveEngine({ engine: "openai" }, {}), /needs a model name/);
+  assert.throws(() => tr.resolveEngine({ engine: "gemini" }, {}), /anthropic or openai/);
+});
+
+test("translate: CLI against an OpenAI-compatible endpoint writes marked translations that make a video in that language", async () => {
+  const seen: { auth?: string; body?: { model: string; messages: { role: string; content: string }[] } } = {};
+  const server = createServer((req, res) => {
+    let b = "";
+    req.on("data", (d) => (b += d));
+    req.on("end", () => {
+      seen.auth = req.headers.authorization;
+      seen.body = JSON.parse(b);
+      const input = JSON.parse(seen.body!.messages[1]!.content) as Record<string, string>;
+      // a stand-in translator: tags each text, and loses one number on purpose
+      const out = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, k === "specs.0.value" ? "七百五十毫升" : `译 ${v}`]));
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }] }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as { port: number }).port;
+  const dir = tmp();
+  const raw = JSON.parse(readFileSync(path.join(base, "product.json"), "utf8"));
+  delete raw.translations;
+  writeFileSync(path.join(dir, "product.json"), JSON.stringify({ ...raw, $schema: undefined }, null, 2));
+  // paths in the example are relative to its folder
+  const fix = JSON.parse(readFileSync(path.join(dir, "product.json"), "utf8"));
+  const abs = (p: string) => path.join(base, p);
+  fix.images.hero = abs(fix.images.hero);
+  fix.images.gallery = fix.images.gallery?.map((g: string | { src: string }) => (typeof g === "string" ? abs(g) : { ...g, src: abs(g.src) }));
+  fix.images.details = fix.images.details?.map((d: { src: string }) => ({ ...d, src: abs(d.src) }));
+  if (fix.brand?.logo) fix.brand.logo = abs(fix.brand.logo);
+  if (fix.music?.src) fix.music.src = abs(fix.music.src);
+  writeFileSync(path.join(dir, "product.json"), JSON.stringify(fix, null, 2));
+  try {
+    const run = (...a: string[]) =>
+      new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+        import("node:child_process").then(({ spawn }) => {
+          const p = spawn(process.execPath, [cli, ...a], { env: { ...process.env, OPM_LLM_API_KEY: "test-key", OPM_LLM_URL: "", OPM_LLM_MODEL: "" } });
+          let stdout = "";
+          let stderr = "";
+          p.stdout.on("data", (d) => (stdout += d));
+          p.stderr.on("data", (d) => (stderr += d));
+          p.on("close", (status) => resolve({ status, stdout, stderr }));
+        });
+      });
+    const file = path.join(dir, "product.json");
+    const r = await run("translate", file, "--to", "zh-CN,en", "--url", `http://127.0.0.1:${port}/v1/chat/completions`, "--model", "test-model");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /✓ zh-CN: \d+ text\(s\) translated/);
+    assert.match(r.stdout, /= en: the product is written in this language/);
+    assert.match(r.stdout, /check: specs\.0\.value: 750 not found/);
+    assert.equal(seen.auth, "Bearer test-key");
+    assert.equal(seen.body!.model, "test-model");
+    assert.match(seen.body!.messages[0]!.content, /Keep every number exactly as written/);
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const zh = saved.translations["zh-CN"];
+    assert.equal(zh.name, `译 ${raw.name}`);
+    assert.equal(zh.machineTranslated.by, "test-model");
+    assert.ok(zh.machineTranslated.check.some((c: string) => c.startsWith("specs.0.value")));
+    // a second run leaves it alone
+    const again = await run("translate", file, "--to", "zh-CN", "--url", `http://127.0.0.1:${port}/v1/chat/completions`, "--model", "test-model");
+    assert.match(again.stdout, /= zh-CN: already translated/);
+    // the product loads in Chinese, with a warning to have it checked
+    const v = validateProduct(saved, dir, { lang: "zh-CN" });
+    assert.ok(v.ok, JSON.stringify(v.errors));
+    assert.equal(v.product!.name, `译 ${raw.name}`);
+    assert.ok(v.warnings.some((w) => w.path === "translations.zh-CN" && /machine translated by test-model[\s\S]*check it/.test(w.message)), JSON.stringify(v.warnings));
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true });
+  }
+});

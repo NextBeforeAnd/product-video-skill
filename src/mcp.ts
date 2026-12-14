@@ -420,6 +420,32 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
+    "translate_product",
+    {
+      title: "Translate a product's text with a language model",
+      description:
+        "Write the product's text in other languages into product.json \"translations\", with Claude (credentials from `ant auth login` or ANTHROPIC_API_KEY in the server's environment) " +
+        "or an OpenAI-compatible endpoint (url and model; key in OPM_LLM_API_KEY or OPENAI_API_KEY). Each translation is marked \"machineTranslated\" until a person checks it, " +
+        "and numbers that differ from the original are listed. Languages already translated are kept unless force. Then make_video with lang.",
+      inputSchema: {
+        product: z.string().describe("Path of product.json"),
+        to: z.string().describe(`One language, a comma list, or "all": ${LANGUAGES.join(", ")}`),
+        model: z.string().optional().describe('Model name (default: claude-opus-5-5 with Claude)'),
+        engine: z.enum(["anthropic", "openai"]).optional(),
+        url: z.string().optional().describe("OpenAI-compatible chat completions URL (turns on engine openai)"),
+        force: z.boolean().optional(),
+      },
+    },
+    async (a, extra) =>
+      textResult(
+        await runOpm(
+          ["translate", abs(a.product), "--to", a.to, ...(a.model ? ["--model", a.model] : []), ...(a.engine ? ["--engine", a.engine] : []), ...(a.url ? ["--url", a.url] : []), ...(a.force ? ["--force"] : [])],
+          { signal: extra.signal },
+        ),
+      ),
+  );
+
+  server.registerTool(
     "list_templates",
     {
       title: "List team templates",
