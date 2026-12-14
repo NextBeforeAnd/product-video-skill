@@ -103,6 +103,8 @@ const genShape = {
   force: z.boolean().optional().describe("Overwrite an existing output folder"),
   voiceover: z.enum(["on", "off"]).optional().describe('Narration read from the copy, with subtitles timed to the voice and the music turned down under it. "on" also works when product.json has no "voiceover"; "off" leaves it out'),
   voice: z.string().optional().describe('Voice for the narration: a local voice model ("kokoro", "kokoro:5", "piper-de"; see list_voices) or a system voice name. Turns the voiceover on'),
+  soundtrack: z.enum(["on", "off", "upbeat", "calm", "bold", "elegant"]).optional().describe('Music made for the video when product.json has no music file (on by default, in the mood of the style): "off" for none, or a mood'),
+  sfx: z.enum(["on", "off"]).optional().describe("Soft whooshes at the scene changes (on by default)"),
   cutout: z.boolean().optional().describe("Cut the product out of photos that have no plain background (needs the cut-out add-on: opm setup cutout; without it the photos are used as they are)"),
 };
 
@@ -133,6 +135,8 @@ function genArgs(a: Record<string, unknown>): string[] {
   if (Array.isArray(a.export) && a.export.length) s("--export", a.export.join(","));
   s("--voiceover", a.voiceover);
   s("--voice", a.voice);
+  s("--soundtrack", a.soundtrack);
+  s("--sfx", a.sfx);
   if (a.cutout) out.push("--cutout");
   if (a.force) out.push("--force");
   if (a.skip_qc) out.push("--skip-qc");

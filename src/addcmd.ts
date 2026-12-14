@@ -3,6 +3,8 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { addonStatus, AddonError, CUTOUT_MODELS, DEFAULT_CUTOUT_MODEL, installCutoutModel, installRuntime, installVoiceModel, installedVoiceModels, VOICE_MODELS } from "./addons.ts";
 import { cutoutPhotos, CutoutError } from "./cutout.ts";
+import { ffmpegStatus, installFfmpeg, missingTools } from "./ffmpeg.ts";
+import { runHyperframes } from "./render.ts";
 import { LANGUAGES, type Language, type Voiceover } from "./schema.ts";
 import { resolveVoice, synthesize, systemVoices, VoiceError, VOICE_ENGINES } from "./voice.ts";
 
@@ -21,8 +23,17 @@ export async function setupCommand(what: string | undefined, rest: string[], val
   const from = values.from as string | undefined;
   try {
     if (!what || what === "list" || values.list) {
+      log(ffmpegStatus());
       for (const l of addonStatus()) log(l);
-      log(`\nInstall: opm setup voice [${Object.keys(VOICE_MODELS).join("|")}]   opm setup cutout [--model ${Object.keys(CUTOUT_MODELS).join("|")}]`);
+      log(`\nInstall: opm setup ffmpeg   opm setup chrome   opm setup voice [${Object.keys(VOICE_MODELS).join("|")}]   opm setup cutout [--model ${Object.keys(CUTOUT_MODELS).join("|")}]`);
+      return;
+    }
+    if (what === "ffmpeg") {
+      await installFfmpeg(log, { from, force: Boolean(values.force) });
+      return;
+    }
+    if (what === "chrome") {
+      await ensureChrome(log, Boolean(values.force));
       return;
     }
     if (what === "voice") {
@@ -42,7 +53,7 @@ export async function setupCommand(what: string | undefined, rest: string[], val
       log(`Background removal ready. Add "cutout": true to product.json (or --cutout); "opm cutout photo.jpg" to try one photo.`);
       return;
     }
-    throw new CommandError(`opm setup: unknown add-on "${what}". Use: opm setup [list|voice|cutout]`);
+    throw new CommandError(`opm setup: unknown add-on "${what}". Use: opm setup [list|ffmpeg|chrome|voice|cutout]`);
   } catch (e) {
     if (e instanceof AddonError) throw new CommandError(e.message);
     throw e;
@@ -106,4 +117,27 @@ export function cutoutCommand(files: string[], values: Record<string, unknown>, 
     log(`  ${((Date.now() - t) / 1000).toFixed(1)} s`);
     if (res.some((r) => !r.out)) process.exitCode = 1;
   });
+}
+
+/** Find Chrome for rendering, or download the build HyperFrames renders with (into its own cache). */
+export async function ensureChrome(log: (s: string) => void, force = false): Promise<void> {
+  log("checking Chrome for rendering (downloaded once if it is missing) ...");
+  try {
+    await runHyperframes(["browser", "ensure", ...(force ? ["--force"] : [])], { cwd: process.cwd() });
+  } catch (e) {
+    throw new CommandError(`could not find or download Chrome: ${(e as Error).message}`);
+  }
+}
+
+/** `opm doctor --fix`: install whatever rendering needs and is missing (FFmpeg, Chrome). */
+export async function doctorFix(log: (s: string) => void): Promise<void> {
+  try {
+    if (missingTools().length) await installFfmpeg(log);
+    else log(ffmpegStatus());
+  } catch (e) {
+    if (e instanceof AddonError) throw new CommandError(e.message);
+    throw e;
+  }
+  await ensureChrome(log);
+  log("✓ ready to render");
 }

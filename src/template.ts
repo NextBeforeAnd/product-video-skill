@@ -63,6 +63,8 @@ export interface RenderInput {
   music?: Pick<Music, "volume" | "start" | "fadeIn" | "fadeOut"> & { src: string };
   /** Voiceover track, as long as the video, already placed and mixed. */
   voice?: { src: string; volume: number };
+  /** Sound effects track (whooshes at the scene changes), as long as the video. */
+  sfx?: { src: string; volume: number };
 }
 
 export function esc(s: string): string {
@@ -1288,6 +1290,9 @@ ${motion.join("\n")}
   }
   if (input.voice) {
     mounts.push(`      <audio id="voice" src="${esc(input.voice.src)}" data-start="0" data-duration="${duration}" data-media-start="0" data-volume="${input.voice.volume}" data-track-index="2"></audio>`);
+  }
+  if (input.sfx) {
+    mounts.push(`      <audio id="sfx" src="${esc(input.sfx.src)}" data-start="0" data-duration="${duration}" data-media-start="0" data-volume="${input.sfx.volume}" data-track-index="3"></audio>`);
   }
   const families = input.fonts?.families ?? [];
   const layout = f === "feed" ? squareCss() + feedCss() : by(f, landscapeCss(), portraitCss(), squareCss());

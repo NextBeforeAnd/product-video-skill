@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { loadProduct, validateProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Product } from "./schema.ts";
 import { STYLES, STYLE_IDS } from "./styles.ts";
 import { SHOTS, SHOT_IDS, shotAvailability, type ShotId } from "./shots.ts";
+import { MOODS } from "./soundtrack.ts";
 import { generateProject, OpmError, HYPERFRAMES_VERSION, type GeneratedProject } from "./project.ts";
-import { renderProject, probeVideo, runHyperframes, checkProject, type Quality, type CheckReport } from "./render.ts";
+import { renderProject, probeVideo, runHyperframes, checkProject, ensureFfmpeg, type Quality, type CheckReport } from "./render.ts";
 import { FORMATS, type Format } from "./template.ts";
 import { availableParallelism } from "node:os";
 import { exportVideo, EXPORT_FORMATS, type ExportFormat } from "./export.ts";
@@ -52,8 +53,8 @@ Usage:
   opm check <project-dir> [--json]
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
-  opm doctor
-  opm setup [list] | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
+  opm doctor [--fix]
+  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
   opm shots [product.json]
@@ -88,9 +89,12 @@ Commands:
   preview    Still frame of every scene plus a contact sheet, in seconds, without rendering.
   cover      Cover image (PNG) from a project without rendering. make and render also write one.
   doctor     Check that Node.js, FFmpeg and Chrome are ready for rendering, and list the add-ons.
-  setup      Install an optional local AI add-on into ~/.opm (OPM_HOME): voice (a voice runtime and
+             --fix installs FFmpeg and Chrome when they are missing.
+  setup      Install into ~/.opm (OPM_HOME): ffmpeg (a static FFmpeg and FFprobe; the first render
+             also does this when FFmpeg is missing, unless OPM_AUTO_INSTALL=0), chrome (the Chrome
+             build used for rendering), or an optional local AI add-on: voice (a voice runtime and
              voice models: Kokoro for English and Mandarin, Piper voices for other languages) or
-             cutout (background removal). Everything else works without them.
+             cutout (background removal). Everything else works without the AI add-ons.
   voice      List the voices this computer has, or say a line to try one.
   cutout     Cut the product out of photos (transparent PNG next to each, or in --out).
   shots      List the shots, and which ones a product.json can fill.
@@ -160,6 +164,15 @@ function overrides(values: Record<string, unknown>): Record<string, unknown> {
   if (values.voiceover !== undefined) {
     if (values.voiceover !== "on" && values.voiceover !== "off") fail(`--voiceover must be on or off`);
     o.voiceover = values.voiceover === "on";
+  }
+  if (values.soundtrack !== undefined) {
+    const v = String(values.soundtrack);
+    if (v !== "on" && v !== "off" && v !== "auto" && !(MOODS as readonly string[]).includes(v)) fail(`--soundtrack must be on, off or a mood (${MOODS.join(", ")})`);
+    o.soundtrack = v === "off" ? false : v === "on" || v === "auto" ? true : v;
+  }
+  if (values.sfx !== undefined) {
+    if (values.sfx !== "on" && values.sfx !== "off") fail(`--sfx must be on or off`);
+    o.sfx = values.sfx === "on";
   }
   if (values.cutout) o.cutout = true;
   return o;
@@ -427,6 +440,8 @@ interface MakeOptions {
 async function makeOne(productFile: string, values: Record<string, unknown>, o: MakeOptions = {}): Promise<{ projects: GeneratedProject[]; files: string[]; warnings: string[]; name: string; qc: QcResult[] }> {
   const log = o.log ?? console.log;
   const { items, warnings } = loadLangs(productFile, values, o.kit);
+  // Photos, music and the voice are prepared with FFmpeg: make sure it is there before generating.
+  if (!values["generate-only"] && !values.only) await ensureFfmpeg();
   const projects = generateAll(items, productFile, values, o.outDir, log);
   if (!values["skip-check"]) {
     for (const g of projects) {
@@ -652,11 +667,14 @@ async function main(argv: string[]) {
       from: { type: "string" },
       name: { type: "string" },
       voiceover: { type: "string" },
+      soundtrack: { type: "string" },
+      sfx: { type: "string" },
       voice: { type: "string" },
       engine: { type: "string" },
       cutout: { type: "boolean" },
       model: { type: "string" },
       list: { type: "boolean" },
+      fix: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -805,8 +823,20 @@ async function main(argv: string[]) {
       return;
     }
     case "doctor": {
+      if (values.fix) {
+        const { doctorFix, CommandError } = await import("./addcmd.ts");
+        try {
+          await doctorFix(console.log);
+        } catch (e) {
+          if (e instanceof CommandError) fail(e.message);
+          throw e;
+        }
+        console.log("");
+      }
       await runHyperframes(["doctor"], { cwd: process.cwd() });
       const { addonStatus } = await import("./addons.ts");
+      const { ffmpegStatus } = await import("./ffmpeg.ts");
+      console.log(`\n${ffmpegStatus()}`);
       console.log("\nOptional add-ons (opm setup):");
       for (const l of addonStatus()) console.log(`  ${l}`);
       return;

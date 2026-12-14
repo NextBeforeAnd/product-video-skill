@@ -385,6 +385,12 @@
         }
       ]
     },
+    "soundtrack": {
+      "$ref": "#/$defs/soundtrack"
+    },
+    "sfx": {
+      "$ref": "#/$defs/sfx"
+    },
     "voiceover": {
       "$ref": "#/$defs/voiceover"
     },
@@ -393,7 +399,7 @@
     },
     "brandKit": {
       "type": "string",
-      "description": "Path to a shared brand.json (brand, style, language, labels, music, duration, cta, shots, theme, bumpers, certs, hashtags, customScenes, voiceover, cutout), or \"@team\" for a team template's brand kit. Values in this file win over the kit; brand colors merge one by one."
+      "description": "Path to a shared brand.json (brand, style, language, labels, music, soundtrack, sfx, duration, cta, shots, theme, bumpers, certs, hashtags, customScenes, voiceover, cutout), or \"@team\" for a team template's brand kit. Values in this file win over the kit; brand colors merge one by one."
     },
     "clips": {
       "type": "array",
@@ -1156,6 +1162,12 @@
           },
           "cutout": {
             "$ref": "#/$defs/cutout"
+          },
+          "soundtrack": {
+            "$ref": "#/$defs/soundtrack"
+          },
+          "sfx": {
+            "$ref": "#/$defs/sfx"
           }
         }
       }
@@ -1282,6 +1294,65 @@
             "cluttered",
             "all"
           ]
+        }
+      ]
+    },
+    "soundtrack": {
+      "description": "Music made for this video when there is no \"music\" file: on by default, in the mood of the style (classic upbeat, minimal calm, industrial bold, premium elegant). It is synthesized on your computer for each video, as long as the video, with its last chord at the end and the scene cuts moved onto its beat; it is original, so there is no license to check. false for no music.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "enum": [
+            "auto",
+            "off",
+            "upbeat",
+            "calm",
+            "bold",
+            "elegant"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mood": {
+              "enum": [
+                "auto",
+                "upbeat",
+                "calm",
+                "bold",
+                "elegant"
+              ]
+            },
+            "volume": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2,
+              "default": 0.8
+            }
+          }
+        }
+      ]
+    },
+    "sfx": {
+      "description": "Soft whooshes at the scene changes: on by default, also with your own music. false for none.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "volume": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2,
+              "default": 0.5
+            }
+          }
         }
       ]
     }

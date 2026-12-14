@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,13 +94,34 @@ test("asking for a shot without its data is an error", () => {
   assert.throws(() => generateProject(p, { outDir: tmp(), format: "landscape", shots: ["intro", "detail"] }), /detail.*no images.details/);
 });
 
-test("refuses to overwrite a non-empty project without force", () => {
+test("writes its own unedited project again, but refuses edited or foreign folders without force", () => {
   const p = load("tests/fixtures/minimal/product.json");
   const dir = tmp();
   generateProject(p, { outDir: dir, format: "landscape" });
-  assert.throws(() => generateProject(p, { outDir: dir, format: "landscape" }), /--force/);
+  // unchanged since opm wrote it (and files HyperFrames adds next to it do not count): written again
+  mkdirSync(path.join(dir, ".hyperframes"), { recursive: true });
+  writeFileSync(path.join(dir, ".hyperframes", "cache.json"), "{}");
+  generateProject(p, { outDir: dir, format: "landscape" });
+  assert.ok(existsSync(path.join(dir, ".hyperframes", "cache.json")), "files opm did not write are kept");
+  // edited by hand: refused, naming the file
+  writeFileSync(path.join(dir, "index.html"), readFileSync(path.join(dir, "index.html"), "utf8") + "<!-- mine -->");
+  assert.throws(() => generateProject(p, { outDir: dir, format: "landscape" }), /edited by hand[\s\S]*index\.html[\s\S]*--force/);
   generateProject(p, { outDir: dir, format: "landscape", force: true });
+  generateProject(p, { outDir: dir, format: "landscape" });
   rmSync(dir, { recursive: true });
+  // a folder opm did not make (or made before 0.9): refused
+  const other = tmp();
+  writeFileSync(path.join(other, "notes.txt"), "mine");
+  assert.throws(() => generateProject(p, { outDir: other, format: "landscape" }), /not made by this version of opm[\s\S]*--force/);
+  rmSync(other, { recursive: true });
+});
+
+test("a project that fails half-way is not left behind", () => {
+  const p = load("tests/fixtures/minimal/product.json");
+  const dir = path.join(tmp(), "fails");
+  const broken = { ...p, hero: { ...p.hero, absPath: path.join(dir, "..", "gone.png") } };
+  assert.throws(() => generateProject(broken, { outDir: dir, format: "landscape" }));
+  assert.ok(!existsSync(dir), "the half-written folder was removed");
 });
 
 test("user text is HTML-escaped", () => {
