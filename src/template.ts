@@ -65,6 +65,8 @@ export interface RenderInput {
   voice?: { src: string; volume: number };
   /** Sound effects track (whooshes at the scene changes), as long as the video. */
   sfx?: { src: string; volume: number };
+  /** Word-by-word captions: their composition file and CSS (captions.ts). */
+  captions?: { html: string; css: string };
 }
 
 export function esc(s: string): string {
@@ -1291,6 +1293,10 @@ ${motion.join("\n")}
   if (input.voice) {
     mounts.push(`      <audio id="voice" src="${esc(input.voice.src)}" data-start="0" data-duration="${duration}" data-media-start="0" data-volume="${input.voice.volume}" data-track-index="2"></audio>`);
   }
+  if (input.captions) {
+    files["compositions/captions.html"] = input.captions.html;
+    mounts.push(`      <div id="captions" class="scene-mount captions-mount" data-track-kind="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="${duration}" data-track-index="4" data-width="${width}" data-height="${height}"></div>`);
+  }
   if (input.sfx) {
     mounts.push(`      <audio id="sfx" src="${esc(input.sfx.src)}" data-start="0" data-duration="${duration}" data-media-start="0" data-volume="${input.sfx.volume}" data-track-index="3"></audio>`);
   }
@@ -1304,7 +1310,7 @@ ${motion.join("\n")}
     <meta name="viewport" content="width=${width}, height=${height}" />
     <title>${esc(p.name)} (${FORMATS[f].label})</title>
     <script src="vendor/gsap.min.js"></script>
-    <style>${input.fonts?.css ?? ""}${brandFontCss(a)}${baseCss(p, f, families)}${rtl && f !== "portrait" ? mirror(layout) : layout}${style.css}${lookCss(p, a)}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
+    <style>${input.fonts?.css ?? ""}${brandFontCss(a)}${baseCss(p, f, families)}${rtl && f !== "portrait" ? mirror(layout) : layout}${style.css}${lookCss(p, a)}${input.captions?.css ?? ""}      .scene-mount { position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px; }
     </style>
   </head>
   <body>

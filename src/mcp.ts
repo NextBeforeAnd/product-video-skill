@@ -105,6 +105,7 @@ const genShape = {
   voice: z.string().optional().describe('Voice for the narration: a local voice model ("kokoro", "kokoro:5", "piper-de"; see list_voices) or a system voice name. Turns the voiceover on'),
   soundtrack: z.enum(["on", "off", "upbeat", "calm", "bold", "elegant"]).optional().describe('Music made for the video when product.json has no music file (on by default, in the mood of the style): "off" for none, or a mood'),
   sfx: z.enum(["on", "off"]).optional().describe("Soft whooshes at the scene changes (on by default)"),
+  captions: z.boolean().optional().describe("Big word-by-word captions of the voiceover burned into the picture (needs the voiceover)"),
   cutout: z.boolean().optional().describe("Cut the product out of photos that have no plain background (needs the cut-out add-on: opm setup cutout; without it the photos are used as they are)"),
 };
 
@@ -137,6 +138,7 @@ function genArgs(a: Record<string, unknown>): string[] {
   s("--voice", a.voice);
   s("--soundtrack", a.soundtrack);
   s("--sfx", a.sfx);
+  if (a.captions) out.push("--captions");
   if (a.cutout) out.push("--cutout");
   if (a.force) out.push("--force");
   if (a.skip_qc) out.push("--skip-qc");

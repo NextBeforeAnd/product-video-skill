@@ -174,6 +174,7 @@ function overrides(values: Record<string, unknown>): Record<string, unknown> {
     if (values.sfx !== "on" && values.sfx !== "off") fail(`--sfx must be on or off`);
     o.sfx = values.sfx === "on";
   }
+  if (values.captions) o.captions = true;
   if (values.cutout) o.cutout = true;
   return o;
 }
@@ -669,6 +670,7 @@ async function main(argv: string[]) {
       voiceover: { type: "string" },
       soundtrack: { type: "string" },
       sfx: { type: "string" },
+      captions: { type: "boolean" },
       voice: { type: "string" },
       engine: { type: "string" },
       cutout: { type: "boolean" },

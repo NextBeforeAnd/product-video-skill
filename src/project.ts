@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { imageSize, type Product } from "./schema.ts";
+import { imageSize, RTL_LANGUAGES, type Product } from "./schema.ts";
 import { selectShots, type ShotId } from "./shots.ts";
 import { buildComposition, FORMATS, type AssetMap, type Format } from "./template.ts";
 import { prepareFonts, screenText } from "./fonts.ts";
@@ -16,6 +16,7 @@ import { prepareCustomScene } from "./custom.ts";
 import { buildCues, postData, postText, toSrt, toVtt } from "./publish.ts";
 import { duckMusic, narrate, placeClips, voiceCues, VoiceError, writeVoiceTrack, type Placed } from "./voice.ts";
 import { cutoutMissing, cutoutModel, cutoutPhotos, CutoutError, wantsCutout } from "./cutout.ts";
+import { captionComposition, captionWidth, chunkWords, wordTimes } from "./captions.ts";
 import { cachedMusic, planMusic, seedOf, STYLE_MOOD, synthSfx, writeAudio, type MusicPlan } from "./soundtrack.ts";
 import { editedFiles, removeRecorded, writeManifest } from "./manifest.ts";
 
@@ -246,7 +247,9 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
 
     copyFileSync(pkgFile("gsap", "dist/gsap.min.js"), path.join(dir, "vendor", "gsap.min.js"));
 
-    const fonts = prepareFonts(screenText(product), dir, product.language);
+    // Word-by-word captions show the spoken sentences: their characters go into the font subsets too.
+    const spokenText = narration && product.captions ? " " + narration.clipsByScene.flat().map((c) => c.text).join(" ") : "";
+    const fonts = prepareFonts(screenText(product) + spokenText, dir, product.language);
     let music;
     if (product.music) {
       try {
@@ -279,7 +282,14 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
       }
       notes.push(`voiceover: ${placed.length} sentence(s), ${narration.voice.label}`);
     }
-    const { files, duration } = buildComposition({ product, scenes: plan.scenes, format: opts.format, assets, fps, fonts, music, voice, sfx });
+    let captions: { html: string; css: string } | undefined;
+    if (product.captions && !narration) notes.push("captions: word-by-word captions follow the voiceover; turn it on (\"voiceover\": true or --voiceover on) to get them");
+    else if (product.captions && placed.length) {
+      const chunks = chunkWords(wordTimes(placed, product.language), captionWidth(opts.format, product.captions.size));
+      captions = captionComposition(chunks, product.captions, opts.format, plan.duration, product.brand.colors.accent, RTL_LANGUAGES.includes(product.language));
+      notes.push(`captions: ${chunks.length} caption line(s), word by word`);
+    }
+    const { files, duration } = buildComposition({ product, scenes: plan.scenes, format: opts.format, assets, fps, fonts, music, voice, sfx, captions });
     for (const [rel, content] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       writeFileSync(path.join(dir, rel), content);

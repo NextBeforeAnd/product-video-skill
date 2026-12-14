@@ -103,6 +103,12 @@ export interface Soundtrack {
   volume: number;
 }
 
+/** Big captions of the voiceover, word by word (see captions.ts). */
+export interface Captions {
+  position: "bottom" | "middle";
+  size: number;
+}
+
 /** Sound effects at the scene changes. */
 export interface Sfx {
   volume: number;
@@ -336,6 +342,8 @@ export interface Product {
   soundtrack?: Soundtrack | false;
   /** Whooshes at the scene changes: absent means on. */
   sfx?: Sfx | false;
+  /** Word-by-word captions of the voiceover burned into the picture. */
+  captions?: Captions;
   voiceover?: Voiceover;
   cutout?: Cutout;
   /** Languages with a translation in product.json (besides `language`). */
@@ -402,10 +410,11 @@ const KNOWN_TOP = new Set([
   "cutout",
   "soundtrack",
   "sfx",
+  "captions",
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -670,7 +679,7 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags", "voiceover"];
 
 /** Fields a version may change. */
-const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "labels", "hashtags", "voiceover", "cutout"];
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "labels", "hashtags", "voiceover", "cutout"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
@@ -1072,6 +1081,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
 
   const soundtrack = parseSoundtrack(ctx, raw.soundtrack);
   const sfx = parseSfx(ctx, raw.sfx);
+  const captions = parseCaptions(ctx, raw.captions);
   const voiceover = parseVoiceover(ctx, raw.voiceover, opts.voice);
   let cutout: Cutout | undefined;
   if (raw.cutout !== undefined && raw.cutout !== null && raw.cutout !== false) {
@@ -1115,6 +1125,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (music) product.music = music;
   if (soundtrack !== undefined) product.soundtrack = soundtrack;
   if (sfx !== undefined) product.sfx = sfx;
+  if (captions) product.captions = captions;
   if (voiceover) product.voiceover = voiceover;
   if (cutout) product.cutout = cutout;
   if (sku) product.sku = sku;
@@ -1720,4 +1731,25 @@ function parseSfx(ctx: Ctx, raw: unknown): Sfx | false | undefined {
   }
   for (const key of Object.keys(raw)) if (key !== "volume") ctx.warn(`sfx.${key}`, "unknown field, ignored");
   return { volume: volumeOf(ctx, "sfx.volume", raw.volume, 0.5) };
+}
+
+/** "captions": true / false / {"position": "middle", "size": 1.2}. */
+function parseCaptions(ctx: Ctx, raw: unknown): Captions | undefined {
+  if (raw === undefined || raw === null || raw === false) return undefined;
+  if (raw === true) return { position: "bottom", size: 1 };
+  if (!isObject(raw)) {
+    ctx.err("captions", `must be true, false or an object {"position": "bottom", "size": 1}`);
+    return undefined;
+  }
+  for (const key of Object.keys(raw)) if (!["position", "size"].includes(key)) ctx.warn(`captions.${key}`, "unknown field, ignored");
+  const out: Captions = { position: "bottom", size: 1 };
+  if (raw.position !== undefined) {
+    if (raw.position !== "bottom" && raw.position !== "middle") ctx.err("captions.position", `must be "bottom" or "middle", got ${JSON.stringify(raw.position)}`);
+    else out.position = raw.position;
+  }
+  if (raw.size !== undefined) {
+    if (typeof raw.size !== "number" || !(raw.size >= 0.6 && raw.size <= 1.6)) ctx.err("captions.size", `must be a number from 0.6 to 1.6, got ${JSON.stringify(raw.size)}`);
+    else out.size = raw.size;
+  }
+  return out;
 }

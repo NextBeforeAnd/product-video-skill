@@ -235,3 +235,68 @@ test("make: a second run over its own output needs no --force", () => {
   assert.equal(r.status, 0, r.stderr);
   rmSync(out, { recursive: true });
 });
+
+// --- word-by-word captions -------------------------------------------------------------------
+
+const cap = await import("../../src/captions.ts");
+
+test("captions: words keep their punctuation; Chinese is split into words, not characters", () => {
+  assert.deepEqual(cap.splitWords("Keeps drinks cold, for 24 hours.", "en"), ["Keeps ", "drinks ", "cold, ", "for ", "24 ", "hours."]);
+  const zh = cap.splitWords("保冷二十四小时，保温十二小时。", "zh-CN");
+  assert.equal(zh.join(""), "保冷二十四小时，保温十二小时。");
+  assert.ok(zh.length >= 3 && zh.length < 14, zh.join("|"));
+  assert.ok(zh.some((w) => w.endsWith("，")), "the comma stays on its word");
+});
+
+test("captions: words are spread over the voiced part of each sentence and grouped into short lines", () => {
+  const rate = 1000;
+  const samples = new Int16Array(3000);
+  for (let i = 500; i < 2500; i++) samples[i] = 8000 * Math.sin(i);
+  const r = cap.voicedRange(samples, rate)!;
+  assert.ok(Math.abs(r[0] - 0.5) < 0.02 && Math.abs(r[1] - 2.5) < 0.02, JSON.stringify(r));
+  const placed = [
+    { start: 1, end: 3, text: "Cold for a whole day.", file: "/no/such.wav", scene: "a" },
+    { start: 4, end: 5, text: "Light.", file: "/no/such.wav", scene: "b" },
+  ];
+  const words = cap.wordTimes(placed, "en");
+  assert.equal(words.length, 6);
+  assert.equal(words[0]!.start, 1);
+  assert.ok(Math.abs(words[4]!.end - 3) < 0.01);
+  for (let i = 1; i < 5; i++) assert.ok(words[i]!.start >= words[i - 1]!.start, "in order");
+  const chunks = cap.chunkWords(words, 12);
+  assert.ok(chunks.length >= 3, JSON.stringify(chunks.map((c) => c.words.map((w) => w.text).join(""))));
+  assert.equal(chunks.at(-1)!.words[0]!.text, "Light.", "a new sentence starts a new line");
+  for (const c of chunks) assert.ok(c.end > c.start);
+  assert.equal(cap.highlightColor("#0B1F3A"), "#FFD84D", "a dark accent is not used on the dark box");
+  assert.equal(cap.highlightColor("#F2C14E"), "#F2C14E");
+});
+
+test("captions: with a voiceover they become their own composition on top; without one, a note", () => {
+  const fake = path.join(root, "tests/fixtures/voice/fake-tts.mjs");
+  const vo = { engine: "command", command: `"${process.execPath}" "${fake}" {out}` };
+  const r = validateProduct(bottle({ voiceover: vo, captions: { position: "middle" } }), base);
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  assert.deepEqual(r.product!.captions, { position: "middle", size: 1 });
+  const dir = path.join(tmp(), "c");
+  const g = generateProject(r.product!, { outDir: dir, format: "portrait" });
+  const html = readFileSync(path.join(dir, "index.html"), "utf8");
+  assert.match(html, /<div id="captions" class="scene-mount captions-mount" data-track-kind="captions" data-composition-id="captions" data-composition-src="compositions\/captions.html"[^>]*data-track-index="4"/);
+  assert.match(html, /\.captions-mount \{ z-index: 50/);
+  const comp = readFileSync(path.join(dir, "compositions", "captions.html"), "utf8");
+  assert.match(comp, /window.__timelines\["captions"\] = tl/);
+  assert.match(comp, /className:"w on"/);
+  assert.match(comp, /visibility:"visible"/);
+  assert.ok(g.notes.some((n) => /captions: \d+ caption line/.test(n)), g.notes.join("\n"));
+  rmSync(path.dirname(dir), { recursive: true });
+
+  const silent = validateProduct(bottle({ captions: true }), base);
+  const d2 = path.join(tmp(), "s");
+  const g2 = generateProject(silent.product!, { outDir: d2, format: "portrait" });
+  assert.ok(!existsSync(path.join(d2, "compositions", "captions.html")));
+  assert.ok(g2.notes.some((n) => n.startsWith("captions: word-by-word captions follow the voiceover")));
+  rmSync(path.dirname(d2), { recursive: true });
+
+  const bad = validateProduct(bottle({ captions: { position: "top", size: 3 } }), base);
+  assert.ok(!bad.ok);
+  assert.ok(bad.errors.some((e) => e.path === "captions.position") && bad.errors.some((e) => e.path === "captions.size"));
+});
