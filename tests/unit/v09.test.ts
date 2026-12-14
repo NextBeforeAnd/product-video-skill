@@ -271,7 +271,9 @@ test("captions: words are spread over the voiced part of each sentence and group
   assert.equal(cap.highlightColor("#F2C14E"), "#F2C14E");
 });
 
-test("captions: with a voiceover they become their own composition on top; without one, a note", () => {
+const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+
+test("captions: with a voiceover they become their own composition on top; without one, a note", { skip: hasFfmpeg ? false : "the voiceover needs FFmpeg" }, () => {
   const fake = path.join(root, "tests/fixtures/voice/fake-tts.mjs");
   const vo = { engine: "command", command: `"${process.execPath}" "${fake}" {out}` };
   const r = validateProduct(bottle({ voiceover: vo, captions: { position: "middle" } }), base);
