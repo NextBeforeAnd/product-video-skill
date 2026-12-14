@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.1
+
+Fixes from a first run against a real Shopify store, on Windows.
+
+- `opm shop pull`: Shopify's client credentials errors now say what to do (`app_not_installed`:
+  install the app on the store in the Dev Dashboard; `shop_not_permitted`; `invalid_client`).
+- No more crash on Windows when opm stops with an error after talking to a store
+  (`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`): opm sets the exit code instead of
+  exiting at once.
+- JSON files saved with a byte order mark (Windows Notepad, PowerShell 5 `Set-Content -Encoding UTF8`)
+  are read: `shop.json`, `product.json`, `product.edits.json`, brand kits, themes and templates.
+- Store and export imports: a selling point written as "heading, line break, explanation" (or
+  "Heading: explanation") that is too long for the screen keeps its heading, with a note, instead of
+  being left out.
+- A render without FFmpeg or FFprobe stops before it starts (and before the first render downloads
+  Chrome), with the command that installs FFmpeg on this system.
+
 ## 0.8.0
 
 Voiceover and cut-outs, both on your own computer.
