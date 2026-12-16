@@ -33,7 +33,10 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      video needs, run `opm footage <folder> --product <dir>/product.json --write` (add
      `--layout lead` when the footage should carry the video). It needs a model key in the
      environment for the vision review, or `--engine none`. Show the user `footage-report.md` and
-     tell them to watch the chosen shots before posting.
+     tell them to watch the chosen shots before posting. For an event, trade show or factory recap
+     with no product, `opm recap <folder> --theme "<the user's sentence>"` writes the product.json
+     (add `--speech` when people speak in the clips and `opm setup speech` is done); show the user
+     the text it printed as drafted and let them change it before `opm make`.
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).
