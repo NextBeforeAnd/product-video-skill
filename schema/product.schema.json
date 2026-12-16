@@ -403,7 +403,7 @@
     },
     "clips": {
       "type": "array",
-      "maxItems": 3,
+      "maxItems": 8,
       "description": "Your own video clips, one full-frame scene each.",
       "items": {
         "oneOf": [

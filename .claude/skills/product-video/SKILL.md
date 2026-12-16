@@ -29,6 +29,11 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      Only if the user asks for machine translation: `opm translate product.json --to LANGS` (key from
      the environment), and tell them the result is marked `"machineTranslated"` until checked. Clips
      follow the product when cropped; `"framing": "center"` when the subject isn't what stands out.
+     When the user gives a folder of footage (for example AI-generated clips) and more than the
+     video needs, run `opm footage <folder> --product <dir>/product.json --write` (add
+     `--layout lead` when the footage should carry the video). It needs a model key in the
+     environment for the vision review, or `--engine none`. Show the user `footage-report.md` and
+     tell them to watch the chosen shots before posting.
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).

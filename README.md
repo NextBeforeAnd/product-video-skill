@@ -11,7 +11,7 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Music:** every video has sound: original music made on the spot in the mood of its style (nothing to license), with soft whooshes at the scene changes; or your own music file, faded in and out and fitted to the video length.
 - **Batch:** import a product spreadsheet (CSV or Excel), share one brand kit, and render the whole catalog with one command.
 - **Any product photo:** cut-out PNGs float on the background; photos shot on a plain white or grey backdrop are cropped to the product and shown on a matching card.
-- **Your own footage and more scenes:** short video clips you shot, colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
+- **Your own footage and more scenes:** short video clips you shot or generated (`opm footage` looks through a folder of them and chooses the best shots), colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
 - **One file, several languages:** put translations in `product.json` and get one video per language. Your own brand fonts, corner radius, shadows and motion pace.
 - **Shop exports:** a Shopify or WooCommerce product export becomes product folders directly, with the product photos downloaded.
 - **Export:** MP4 plus GIF and WebM, 60 fps, 1440p and 4K (4:5 too), cuts moved onto the beat of your music, and parallel batch rendering with retry of failed products.
@@ -21,7 +21,7 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Voiceover and cut-outs (v0.8):** a narration read from your copy in the video's language, by a voice on your computer, with the subtitles timed to the voice and the music turned down under it; and photos taken on a desk or a shelf cut out by a local AI model (an optional add-on), so they look like studio shots.
 - **Ready out of the box (v0.9):** FFmpeg and Chrome are installed for you on first use, a failed render leaves nothing in the way, music and scene-change sounds by default, and big word-by-word captions for the voiceover.
 - **Edit by hand, translate, reframe (v0.9):** `opm studio` opens a page on your computer to change the text, swap photos and reorder scenes with the video playing beside it; `opm translate` drafts the other languages with Claude or any OpenAI-compatible model, marked until someone checks them; footage cropped to another shape follows the product instead of the middle.
-- **Runs locally.** No account or subscription, and no AI API key except for the optional `opm translate`. Voices and the background removal model run on your computer. Your product photos are never redrawn.
+- **Runs locally.** No account or subscription, and no AI API key except for the optional `opm translate` and the model review of `opm footage` (which also runs without one, on picture checks alone). Voices and the background removal model run on your computer. Your product photos are never redrawn.
 
 | 16:9 | 9:16 |
 | --- | --- |
@@ -287,13 +287,31 @@ The time of each word is worked out from the voice: every sentence is its own cl
 }
 ```
 
-- **`clips`** (up to 3): your own footage (`.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`). Each clip is one scene that fills the frame. When its shape differs from the video's (16:9 footage in a 9:16 video), the crop follows the product: opm finds it against the background a few times a second and pans smoothly with it. `"framing": "center"` crops from the middle instead, and `{"x": 0.7, "y": 0.5}` keeps that point of the shot (as a share of its width and height) in view. Following works best on a plain table or backdrop; on a busy scene opm crops from the middle and says so. `start` is where in the file to begin, `duration` caps how much of it is used (a clip scene is never longer than the footage you give, and at most 8 seconds). The clip is converted to H.264 with FFmpeg into the project; its own sound is dropped unless `"sound": true`. The caption sits on a solid panel so it stays readable over any footage.
+- **`clips`** (up to 8): your own footage (`.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`). Each clip is one scene that fills the frame. When its shape differs from the video's (16:9 footage in a 9:16 video), the crop follows the product: opm finds it against the background a few times a second and pans smoothly with it. `"framing": "center"` crops from the middle instead, and `{"x": 0.7, "y": 0.5}` keeps that point of the shot (as a share of its width and height) in view. Following works best on a plain table or backdrop; on a busy scene opm crops from the middle and says so. `start` is where in the file to begin, `duration` caps how much of it is used (a clip scene is never longer than the footage you give, and at most 8 seconds). The clip is converted to H.264 with FFmpeg into the project; its own sound is dropped unless `"sound": true`. The caption sits on a solid panel so it stays readable over any footage.
 - **`variants`** (2 to 4): one photo and a name per color or model, with an optional short note. Use the same angle and framing for each photo.
 - **`steps`** (2 to 4): text, or `{"text": ..., "image": ...}`. Give every step a photo or none. In 16:9 steps with photos are shown in columns; otherwise as a numbered list next to the photo of the current step (or the hero photo).
 - **`box`**: up to 8 items, and an optional photo (default: the hero photo).
 - **`dimensions`**: `width` and/or `height` (required), `depth`, `weight`, as text with units. The size drawing measures the product in the photo (from its transparent or plain background) and draws the lines along its edges, so use a straight front view (`image`, default: the hero photo). Nothing is converted or calculated: the values are shown as you write them. In 9:16 the values are listed at the top, inside the safe area, and the lines carry no labels.
 - **`promo`**: a short badge (`text` up to 16 characters, `detail` up to 40) on the opener and the closer. Write only offers you actually make.
 - **`cta.url`**: a web, `mailto:` or `tel:` link turned into a QR code on the closing scene (made locally, no service involved), with a "Scan to learn more" line in the video's language (`labels.scan`). With `"qrLogo": true` the brand logo sits in the middle of the code, which then uses the highest error correction level. Scan the rendered video with a phone before you publish it.
+
+### Choosing footage: opm footage
+
+When you have more footage than the video needs (for example a folder of clips from an AI video generator), let opm look through it and choose:
+
+```sh
+opm footage footage/ --product product.json --write            # choose shots, put them in "clips"
+opm footage footage/ --product product.json --write --layout lead   # the video is opener, footage, closer
+opm make product.json
+```
+
+- Every video file in the folder is split into shots at its hard cuts (FFmpeg scene detection); pieces shorter than 1.5 s are left out.
+- Each shot's picture is checked: soft, dark, washed out, a still picture, and sudden jumps or flashes. Badly soft or badly lit shots are set aside.
+- A vision model looks at three still frames of each shot (start, middle, end) with the product's name and selling points: what it shows, how clearly the product is in it, which selling point it fits, a 1-10 rating for a product ad, visible flaws (warped hands or fingers, objects that melt or change shape, garbled text, flicker) and the part worth keeping. Shots with such flaws, rated under 5, or without the product are set aside. Claude by default (`ant auth login` or `ANTHROPIC_API_KEY`), or any OpenAI-compatible vision model with `--engine openai --url ... --model ...` (key in `OPM_LLM_API_KEY` or `OPENAI_API_KEY`). Only the still frames are sent, never the video files. `--engine none` sends nothing and ranks on the picture checks alone, which cannot see warped hands or garbled text.
+- The best shot for each selling point comes first, in the order of the selling points, then the best of the rest, at most two from one file and `--max` in all (default 6, at most 8). Each keeps only its good part (no more than 8 s), with the first and last 0.2 s trimmed.
+- `<folder>/opm-footage/` gets `footage-report.md` (every shot, its checks, the model's notes, why it was or was not chosen), `footage-report.json` and `footage-sheet.jpg` (the middle frame of each shot).
+- `--write` replaces `"clips"` in product.json with the chosen shots, each with `start` and `duration`, and a caption only when the model matched the shot to a selling point (the selling point's own words). The old file is kept once as `product.json.footage-backup`. `--layout lead` also sets `"shots"` to opener, footage and closer (with your bumpers when you have them); the default, `mix`, leaves the shots as they are.
+- Watch the chosen shots before you post: the checks find likely problems, not every one.
 
 ### Reviews, marks, comparison, before/after
 

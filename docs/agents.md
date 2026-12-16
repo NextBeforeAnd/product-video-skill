@@ -24,6 +24,8 @@ Rendering happens on your machine.
   and soft whooshes at the cuts (`"sfx"`); turn them off only when the user wants a silent video.
 - Put 2-4 photos of the product from different angles in `images.gallery` if there are any,
   and close-up photos in `images.details`.
+- For a folder of footage with more shots than the video needs, `opm footage <folder> --product product.json --write`
+  chooses them (see the README); show the user the report. Never add a caption the product does not state.
 - Use `"clips"` only for video files the user supplied, `"variants"` only when there is one photo per
   color or model, `"dimensions"` only with sizes stated in the material (copied as written, never
   converted), `"promo"` only for an offer the user states, and `cta.url` only for a link the user gives.

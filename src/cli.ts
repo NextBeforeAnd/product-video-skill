@@ -57,6 +57,7 @@ Usage:
   opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
+  opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--max 6] [--engine anthropic|openai|none] [--model NAME] [--url URL] [--out DIR]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
@@ -99,6 +100,13 @@ Commands:
              cutout (background removal). Everything else works without the AI add-ons.
   voice      List the voices this computer has, or say a line to try one.
   cutout     Cut the product out of photos (transparent PNG next to each, or in --out).
+  footage    Look through a folder of footage (for example clips from an AI video generator): split it
+             into shots, check each picture (soft, dark, washed out, still, sudden jumps), have a vision
+             model look at three frames per shot (what it shows, which selling point it fits, flaws such
+             as warped hands or garbled text, the part to keep), and choose up to --max shots. Writes
+             footage-report.md/.json and a contact sheet to <folder>/opm-footage. --write puts the chosen
+             shots into product.json "clips" (start and length set); --layout lead also makes the video
+             opener, footage, closer. Only still frames are sent to the model; --engine none sends nothing.
   translate  Translate the product's text with a language model into product.json "translations",
              marked "machineTranslated" until a person has checked it. Claude by default
              (ant auth login or ANTHROPIC_API_KEY), or any OpenAI-compatible endpoint (--url,
@@ -685,6 +693,10 @@ async function main(argv: string[]) {
       to: { type: "string" },
       url: { type: "string" },
       "dry-run": { type: "boolean" },
+      product: { type: "string" },
+      write: { type: "boolean" },
+      layout: { type: "string" },
+      max: { type: "string" },
       cutout: { type: "boolean" },
       model: { type: "string" },
       list: { type: "boolean" },
@@ -925,6 +937,43 @@ async function main(argv: string[]) {
         else cutoutCommand(positionals.slice(1), values, console.log);
       } catch (e) {
         if (e instanceof CommandError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
+    case "footage": {
+      if (!arg) fail("missing <folder> argument: the folder with the footage");
+      const layout = (values.layout as string | undefined) ?? "mix";
+      if (layout !== "mix" && layout !== "lead") fail(`--layout must be mix or lead, got "${layout}"`);
+      if (values.write && !values.product) fail("--write needs --product product.json");
+      const max = values.max !== undefined ? Number(values.max) : undefined;
+      if (max !== undefined && (!Number.isInteger(max) || max < 1)) fail(`--max must be a whole number of shots, got "${values.max}"`);
+      await ensureFfmpeg();
+      const { reviewFootage, FootageError } = await import("./footage.ts");
+      const { TranslateError } = await import("./translate.ts");
+      try {
+        const r = await reviewFootage(arg, {
+          product: values.product as string | undefined,
+          engine: values.engine as string | undefined,
+          model: values.model as string | undefined,
+          url: values.url as string | undefined,
+          out: values.out as string | undefined,
+          write: Boolean(values.write),
+          layout,
+          ...(max !== undefined ? { max } : {}),
+          ...(values.jobs ? { jobs: Number(values.jobs) } : {}),
+        });
+        const out = path.resolve((values.out as string | undefined) ?? path.join(arg, "opm-footage"));
+        console.log(`✓ ${r.shots.length} shot(s) in ${r.files.length} file(s), ${r.shots.filter((s) => s.rejected).length} set aside, ${r.chosen.length} chosen:`);
+        r.chosen.forEach((id, i) => {
+          const s = r.shots.find((x) => x.id === id)!;
+          console.log(`  ${i + 1}. ${id} ${s.keep.start.toFixed(1)}-${(s.keep.start + s.keep.length).toFixed(1)} s (score ${s.score.toFixed(2)})${s.ai ? `: ${s.ai.description}` : ""}`);
+        });
+        for (const n of r.notes) console.log(`  note: ${n}`);
+        console.log(`Report: ${path.join(out, "footage-report.md")}, contact sheet: ${path.join(out, "footage-sheet.jpg")}`);
+        if (values.write && r.chosen.length) console.log(`Make the video with: opm make ${values.product}`);
+      } catch (e) {
+        if (e instanceof FootageError || e instanceof TranslateError) fail(e.message);
         throw e;
       }
       return;

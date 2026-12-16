@@ -30,7 +30,7 @@ export interface ShotInfo {
 
 export const SHOTS: Record<ShotId, ShotInfo> = {
   intro: { id: "intro", title: "Product opener", duration: 3.5, needs: "name, images.hero" },
-  clips: { id: "clips", title: "Your footage", duration: 4.5, needs: "clips (1-3 videos), one scene each" },
+  clips: { id: "clips", title: "Your footage", duration: 4.5, needs: "clips (1-8 videos), one scene each" },
   gallery: { id: "gallery", title: "Multi-angle gallery", duration: 4.5, needs: "images.gallery (2-4)" },
   variants: { id: "variants", title: "Colors and models", duration: 4.5, needs: "variants (2-4)" },
   detail: { id: "detail", title: "Detail close-up", duration: 4, needs: "images.details (1-2)" },
