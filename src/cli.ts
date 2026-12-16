@@ -4,7 +4,7 @@ import { readJson } from "./json.ts";
 import { writeFileSync, existsSync, readFileSync, readdirSync, mkdirSync, statSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadProduct, validateProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Product } from "./schema.ts";
+import { loadProduct, validateProduct, formatIssues, LANGUAGES, MIN_DURATION, MAX_DURATION, type Language, type Product } from "./schema.ts";
 import { STYLES, STYLE_IDS } from "./styles.ts";
 import { SHOTS, SHOT_IDS, shotAvailability, type ShotId } from "./shots.ts";
 import { MOODS } from "./soundtrack.ts";
@@ -58,7 +58,8 @@ Usage:
   opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-tiny|whisper-base|whisper-small] [--out DIR]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
-  opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--model NAME] [--url URL] [--out DIR]
+  opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--theme "..."] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--local] [--model NAME] [--url URL] [--out DIR]
+  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
@@ -107,12 +108,20 @@ Commands:
              as warped hands or garbled text, the part to keep), and choose up to --max shots. Writes
              footage-report.md/.json and a contact sheet to <folder>/opm-footage. --write puts the chosen
              shots into product.json "clips" (start and length set); --layout lead also makes the video
-             opener, footage, closer. Only still frames are sent to the model; --engine none sends nothing.
+             opener, footage, closer. Only still frames are sent to the model; --engine none (or --local)
+             sends nothing. Shaky shots are set aside, or only their steady part is kept. --theme tells
+             the model what the video is about, so it checks each shot shows that subject.
+  recap      A folder of footage and one sentence (--theme) in, product.json out: the footage review
+             with the theme, the best shots as clips, a still of the best one as the opener's picture,
+             full-frame opener and closer, and (with a model) a drafted title, line, captions and
+             closing line, from the theme and what the shots show. --speech adds subtitles of what is
+             said in the clips. Then: opm make product.json.
+  speech     Write what is said in videos as subtitles (<name>.speech.srt), read on this computer.
   translate  Translate the product's text with a language model into product.json "translations",
              marked "machineTranslated" until a person has checked it. Claude by default
              (ant auth login or ANTHROPIC_API_KEY), or any OpenAI-compatible endpoint (--url,
              key in OPM_LLM_API_KEY or OPENAI_API_KEY). Numbers are checked against the original.
-Model engines (translate, footage): anthropic (Claude, default), openai (--url and --model for any
+Model engines (translate, footage, recap): anthropic (Claude, default), openai (--url and --model for any
              OpenAI-compatible endpoint), doubao (ARK_API_KEY), grok (XAI_API_KEY), gemini
              (GEMINI_API_KEY), qwen (DASHSCOPE_API_KEY); --model picks another model of the provider.
   shots      List the shots, and which ones a product.json can fill.
@@ -705,6 +714,9 @@ async function main(argv: string[]) {
       max: { type: "string" },
       cutout: { type: "boolean" },
       model: { type: "string" },
+      theme: { type: "string" },
+      speech: { type: "boolean" },
+      local: { type: "boolean" },
       list: { type: "boolean" },
       fix: { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -951,6 +963,44 @@ async function main(argv: string[]) {
       }
       return;
     }
+    case "recap": {
+      if (!arg) fail("missing <folder> argument: the folder with the footage");
+      if (!values.theme) fail('--theme is required: one sentence on what the video is about, e.g. --theme "Highlights from our booth at the robotics expo"');
+      if (values.lang && !(LANGUAGES as readonly string[]).includes(values.lang as string)) fail(`--lang: unknown language "${values.lang}". Use ${LANGUAGES.join(", ")}`);
+      const max = values.max !== undefined ? Number(values.max) : undefined;
+      if (max !== undefined && (!Number.isInteger(max) || max < 1)) fail(`--max must be a whole number of shots, got "${values.max}"`);
+      await ensureFfmpeg();
+      const { recapFootage } = await import("./recap.ts");
+      const { FootageError } = await import("./footage.ts");
+      const { TranslateError } = await import("./translate.ts");
+      try {
+        const r = await recapFootage(arg, {
+          theme: values.theme as string,
+          ...(values.lang ? { language: values.lang as Language } : {}),
+          product: values.product as string | undefined,
+          force: Boolean(values.force),
+          speech: Boolean(values.speech),
+          engine: values.local ? "none" : (values.engine as string | undefined),
+          model: values.model as string | undefined,
+          url: values.url as string | undefined,
+          out: values.out as string | undefined,
+          ...(max !== undefined ? { max } : {}),
+          ...(values.jobs ? { jobs: Number(values.jobs) } : {}),
+        });
+        console.log(`✓ ${r.product}: ${r.report.chosen.length} clip(s) from ${r.report.shots.length} shot(s), full-frame opener and closer`);
+        if (r.drafted.length) {
+          console.log("  drafted by the model (check before posting):");
+          for (const d of r.drafted) console.log(`    ${d}`);
+        }
+        for (const n of [...r.report.notes, ...r.notes]) console.log(`  note: ${n}`);
+        const rel = path.relative(process.cwd(), r.product);
+        console.log(`Make the video with: opm make ${rel.startsWith("..") ? r.product : rel} --format portrait`);
+      } catch (e) {
+        if (e instanceof FootageError || e instanceof TranslateError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
     case "footage": {
       if (!arg) fail("missing <folder> argument: the folder with the footage");
       const layout = (values.layout as string | undefined) ?? "mix";
@@ -964,7 +1014,8 @@ async function main(argv: string[]) {
       try {
         const r = await reviewFootage(arg, {
           product: values.product as string | undefined,
-          engine: values.engine as string | undefined,
+          engine: values.local ? "none" : (values.engine as string | undefined),
+          ...(values.theme ? { theme: values.theme as string } : {}),
           model: values.model as string | undefined,
           url: values.url as string | undefined,
           out: values.out as string | undefined,

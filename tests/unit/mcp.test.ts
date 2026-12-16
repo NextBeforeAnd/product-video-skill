@@ -21,7 +21,7 @@ test("MCP server: lists its tools, saves and validates a product, generates a pr
       "batch_render", "check_project", "check_video", "cover_image",
       "cutout_photos", "distribution_pack", "doctor", "generate_project", "import_products",
       "init_product", "list_shots", "list_templates",
-      "list_voices", "make_video", "preview_project", "render_project", "review_footage", "review_page", "shop_pull", "translate_product", "validate_product", "write_product",
+      "list_voices", "make_video", "preview_project", "recap_footage", "render_project", "review_footage", "review_page", "shop_pull", "translate_product", "validate_product", "write_product",
     ]);
     const info = client.getServerVersion();
     assert.equal(info?.name, "open-product-motion");

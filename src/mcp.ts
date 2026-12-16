@@ -464,6 +464,7 @@ export function createServer(): McpServer {
         engine: z.enum([...ENGINE_NAMES, "none"]).optional().describe("anthropic (Claude), openai (with url and model), doubao, grok, gemini, qwen, or none for the picture checks only"),
         model: z.string().optional(),
         url: z.string().optional().describe("OpenAI-compatible chat completions URL (turns on engine openai)"),
+        theme: z.string().optional().describe("One sentence on what the video is about; the model checks each shot shows that subject"),
       },
     },
     async (a, extra) =>
@@ -471,9 +472,51 @@ export function createServer(): McpServer {
         await runOpm(
           [
             "footage", abs(a.folder),
+            ...(a.theme ? ["--theme", a.theme] : []),
             ...(a.product ? ["--product", abs(a.product)] : []),
             ...(a.write ? ["--write"] : []),
             ...(a.layout ? ["--layout", a.layout] : []),
+            ...(a.max ? ["--max", String(a.max)] : []),
+            ...(a.engine ? ["--engine", a.engine] : []),
+            ...(a.model ? ["--model", a.model] : []),
+            ...(a.url ? ["--url", a.url] : []),
+          ],
+          { signal: extra.signal },
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "recap_footage",
+    {
+      title: "Make a video from footage and one sentence",
+      description:
+        "A folder of footage (an event, a trade show, a factory visit, AI-generated clips) and one sentence on what the video is about in, product.json out: " +
+        "the footage review with the theme as the subject, shaky and off-topic shots set aside, the best shots as clips, a still of the best one as the opener's picture, " +
+        "full-frame opener and closer, and with a model a drafted title, line, caption per shot and closing line (from the theme and what the shots show, no other facts). " +
+        "Show the user the drafted text to check, then make_video with the product.json. speech adds subtitles of what is said in the clips (needs opm setup speech). engine none sends nothing.",
+      inputSchema: {
+        folder: z.string().describe("Folder with the video files"),
+        theme: z.string().describe('One sentence, e.g. "Highlights from our booth at the robotics expo"'),
+        language: z.enum(LANGUAGES).optional().describe("Language of the title and captions (default: the theme's)"),
+        product: z.string().optional().describe("Where to write product.json (default <folder>/product.json)"),
+        force: z.boolean().optional().describe("Replace an existing product.json (a backup is kept)"),
+        speech: z.boolean().optional().describe("Subtitles of what is said in the clips, read on this computer"),
+        max: z.number().int().min(1).max(8).optional().describe("Most shots to use (default 6)"),
+        engine: z.enum([...ENGINE_NAMES, "none"]).optional().describe("anthropic (Claude), openai (with url and model), doubao, grok, gemini, qwen, or none"),
+        model: z.string().optional(),
+        url: z.string().optional(),
+      },
+    },
+    async (a, extra) =>
+      textResult(
+        await runOpm(
+          [
+            "recap", abs(a.folder), "--theme", a.theme,
+            ...(a.language ? ["--lang", a.language] : []),
+            ...(a.product ? ["--product", abs(a.product)] : []),
+            ...(a.force ? ["--force"] : []),
+            ...(a.speech ? ["--speech"] : []),
             ...(a.max ? ["--max", String(a.max)] : []),
             ...(a.engine ? ["--engine", a.engine] : []),
             ...(a.model ? ["--model", a.model] : []),

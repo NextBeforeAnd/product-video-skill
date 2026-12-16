@@ -209,7 +209,7 @@ test("setup list and doctor name FFmpeg; setup knows ffmpeg and chrome", () => {
   assert.match(r.stdout, /opm setup ffmpeg/);
   const bad = spawnSync(process.execPath, [cli, "setup", "nope"], { encoding: "utf8", env: { ...process.env, OPM_HOME: home } });
   assert.notEqual(bad.status, 0);
-  assert.match(bad.stderr, /list\|ffmpeg\|chrome\|voice\|cutout/);
+  assert.match(bad.stderr, /list\|ffmpeg\|chrome\|voice\|speech\|cutout/);
 });
 
 // --- nothing half-written left behind --------------------------------------------------------

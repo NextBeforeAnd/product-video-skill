@@ -56,6 +56,8 @@ export interface AiReview {
   /** The part worth keeping, as shares of the shot (0-1). */
   keepFrom: number;
   keepTo: number;
+  /** With a theme: the model's draft caption for the shot. */
+  caption?: string;
 }
 
 export interface Shot {
@@ -330,8 +332,8 @@ export function shakeOf(trace: { fps: number; jitter: number[] }, start: number,
   return { shake: r2(shake), ...(best ? { steady: [r2(best[0]), r2(best[1])] as [number, number] } : {}) };
 }
 
-function extractFrame(file: string, t: number, out: string): boolean {
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", t.toFixed(3), "-i", file, "-frames:v", "1", "-vf", "scale='min(640,iw)':-2", "-q:v", "4", out], { encoding: "utf8" });
+export function extractFrame(file: string, t: number, out: string, width = 640): boolean {
+  const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", t.toFixed(3), "-i", file, "-frames:v", "1", "-vf", `scale='min(${width},iw)':-2`, "-q:v", width > 640 ? "2" : "4", out], { encoding: "utf8" });
   return r.status === 0 && existsSync(out);
 }
 
@@ -341,39 +343,48 @@ export interface ProductContext {
   name?: string;
   tagline?: string;
   features: string[];
+  /** One sentence on what the video is about (opm recap, --theme): the subject the model looks for. */
+  theme?: string;
+  /** With a theme: the language of the caption the model drafts for each shot. */
+  language?: string;
 }
 
 function reviewInstructions(p: ProductContext): string {
+  const subject = p.theme && !p.name ? "subject" : "product";
   return [
-    "You review one shot of video footage for a short product ad. You see three frames from the start, middle and end of the shot, in order.",
+    `You review one shot of video footage for a short ${p.theme ? "social media video" : "product ad"}. You see three frames from the start, middle and end of the shot, in order.`,
     "The footage was often made with an AI video generator, so look closely for generation flaws: warped or extra fingers and hands, objects that melt, bend or change shape between frames, the product changing color, shape or logo, garbled or fake text, faces that distort, flicker, and things popping in or out.",
-    `The product: ${p.name ?? "(no name given)"}${p.tagline ? ` — ${p.tagline}` : ""}.`,
+    ...(p.name || !p.theme ? [`The product: ${p.name ?? "(no name given)"}${p.tagline ? ` — ${p.tagline}` : ""}.`] : []),
+    ...(p.theme ? [`The video's theme: ${p.theme}. Its subject is what the theme is about (a product, machines at a show, a factory, a place); a shot of something else is off topic.`] : []),
     p.features.length ? `Its selling points, numbered from 0:\n${p.features.map((f, i) => `${i}. ${f}`).join("\n")}` : "No selling points were given.",
     "Answer with JSON only:",
     '- "description": one short sentence on what the shot shows.',
-    '- "product": 0 to 1, how clearly the product itself is shown (0: not in the shot).',
+    `- "product": 0 to 1, how clearly the ${subject} itself is shown (0: not in the shot${p.theme ? ", or off topic" : ""}).`,
     '- "feature": the number of the selling point this shot shows best, or null when none fits. Only pick one the picture actually shows.',
-    '- "quality": 1 to 10, how usable the shot is in a professional B2B product ad (sharpness, framing, lighting, no flaws).',
+    `- "quality": 1 to 10, how usable the shot is in a professional ${p.theme ? "B2B social media video" : "B2B product ad"} (sharpness, framing, lighting, no flaws).`,
     '- "defects": list of short phrases for every visible flaw; empty when there are none.',
     '- "keepFrom" and "keepTo": the part of the shot worth keeping, as shares of its length from 0 to 1 (for example 0 and 0.6 when the end goes wrong).',
+    ...(p.theme
+      ? [`- "caption": an on-screen caption for this shot in ${p.language ?? "English"}, at most 16 characters in Chinese or Japanese, 6 words otherwise: a plain label of what is seen (like "Robot arm demo"), no claims, numbers or brand names unless they are readable in the picture.`]
+      : []),
     "Describe only what you see. Do not invent product facts.",
   ].join("\n");
 }
 
-const REVIEW_SCHEMA = {
-  type: "object",
-  properties: {
-    description: { type: "string" },
-    product: { type: "number" },
-    feature: { anyOf: [{ type: "integer" }, { type: "null" }] },
-    quality: { type: "number" },
-    defects: { type: "array", items: { type: "string" } },
-    keepFrom: { type: "number" },
-    keepTo: { type: "number" },
-  },
-  required: ["description", "product", "feature", "quality", "defects", "keepFrom", "keepTo"],
-  additionalProperties: false,
+const REVIEW_PROPS = {
+  description: { type: "string" },
+  product: { type: "number" },
+  feature: { anyOf: [{ type: "integer" }, { type: "null" }] },
+  quality: { type: "number" },
+  defects: { type: "array", items: { type: "string" } },
+  keepFrom: { type: "number" },
+  keepTo: { type: "number" },
 };
+
+function reviewSchema(p: ProductContext) {
+  const properties = p.theme ? { ...REVIEW_PROPS, caption: { type: "string" } } : REVIEW_PROPS;
+  return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
+}
 
 /** Clean what the model said into an AiReview (numbers clamped, a wrong feature index dropped). */
 export function cleanReview(v: unknown, featureCount: number): AiReview {
@@ -394,13 +405,17 @@ export function cleanReview(v: unknown, featureCount: number): AiReview {
     defects: Array.isArray(o.defects) ? o.defects.filter((d): d is string => typeof d === "string" && d.trim() !== "").map((d) => d.trim().slice(0, 80)).slice(0, 8) : [],
     keepFrom,
     keepTo,
+    ...(typeof o.caption === "string" && o.caption.trim() ? { caption: o.caption.trim().replace(/\s+/g, " ").slice(0, LIMITS.clipCaption) } : {}),
   };
 }
 
 export type Reviewer = (frames: string[], p: ProductContext, e: Engine) => Promise<unknown>;
 
 /** Ask a vision model about one shot's frames; returns its raw JSON answer. */
-export const askReview: Reviewer = async (frames, p, e) => {
+export const askReview: Reviewer = (frames, p, e) => askJson(reviewInstructions(p), "Review this shot.", frames, reviewSchema(p), e);
+
+/** One request for a JSON answer (with JPEG frames, or text only), to Claude or an OpenAI-compatible server. */
+export async function askJson(system: string, prompt: string, frames: string[], schema: Record<string, unknown>, e: Engine): Promise<unknown> {
   const images = frames.map((f) => readFileSync(f).toString("base64"));
   let out: string;
   if (e.engine === "anthropic") {
@@ -412,17 +427,17 @@ export const askReview: Reviewer = async (frames, p, e) => {
         max_tokens: 2000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        system: reviewInstructions(p),
+        system,
         messages: [
           {
             role: "user",
             content: [
               ...images.map((data) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } })),
-              { type: "text" as const, text: "Review this shot." },
+              { type: "text" as const, text: prompt },
             ],
           },
         ],
-        output_config: { format: { type: "json_schema", schema: REVIEW_SCHEMA } },
+        output_config: { format: { type: "json_schema", schema } },
       });
     } catch (err) {
       if (err instanceof Anthropic.AuthenticationError) throw new FootageError("Claude refused the credentials. Sign in with `ant auth login`, or set ANTHROPIC_API_KEY (or use --engine none for the picture checks only)");
@@ -431,7 +446,7 @@ export const askReview: Reviewer = async (frames, p, e) => {
       if (err instanceof Error && /credentials|api key|apiKey|authToken/i.test(err.message)) throw new FootageError("no Claude credentials found. Sign in with `ant auth login`, or set ANTHROPIC_API_KEY (or use --engine openai with --url, or --engine none)");
       throw err;
     }
-    if (res.stop_reason === "refusal") throw new FootageError("the model declined to review this footage");
+    if (res.stop_reason === "refusal") throw new FootageError("the model declined to answer about this footage");
     out = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   } else {
     const key = engineKey(e);
@@ -445,8 +460,8 @@ export const askReview: Reviewer = async (frames, p, e) => {
           model: e.model,
           ...(e.jsonMode ? { response_format: { type: "json_object" } } : {}),
           messages: [
-            { role: "system", content: reviewInstructions(p) },
-            { role: "user", content: [...images.map((d) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${d}` } })), { type: "text", text: "Review this shot." }] },
+            { role: "system", content: system },
+            { role: "user", content: [...images.map((d) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${d}` } })), { type: "text", text: prompt }] },
           ],
         }),
       });
@@ -462,7 +477,7 @@ export const askReview: Reviewer = async (frames, p, e) => {
   } catch {
     throw new FootageError(`the model did not answer with JSON: ${out.slice(0, 200)}`);
   }
-};
+}
 
 // --- choosing ------------------------------------------------------------------------------------
 
@@ -540,6 +555,8 @@ export function listFootage(folder: string): string[] {
     .sort((a, b) => a.localeCompare(b));
 }
 
+const LANGUAGE_NAMES: Record<string, string> = { en: "English", "zh-CN": "Simplified Chinese", "zh-TW": "Traditional Chinese", ja: "Japanese", ko: "Korean", es: "Spanish", fr: "French", de: "German", pt: "Portuguese", ru: "Russian", ar: "Arabic" };
+
 export function productContext(raw: Record<string, unknown> | undefined): ProductContext {
   if (!raw) return { features: [] };
   const features = Array.isArray(raw.features) ? raw.features.filter((f): f is string => typeof f === "string") : [];
@@ -565,6 +582,10 @@ export interface FootageOptions {
   write?: boolean;
   /** With write: "mix" keeps the product's shots, "lead" makes the video opener, footage, closer. */
   layout?: "mix" | "lead";
+  /** One sentence on what the video is about: the model checks each shot shows it, and drafts captions. */
+  theme?: string;
+  /** Language of the drafted captions (default: the product's, else English). */
+  language?: string;
   /** Shots reviewed by the model at the same time. */
   jobs?: number;
   log?: (s: string) => void;
@@ -583,6 +604,12 @@ async function pool<T>(items: T[], n: number, f: (x: T, i: number) => Promise<vo
   );
 }
 
+/** The model the footage is reviewed with (as opm translate picks it), or undefined for --engine none. */
+export function footageEngine(o: { engine?: string; model?: string; url?: string }): Engine | undefined {
+  const name = o.engine ?? process.env.OPM_LLM_ENGINE ?? (o.url || process.env.OPM_LLM_URL ? "openai" : "anthropic");
+  return name === "none" ? undefined : resolveEngine({ ...o, engine: name });
+}
+
 export async function reviewFootage(folder: string, o: FootageOptions = {}): Promise<FootageReport> {
   const log = o.log ?? console.log;
   const dir = path.resolve(folder);
@@ -593,8 +620,10 @@ export async function reviewFootage(folder: string, o: FootageOptions = {}): Pro
   if (productFile && !existsSync(productFile)) throw new FootageError(`${o.product} not found`);
   const raw = productFile ? (readJson(productFile) as Record<string, unknown>) : undefined;
   const ctx = productContext(raw);
-  const engineName = o.engine ?? process.env.OPM_LLM_ENGINE ?? (o.url || process.env.OPM_LLM_URL ? "openai" : "anthropic");
-  const engine = engineName === "none" ? undefined : resolveEngine({ ...o, engine: engineName });
+  if (o.theme?.trim()) ctx.theme = o.theme.trim().slice(0, 300);
+  const lang = o.language ?? (typeof raw?.language === "string" ? raw.language : undefined);
+  if (ctx.theme) ctx.language = LANGUAGE_NAMES[lang ?? "en"] ?? lang ?? "English";
+  const engine = footageEngine(o);
   const out = path.resolve(o.out ?? path.join(dir, "opm-footage"));
   const framesDir = path.join(out, "frames");
   rmSync(framesDir, { recursive: true, force: true });
@@ -709,22 +738,31 @@ function reportMarkdown(r: FootageReport, ctx: ProductContext): string {
   return lines.join("\n");
 }
 
-/** Put the chosen shots into product.json "clips" (the old file is kept as product.json.footage-backup). */
-function writeClips(file: string, raw: Record<string, unknown>, chosen: Shot[], ctx: ProductContext, layout: "mix" | "lead", notes: string[]): void {
-  const base = path.dirname(file);
-  raw.clips = chosen.map((s) => {
+/** product.json "clips" entries for the chosen shots, with paths relative to `base` (the product's folder). */
+export function clipEntries(base: string, chosen: Shot[], ctx: ProductContext): Record<string, unknown>[] {
+  return chosen.map((s) => {
     const rel = path.relative(base, s.absPath).split(path.sep).join("/");
     const clip: Record<string, unknown> = { src: rel, start: s.keep.start, duration: s.keep.length };
     // A caption only from the product's own words: the selling point the shot was matched to.
     const f = s.ai?.feature;
     if (typeof f === "number" && ctx.features[f] && ctx.features[f]!.length <= LIMITS.clipCaption) clip.caption = ctx.features[f];
+    // With a theme: the model's label of what the shot shows, a draft to check.
+    else if (ctx.theme && s.ai?.caption) clip.caption = s.ai.caption;
     return clip;
   });
-  if (layout === "lead") {
-    const b = (raw.bumpers && typeof raw.bumpers === "object" ? raw.bumpers : {}) as Record<string, unknown>;
-    raw.shots = [...(b.open ? ["brand-in"] : []), "intro", "clips", "outro", ...(b.close ? ["brand-out"] : [])];
-    raw.layout = "footage";
-  }
+}
+
+/** The shots, opener and closer of a video made of footage: "layout": "footage" (full-frame opener and closer). */
+export function leadShots(raw: Record<string, unknown>): void {
+  const b = (raw.bumpers && typeof raw.bumpers === "object" ? raw.bumpers : {}) as Record<string, unknown>;
+  raw.shots = [...(b.open ? ["brand-in"] : []), "intro", "clips", "outro", ...(b.close ? ["brand-out"] : [])];
+  raw.layout = "footage";
+}
+
+/** Put the chosen shots into product.json "clips" (the old file is kept as product.json.footage-backup). */
+function writeClips(file: string, raw: Record<string, unknown>, chosen: Shot[], ctx: ProductContext, layout: "mix" | "lead", notes: string[]): void {
+  raw.clips = clipEntries(path.dirname(file), chosen, ctx);
+  if (layout === "lead") leadShots(raw);
   const backup = `${file}.footage-backup`;
   if (!existsSync(backup)) copyFileSync(file, backup);
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
