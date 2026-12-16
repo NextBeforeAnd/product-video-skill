@@ -446,6 +446,44 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
+    "review_footage",
+    {
+      title: "Review and choose video footage",
+      description:
+        "Look through a folder of video footage (for example clips from an AI video generator): split it into shots, check each picture (soft, dark, washed out, still, sudden jumps), " +
+        "have a vision model look at three still frames per shot (what it shows, which selling point it fits, flaws such as warped hands or garbled text, the part worth keeping), and choose the best shots. " +
+        "Writes footage-report.md, footage-report.json and footage-sheet.jpg to <folder>/opm-footage. With write and product, puts the chosen shots into product.json \"clips\" with start and length " +
+        "(layout lead also sets shots to opener, footage, closer); then make_video. engine none uses the picture checks only and sends nothing.",
+      inputSchema: {
+        folder: z.string().describe("Folder with the video files"),
+        product: z.string().optional().describe("product.json: its name and selling points guide the review; needed for write"),
+        write: z.boolean().optional(),
+        layout: z.enum(["mix", "lead"]).optional().describe("mix keeps the product's shots; lead makes the video opener, footage, closer"),
+        max: z.number().int().min(1).max(8).optional().describe("Most shots to choose (default 6)"),
+        engine: z.enum(["anthropic", "openai", "none"]).optional(),
+        model: z.string().optional(),
+        url: z.string().optional().describe("OpenAI-compatible chat completions URL (turns on engine openai)"),
+      },
+    },
+    async (a, extra) =>
+      textResult(
+        await runOpm(
+          [
+            "footage", abs(a.folder),
+            ...(a.product ? ["--product", abs(a.product)] : []),
+            ...(a.write ? ["--write"] : []),
+            ...(a.layout ? ["--layout", a.layout] : []),
+            ...(a.max ? ["--max", String(a.max)] : []),
+            ...(a.engine ? ["--engine", a.engine] : []),
+            ...(a.model ? ["--model", a.model] : []),
+            ...(a.url ? ["--url", a.url] : []),
+          ],
+          { signal: extra.signal },
+        ),
+      ),
+  );
+
+  server.registerTool(
     "list_templates",
     {
       title: "List team templates",

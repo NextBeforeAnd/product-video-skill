@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- `opm footage <folder>`: look through a folder of footage (for example clips from an AI video
+  generator) and choose the shots for the video. Splits files into shots at hard cuts, checks each
+  picture (soft, dark, washed out, still, sudden jumps), has a vision model look at three still
+  frames per shot (what it shows, the selling point it fits, a rating, flaws such as warped hands or
+  garbled text, the part to keep), and chooses up to `--max` shots: one per selling point first, at
+  most two per file. Writes `footage-report.md`, `footage-report.json` and a contact sheet;
+  `--write` puts the chosen shots into `"clips"` with `start` and `duration`, `--layout lead` makes
+  the video opener, footage, closer. Claude by default, any OpenAI-compatible vision model with
+  `--engine openai`, or `--engine none` for the picture checks only. MCP tool `review_footage`.
+- `"clips"` takes up to 8 videos (was 3).
+
 ## 0.9.0
 
 Ready out of the box, with sound.

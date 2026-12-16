@@ -24,7 +24,7 @@ export const LIMITS = {
   detailCaption: 70,
   ctaHeadline: 60,
   ctaDetail: 80,
-  clips: 3,
+  clips: 8,
   clipCaption: 70,
   variants: 4,
   variantName: 32,
