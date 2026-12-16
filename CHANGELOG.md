@@ -10,6 +10,10 @@
   Cloud Model Studio, `DASHSCOPE_API_KEY`), each with its endpoint and a default model, as well as
   `anthropic` and any OpenAI-compatible endpoint. Also on the MCP tools. An OpenAI key is never
   sent to another provider.
+- `"layout": "footage"` for videos built on footage (an event recap, for example): the opener and
+  closer show `images.hero` full frame under a dark gradient with a large title, instead of the
+  product card with its circle, and clip scenes run as long as their footage (up to 8 s). `opm
+  footage --layout lead` sets it. Checked in all four formats (text fit, 9:16 safe area, contrast).
 
 ## 1.0.0
 

@@ -80,6 +80,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     target: opts.duration ?? product.duration,
     fixed: Boolean(requested && requested.length),
     clipLengths: product.clips.map((c) => c.length),
+    clipsFull: product.layout === "footage",
     customScenes: product.customScenes.map((c) => ({ id: c.id, duration: c.duration, ...(c.after ? { after: c.after } : {}) })),
     bumpers: { open: product.bumpers.open?.duration, close: product.bumpers.close?.duration },
   });

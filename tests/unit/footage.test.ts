@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -98,6 +98,7 @@ test("footage: picture checks find soft and dark shots, and --engine none choose
   assert.ok(existsSync(`${s.product}.footage-backup`));
   const raw = JSON.parse(readFileSync(s.product, "utf8"));
   assert.deepEqual(raw.shots, ["intro", "clips", "outro"]);
+  assert.equal(raw.layout, "footage");
   assert.equal(raw.clips.length, r.chosen.length);
   assert.equal(raw.clips[0].src.startsWith("footage/"), true);
   assert.ok(raw.clips.every((c: { caption?: string }) => c.caption === undefined), "no caption without a model's match to a selling point");
@@ -153,4 +154,37 @@ test("footage: the CLI refuses --write without a product and runs with --engine 
   const ok = spawnSync(process.execPath, [cli, "footage", s.footage, "--engine", "none", "--max", "2"], { encoding: "utf8", env: { ...process.env, OPM_HOME: home } });
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /2 chosen/);
+});
+
+test('layout "footage": clip scenes run their footage length; opener and closer show the picture full frame', needsFfmpeg, async () => {
+  const { planScenes } = await import("../../src/plan.ts");
+  const { generateProject } = await import("../../src/project.ts");
+  const plain = planScenes({ shots: ["intro", "clips", "outro"], featureCount: 0, clipLengths: [7.3, 3] });
+  const full = planScenes({ shots: ["intro", "clips", "outro"], featureCount: 0, clipLengths: [7.3, 3], clipsFull: true });
+  assert.deepEqual(plain.scenes.filter((s) => s.shot === "clips").map((s) => s.duration), [4.5, 3]);
+  assert.deepEqual(full.scenes.filter((s) => s.shot === "clips").map((s) => s.duration), [7.3, 3]);
+
+  const bad = validateProduct({ name: "X", images: { hero: "assets/hero.png" }, layout: "poster" }, path.join(root, "examples/tidewren-bottle"));
+  assert.ok(bad.errors.some((e) => e.path === "layout"));
+
+  const s = setup();
+  await fx.reviewFootage(s.footage, { product: s.product, engine: "none", write: true, layout: "lead", max: 2, log: () => {} });
+  const v = validateProduct(JSON.parse(readFileSync(s.product, "utf8")), s.dir);
+  assert.deepEqual(v.errors, []);
+  assert.equal(v.product!.layout, "footage");
+  for (const format of ["portrait", "landscape"] as const) {
+    const out = path.join(tmp(), format);
+    generateProject(v.product!, { outDir: out, format });
+    const comp = (name: string) => readFileSync(path.join(out, "compositions", readdirSync(path.join(out, "compositions")).find((f) => f.endsWith(`-${name}.html`))!), "utf8");
+    const intro = comp("intro");
+    const outro = comp("outro");
+    for (const html of [intro, outro]) {
+      assert.match(html, /class="bleed-img"/);
+      assert.doesNotMatch(html, /class="halo"/, "no product card circle");
+    }
+    assert.match(intro, /bleed-title/);
+  }
+  const card = path.join(tmp(), "card");
+  generateProject({ ...v.product!, layout: undefined }, { outDir: card, format: "portrait" });
+  assert.match(readFileSync(path.join(card, "compositions", "01-intro.html"), "utf8"), /class="halo"/, "the product layout keeps its card");
 });

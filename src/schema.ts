@@ -346,6 +346,12 @@ export interface Product {
   sfx?: Sfx | false;
   /** Word-by-word captions of the voiceover burned into the picture. */
   captions?: Captions;
+  /**
+   * "footage": a video built on footage. The opener and closer show the hero picture full frame
+   * under a large title instead of the product card, and clip scenes run as long as their footage
+   * (up to 8 s) instead of 4.5 s.
+   */
+  layout?: "footage";
   voiceover?: Voiceover;
   cutout?: Cutout;
   /** Languages with a translation in product.json (besides `language`). */
@@ -413,10 +419,11 @@ const KNOWN_TOP = new Set([
   "soundtrack",
   "sfx",
   "captions",
+  "layout",
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "layout", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -681,7 +688,7 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags", "voiceover"];
 
 /** Fields a version may change. */
-const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "labels", "hashtags", "voiceover", "cutout"];
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "layout", "labels", "hashtags", "voiceover", "cutout"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
@@ -1091,6 +1098,11 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   const soundtrack = parseSoundtrack(ctx, raw.soundtrack);
   const sfx = parseSfx(ctx, raw.sfx);
   const captions = parseCaptions(ctx, raw.captions);
+  let layout: Product["layout"];
+  if (raw.layout !== undefined && raw.layout !== null && raw.layout !== "product") {
+    if (raw.layout === "footage") layout = "footage";
+    else ctx.err("layout", `must be "footage" (opener and closer on the full-frame picture, clips at their own length) or "product", got ${JSON.stringify(raw.layout)}`);
+  }
   const voiceover = parseVoiceover(ctx, raw.voiceover, opts.voice);
   let cutout: Cutout | undefined;
   if (raw.cutout !== undefined && raw.cutout !== null && raw.cutout !== false) {
@@ -1135,6 +1147,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (soundtrack !== undefined) product.soundtrack = soundtrack;
   if (sfx !== undefined) product.sfx = sfx;
   if (captions) product.captions = captions;
+  if (layout) product.layout = layout;
   if (voiceover) product.voiceover = voiceover;
   if (cutout) product.cutout = cutout;
   if (sku) product.sku = sku;

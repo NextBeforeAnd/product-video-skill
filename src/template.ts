@@ -112,7 +112,56 @@ function heroFrame(a: AssetMap, cls: string, alt: string): string {
 
 // ---------------------------------------------------------------- shots
 
+/** The hero picture full frame under a dark gradient, for "layout": "footage". */
+function bleed(a: AssetMap, alt: string): string {
+  return `<div class="bleed"><img class="bleed-img" src="${esc(a.hero)}" alt="${esc(alt)}" /></div><div class="bleed-shade"></div>`;
+}
+
+/** Opener for "layout": "footage": the picture full frame, a large title over it. */
+function introFull(p: Product, a: AssetMap, f: Format): Built {
+  const html = `
+    ${bleed(a, p.name)}
+    ${logoBlock(p, a, "brand-logo bleed-logo")}
+    <div class="bleed-copy">
+      <div class="bar"></div>
+      ${fit("h1", "bleed-title", p.name, by(f, 132, 92, 104), 48, 3, 1.05)}
+      ${p.tagline ? fit("p", "bleed-tagline", p.tagline, by(f, 46, 42, 38), 28, 2, 1.25) : ""}
+      ${p.promo ? promoBadge(p.promo, "promo-inline") : ""}
+    </div>`;
+  const motion = [
+    `tl.fromTo(S+" .bleed-img",{scale:1.12},{scale:1,duration:D,ease:"none"},T) /*keep-time*/`,
+    `tl.fromTo(S+" .bleed-shade",{opacity:0.6},{opacity:1,duration:0.8,ease:"power2.out"},T)`,
+    `tl.fromTo(S+" .bleed-copy .bar",{scaleX:0},{scaleX:1,duration:0.7,ease:"power3.inOut"},T+0.2)`,
+    `tl.fromTo(S+" .bleed-title",{opacity:0,y:60},{opacity:1,y:0,duration:0.9,ease:"power3.out"},T+0.3)`,
+    `tl.fromTo(S+" .bleed-tagline",{opacity:0,y:30},{opacity:1,y:0,duration:0.7,ease:"power2.out"},T+0.7)`,
+    `tl.fromTo(S+" .bleed-logo",{opacity:0},{opacity:1,duration:0.6},T+0.5)`,
+    `tl.fromTo(S+" .promo",{opacity:0,scale:0.7},{opacity:1,scale:1,duration:0.5,ease:"back.out(2)"},T+1)`,
+  ];
+  return { html, motion };
+}
+
+/** Closer for "layout": "footage": the picture full frame, name and call to action over it. */
+function outroFull(p: Product, a: AssetMap, f: Format): Built {
+  const qr = a.qr;
+  const html = `
+    ${bleed(a, p.name)}
+    <div class="bleed-copy bleed-close${qr ? " has-qr" : ""}">
+      ${logoBlock(p, a, "outro-logo bleed-logo-close")}
+      ${fit("h2", "bleed-title", p.name, by(f, 104, 92, 84), 44, 2, 1.08)}
+      ${p.cta ? `<div class="cta">${fit("div", "cta-headline", p.cta.headline, by(f, 40, 38, 36), 28, 2, 1.2)}</div>` : ""}
+      ${p.cta?.detail ? fit("div", "bleed-tagline", p.cta.detail, by(f, 36, 34, 32), 26, 2, 1.25) : ""}
+      ${qr ? `<div class="bleed-qr"><div class="qr-tile"><img class="qr-img" src="${esc(qr)}" alt="QR code" />${p.cta?.qrLogo && a.logo ? `<div class="qr-logo"><img src="${esc(a.logo)}" alt="" /></div>` : ""}</div>${fit("div", "bleed-scan", p.labels.scan, 28, 22, 2, 1.2)}</div>` : ""}
+    </div>`;
+  const motion = [
+    `tl.fromTo(S+" .bleed-img",{scale:1},{scale:1.1,duration:D,ease:"none"},T) /*keep-time*/`,
+    `tl.fromTo(S+" .bleed-shade",{opacity:0.4},{opacity:1,duration:0.8,ease:"power2.out"},T)`,
+    `tl.fromTo(S+" .bleed-close > *",{opacity:0,y:40},{opacity:1,y:0,duration:0.7,stagger:0.15,ease:"power3.out"},T+0.3)`,
+  ];
+  return { html, motion };
+}
+
 function intro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  if (p.layout === "footage") return introFull(p, a, f);
   const L = f !== "portrait";
   // The promo badge sits on the photo; in 9:16 it stays with the text, inside the safe area.
   const promo = p.promo ? promoBadge(p.promo, f === "portrait" ? "promo-inline" : "promo-sticker") : "";
@@ -235,6 +284,7 @@ function features(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
 }
 
 function outro(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
+  if (p.layout === "footage") return outroFull(p, a, f);
   // 9:16 and 4:5 have room for the product (or the QR code) under the closing text.
   const L = f === "landscape" || f === "square";
   const qr = a.qr;
@@ -790,6 +840,20 @@ function baseCss(p: Product, f: Format, families: string[]): string {
       .badge { position: absolute; inset-inline-start: 40px; top: 50%; margin-top: -36px; width: 72px; height: 72px; border-radius: 50%;
         background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 28px; display: flex; align-items: center; justify-content: center; }
       .feature-text { font-weight: 600; flex: 1 1 0; min-width: 0; }
+      .bleed { position: absolute; inset: 0; overflow: hidden; background: var(--primary); }
+      .bleed-img { width: 100%; height: 100%; object-fit: cover; transform-origin: center center; }
+      .bleed-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0.12) 72%, rgba(0, 0, 0, 0.3) 100%); }
+      .bleed-copy { position: absolute; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 26px; color: #FFFFFF; }
+      .bleed-title { font-weight: 800; letter-spacing: -0.01em; color: #FFFFFF; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.35); }
+      .bleed-tagline { font-weight: 500; color: rgba(255, 255, 255, 0.86); }
+      .bleed-copy .bar { transform-origin: left center; }
+      .bleed-logo { position: absolute; height: auto; background: #FFFFFF; border-radius: 16px; padding: 14px 24px; display: flex; align-items: center; }
+      .bleed-logo img { max-height: 56px; max-width: 280px; object-fit: contain; display: block; }
+      .bleed-logo.logo-text { background: none; padding: 0; color: #FFFFFF; }
+      .bleed-logo.logo-text, .bleed-logo-close.logo-text { color: #FFFFFF; }
+      .bleed-qr { display: flex; align-items: center; gap: 24px; }
+      .bleed-qr .qr-tile { position: relative; width: 200px; height: 200px; }
+      .bleed-scan { color: rgba(255, 255, 255, 0.86); max-width: 360px; }
       .outro-bg { position: absolute; inset: 0; background: var(--primary); transform-origin: center bottom; }
       .outro-copy { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 34px; color: var(--on-primary); }
       .outro-logo { background: #FFFFFF; border-radius: 24px; padding: 28px 44px; display: flex; align-items: center; justify-content: center; }
@@ -945,6 +1009,7 @@ ${dark ? `      .brand-logo:not(.logo-text) { background: #FFFFFF; padding: 10px
 function landscapeCss(): string {
   return `
       /* 16:9 layout */
+      .bleed-copy { left: 120px; bottom: 110px; width: 1300px; height: 760px; }
       .brand-logo { left: 120px; top: 90px; height: 80px; }
       .intro-hero { left: 900px; top: 70px; width: 940px; height: 940px; }
       .intro-copy { position: absolute; left: 120px; top: 230px; width: 740px; height: 720px; display: flex; flex-direction: column; justify-content: center; gap: 30px; }
@@ -1004,6 +1069,7 @@ function landscapeCss(): string {
 
 function squareCss(): string {
   return `
+      .bleed-copy { left: 70px; bottom: 80px; width: 940px; height: 820px; }
       /* 1:1 layout */
       .brand-logo { left: 70px; top: 60px; height: 70px; }
       .brand-logo img { max-height: 60px; max-width: 260px; }
@@ -1061,6 +1127,7 @@ function squareCss(): string {
 /** 4:5 starts from the 1:1 layout and uses the extra 270 px of height. */
 function feedCss(): string {
   return `
+      .bleed-copy { left: 70px; bottom: 110px; width: 940px; height: 1000px; }
       /* 4:5 layout */
       .brand-logo { top: 70px; }
       .intro-copy { top: 170px; height: 440px; }
@@ -1098,6 +1165,7 @@ function feedCss(): string {
 
 function portraitCss(): string {
   return `
+      .bleed-copy { left: 120px; top: 300px; width: 660px; height: 948px; }
       /* 9:16 layout. All text stays inside the area that TikTok, Reels and Shorts leave clear
          (x 120-888 above y=840, x 120-780 down to y=1248); product images use the rest. */
       .brand-logo { left: 120px; top: 150px; height: 80px; }

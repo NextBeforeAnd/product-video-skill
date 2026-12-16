@@ -577,9 +577,10 @@ function writeClips(file: string, raw: Record<string, unknown>, chosen: Shot[], 
   if (layout === "lead") {
     const b = (raw.bumpers && typeof raw.bumpers === "object" ? raw.bumpers : {}) as Record<string, unknown>;
     raw.shots = [...(b.open ? ["brand-in"] : []), "intro", "clips", "outro", ...(b.close ? ["brand-out"] : [])];
+    raw.layout = "footage";
   }
   const backup = `${file}.footage-backup`;
   if (!existsSync(backup)) copyFileSync(file, backup);
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
-  notes.push(`wrote ${chosen.length} clip(s) into ${path.basename(file)}${layout === "lead" ? ' and set "shots" to opener, footage, closer' : ""} (the old file is ${path.basename(backup)})`);
+  notes.push(`wrote ${chosen.length} clip(s) into ${path.basename(file)}${layout === "lead" ? ' and set "shots" to opener, footage, closer with "layout": "footage"' : ""} (the old file is ${path.basename(backup)})`);
 }
