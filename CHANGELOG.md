@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `"layout": "footage"` for videos built on footage (an event recap, for example): the opener and
+  closer show `images.hero` full frame under a dark gradient with a large title, instead of the
+  product card with its circle, and clip scenes run as long as their footage (up to 8 s). `opm
+  footage --layout lead` sets it. Checked in all four formats (text fit, 9:16 safe area, contrast).
+
 ## 1.0.0
 
 Footage in: choose the shots from a folder of footage (for example AI-generated clips) and build the video around them.

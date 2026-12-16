@@ -313,6 +313,8 @@ opm make product.json
 - `--write` replaces `"clips"` in product.json with the chosen shots, each with `start` and `duration`, and a caption only when the model matched the shot to a selling point (the selling point's own words). The old file is kept once as `product.json.footage-backup`. `--layout lead` also sets `"shots"` to opener, footage and closer (with your bumpers when you have them); the default, `mix`, leaves the shots as they are.
 - Watch the chosen shots before you post: the checks find likely problems, not every one.
 
+**`"layout": "footage"`** (set by `--layout lead`, or by hand) is for videos built on footage, such as an event recap. The opener and closer show `images.hero` full frame under a dark gradient with a large title, instead of the product card with its circle, and each clip scene runs as long as its footage (up to 8 s) instead of 4.5 s. Use a frame of the footage or a full photo as `images.hero`: it is cropped to fill the frame, so a cut-out product photo does not suit it.
+
 ### Reviews, marks, comparison, before/after
 
 ```json
