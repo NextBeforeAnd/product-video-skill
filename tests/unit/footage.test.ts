@@ -188,3 +188,39 @@ test('layout "footage": clip scenes run their footage length; opener and closer 
   generateProject({ ...v.product!, layout: undefined }, { outDir: card, format: "portrait" });
   assert.match(readFileSync(path.join(card, "compositions", "01-intro.html"), "utf8"), /class="halo"/, "the product layout keeps its card");
 });
+
+test("footage: shake is jitter around the camera's average motion, so a steady pan is not shake", () => {
+  const trf = ["VID.STAB 1", "Frame 1 (List 2 [(LM 4 0 10 10 32 1 0),(LM 6 0 20 20 32 1 0)])", "Frame 2 (List 1 [(LM -3 2 10 10 32 1 0)])", "Frame 3 (List 0 [])"].join("\n");
+  assert.deepEqual(fx.parseTransforms(trf), [[5, 0], [-3, 2], [0, 0]]);
+  const pan = fx.jitter(Array.from({ length: 60 }, () => [5, 0] as [number, number]), 30);
+  assert.ok(Math.max(...pan) < 0.01);
+  const shaky = fx.jitter(Array.from({ length: 60 }, (_, i) => [i % 2 ? 12 : -12, 0] as [number, number]), 30);
+  assert.ok(shaky.slice(5, 55).every((j) => j > 8));
+});
+
+test("footage: the longest steady stretch of a shaky shot is kept", () => {
+  const fps = 30;
+  // 2 s steady, then 2 s of shake
+  const trace = { fps, jitter: Array.from({ length: 120 }, (_, i) => (i < 60 ? 0.3 : 9)) };
+  const r = fx.shakeOf(trace, 0, 4);
+  assert.ok(r.steady && r.steady[0] === 0 && r.steady[1] >= 1.7 && r.steady[1] <= 2.3, JSON.stringify(r));
+  const shaky = fx.shakeOf({ fps, jitter: Array(120).fill(9) }, 0, 4);
+  assert.equal(shaky.steady, undefined);
+  assert.ok(shaky.shake > 4);
+  const t = fx.techCheck([{ t: 0, blur: 3, y: 120, ydif: 2 }, { t: 2, blur: 3, y: 120, ydif: 2 }], 0, 4, shaky);
+  assert.ok(t.flags.some((f: string) => /shaky/.test(f)));
+  assert.ok(t.score < 0.6);
+});
+
+test("footage: a shaky clip is found from its picture", { skip: (!hasFfmpeg && "ffmpeg not installed") || (hasFfmpeg && !fx.hasVidstab() && "ffmpeg without vidstabdetect") }, () => {
+  const dir = tmp();
+  const enc = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast"];
+  const steady = path.join(dir, "steady.mp4");
+  const shaky = path.join(dir, "shaky.mp4");
+  ffmpeg(["-f", "lavfi", "-i", "testsrc2=s=800x500:d=3:r=30", "-vf", "crop=640:360:80:70", ...enc, steady]);
+  ffmpeg(["-f", "lavfi", "-i", "testsrc2=s=800x500:d=3:r=30", "-vf", "crop=640:360:'80+70*(random(1)-0.5)':'70+60*(random(2)-0.5)'", ...enc, shaky]);
+  const a = fx.shakeTrace(steady, dir)!;
+  const b = fx.shakeTrace(shaky, dir)!;
+  assert.ok(fx.shakeOf(a, 0, 3).shake < 1, JSON.stringify(fx.shakeOf(a, 0, 3)));
+  assert.ok(fx.shakeOf(b, 0, 3).shake > 4, JSON.stringify(fx.shakeOf(b, 0, 3)));
+});

@@ -73,15 +73,22 @@ export function wordTimes(placed: Placed[], lang: Language): Word[] {
     } catch {
       // not a WAV we can read: spread the words over the whole clip
     }
-    const parts = splitWords(p.text, lang);
-    const weight = (w: string) => textWidth(w.trim()) + 2 + (/[,，、;；:：،.。!！?？]\s*$/u.test(w) ? 4 : 0);
-    const sum = parts.reduce((s, w) => s + weight(w), 0) || 1;
-    let t = a;
-    for (const w of parts) {
-      const d = ((b - a) * weight(w)) / sum;
-      words.push({ text: w, start: +t.toFixed(3), end: +(t + d).toFixed(3) });
-      t += d;
-    }
+    words.push(...spreadWords(p.text, a, b, lang));
+  }
+  return words;
+}
+
+/** The words of a line spread over [a, b] by their length, with a little extra after commas. */
+export function spreadWords(text: string, a: number, b: number, lang: Language): Word[] {
+  const words: Word[] = [];
+  const parts = splitWords(text, lang);
+  const weight = (w: string) => textWidth(w.trim()) + 2 + (/[,，、;；:：،.。!！?？]\s*$/u.test(w) ? 4 : 0);
+  const sum = parts.reduce((s, w) => s + weight(w), 0) || 1;
+  let t = a;
+  for (const w of parts) {
+    const d = ((b - a) * weight(w)) / sum;
+    words.push({ text: w, start: +t.toFixed(3), end: +(t + d).toFixed(3) });
+    t += d;
   }
   return words;
 }
@@ -162,7 +169,7 @@ export function captionComposition(chunks: Chunk[], o: CaptionOptions, format: F
     });
     steps.push(`tl.set("#cap-${i}",{visibility:"hidden"},${c.end});`);
   });
-  const html = `<!-- Captions of the voiceover, word by word. Times are seconds from the start of the video. -->
+  const html = `<!-- Captions of the voiceover and of speech in the clips, word by word. Times are seconds from the start of the video. -->
 <template id="captions-template">
   <div data-composition-id="captions" data-width="${width}" data-height="${height}" data-duration="${duration}">
     <div class="opm-captions">

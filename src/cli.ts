@@ -54,7 +54,8 @@ Usage:
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
   opm doctor [--fix]
-  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
+  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | speech [sensevoice|whisper-base|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
+  opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-tiny|whisper-base|whisper-small] [--out DIR]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
   opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--model NAME] [--url URL] [--out DIR]
@@ -137,6 +138,8 @@ Render options: --quality draft|standard|high, --resolution 1080p|1440p|4k (4:5:
 Voiceover: "voiceover": true in product.json, or --voiceover on|off and --voice NAME. A local voice model
            (opm setup voice) or the system voice (macOS, Windows; espeak-ng on Linux) reads the copy;
            subtitles follow the voice and the music is turned down under it.
+Speech subtitles: "speech": true on a clip; what is said in it is read on this computer (opm setup speech),
+           shown as captions and put in the .srt/.vtt. Check the text: crowd noise can be misheard.
 Cut-outs: "cutout": true (photos without a plain background) or "all", or --cutout (opm setup cutout).
 --lang: languages from product.json "translations" (all = every one); one project per language.
 --versions: versions from product.json "versions" (default all: the product as written, "main", plus each).
@@ -932,12 +935,16 @@ async function main(argv: string[]) {
     }
     case "setup":
     case "voice":
+    case "speech":
     case "cutout": {
-      const { setupCommand, voiceCommand, cutoutCommand, CommandError } = await import("./addcmd.ts");
+      const { setupCommand, voiceCommand, cutoutCommand, speechCommand, CommandError } = await import("./addcmd.ts");
       try {
         if (cmd === "setup") await setupCommand(arg, positionals.slice(2), values, console.log);
         else if (cmd === "voice") voiceCommand(arg, positionals.slice(2), values, console.log);
-        else cutoutCommand(positionals.slice(1), values, console.log);
+        else if (cmd === "speech") {
+          await ensureFfmpeg();
+          speechCommand(positionals.slice(1), values, console.log);
+        } else cutoutCommand(positionals.slice(1), values, console.log);
       } catch (e) {
         if (e instanceof CommandError) fail(e.message);
         throw e;

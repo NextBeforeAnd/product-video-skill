@@ -1,4 +1,4 @@
-// Optional add-ons: the local AI models for voiceover and photo cut-outs, and the runtimes that run
+// Optional add-ons: the local AI models for voiceover, speech subtitles and photo cut-outs, and the runtimes that run
 // them. Nothing here is installed with the package: `opm setup` puts runtimes in
 // <OPM_HOME>/addons/node_modules and models in <OPM_HOME>/models (OPM_HOME defaults to ~/.opm), so
 // everything else works the same without them.
@@ -146,6 +146,57 @@ export const CUTOUT_MODELS: Record<string, CutoutModel> = {
 
 export const DEFAULT_CUTOUT_MODEL = "isnet";
 
+const ASR = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
+
+export interface SpeechModel {
+  id: string;
+  kind: "sensevoice" | "whisper";
+  url: string;
+  /** Folder name inside the archive. */
+  folder: string;
+  /** Languages it is good at; undefined means the 99 Whisper languages. */
+  languages?: Language[];
+  size: string;
+  license: string;
+  note: string;
+}
+
+/** Speech recognition models for `opm setup speech NAME` (sherpa-onnx builds, from GitHub), run with the voice runtime. */
+export const SPEECH_MODELS: Record<string, SpeechModel> = {
+  sensevoice: {
+    id: "sensevoice",
+    kind: "sensevoice",
+    url: `${ASR}/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2`,
+    folder: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09",
+    languages: ["zh-CN", "en", "ja", "ko"],
+    size: "166 MB",
+    license: "FunASR model license (SenseVoice), see README in the model folder",
+    note: "SenseVoice small (int8): Mandarin, English, Japanese, Korean, Cantonese; fast, with punctuation",
+  },
+  ...Object.fromEntries(
+    (
+      [
+        ["whisper-tiny", "116 MB", "Whisper tiny: 99 languages, fastest, rough"],
+        ["whisper-base", "208 MB", "Whisper base: 99 languages"],
+        ["whisper-small", "639 MB", "Whisper small: 99 languages, most accurate here, slowest"],
+      ] as const
+    ).map(([id, size, note]) => [
+      id,
+      { id, kind: "whisper", url: `${ASR}/sherpa-onnx-${id}.tar.bz2`, folder: `sherpa-onnx-${id}`, size, license: "MIT (OpenAI Whisper)", note } satisfies SpeechModel,
+    ]),
+  ),
+};
+
+/** Voice activity detection: finds where people speak before the recognizer reads it. */
+export const VAD_MODEL = { file: "silero_vad.onnx", url: `${ASR}/silero_vad.onnx`, size: "0.6 MB", license: "MIT (Silero VAD)" };
+
+/** The speech model used for a language when the product does not name one: the first installed that knows it. */
+export function speechModelFor(lang: Language, want?: string): string | undefined {
+  if (want) return speechModelDir(want) ? want : undefined;
+  const order = ["sensevoice", "whisper-small", "whisper-base", "whisper-tiny"];
+  return order.find((id) => speechModelDir(id) && (!SPEECH_MODELS[id]!.languages || SPEECH_MODELS[id]!.languages!.includes(lang)));
+}
+
 /** Folder of an installed runtime package, or undefined. Looks in the add-ons folder, then next to this package. */
 export function runtimePath(id: RuntimeId): string | undefined {
   const pkg = RUNTIMES[id].pkg;
@@ -166,6 +217,22 @@ export function voiceModelDir(id: string): string | undefined {
   if (!m) return undefined;
   const dir = path.join(modelsDir(), "voice", m.folder);
   return existsSync(dir) ? dir : undefined;
+}
+
+export function speechModelDir(id: string): string | undefined {
+  const m = SPEECH_MODELS[id];
+  if (!m) return undefined;
+  const dir = path.join(modelsDir(), "speech", m.folder);
+  return existsSync(dir) ? dir : undefined;
+}
+
+export function vadFile(): string | undefined {
+  const f = path.join(modelsDir(), "speech", VAD_MODEL.file);
+  return existsSync(f) ? f : undefined;
+}
+
+export function installedSpeechModels(): string[] {
+  return Object.keys(SPEECH_MODELS).filter((id) => speechModelDir(id));
 }
 
 export function cutoutModelFile(id: string): string | undefined {
@@ -248,7 +315,27 @@ export async function installVoiceModel(id: string, log: (s: string) => void, fr
     log(`✓ voice model ${id} already installed (${have})`);
     return have;
   }
-  const root = path.join(modelsDir(), "voice");
+  return installArchive({ ...m, kind: "voice" }, path.join(modelsDir(), "voice"), log, from);
+}
+
+/** Install a speech recognition model, and the voice activity model it needs (`from` as for voices). */
+export async function installSpeechModel(id: string, log: (s: string) => void, from?: string): Promise<string> {
+  const m = SPEECH_MODELS[id];
+  if (!m) throw new AddonError(`unknown speech model "${id}". Available: ${Object.keys(SPEECH_MODELS).join(", ")}`);
+  const root = path.join(modelsDir(), "speech");
+  if (!vadFile()) {
+    log(`downloading voice activity model (${VAD_MODEL.size}) from ${VAD_MODEL.url}`);
+    await download(VAD_MODEL.url, path.join(root, VAD_MODEL.file), log);
+  }
+  const have = speechModelDir(id);
+  if (have) {
+    log(`✓ speech model ${id} already installed (${have})`);
+    return have;
+  }
+  return installArchive({ ...m, kind: "speech" }, root, log, from);
+}
+
+async function installArchive(m: { id: string; kind: string; url: string; folder: string; size: string }, root: string, log: (s: string) => void, from?: string): Promise<string> {
   const dest = path.join(root, m.folder);
   if (from && statSync(from).isDirectory()) {
     cpSync(from, dest, { recursive: true });
@@ -266,7 +353,7 @@ export async function installVoiceModel(id: string, log: (s: string) => void, fr
     rmSync(tmp, { recursive: true, force: true });
     if (!from) rmSync(archive, { force: true });
   }
-  log(`✓ voice model ${id} installed in ${dest}`);
+  log(`✓ ${m.kind} model ${m.id} installed in ${dest}`);
   return dest;
 }
 
@@ -298,6 +385,9 @@ export function addonStatus(): string[] {
   }
   for (const [id, m] of Object.entries(VOICE_MODELS)) {
     lines.push(`${voiceModelDir(id) ? "✓" : "–"} voice ${id.padEnd(9)} ${Object.keys(m.speakers).join(", ").padEnd(12)} ${m.size.padStart(7)}  ${m.note}`);
+  }
+  for (const [id, m] of Object.entries(SPEECH_MODELS)) {
+    lines.push(`${speechModelDir(id) ? "✓" : "–"} speech ${id.padEnd(13)} ${m.size.padStart(7)}  ${m.note}`);
   }
   for (const [id, m] of Object.entries(CUTOUT_MODELS)) {
     lines.push(`${cutoutModelFile(id) ? "✓" : "–"} cutout ${id.padEnd(8)} ${m.bytes.padStart(7)}  ${m.note}`);

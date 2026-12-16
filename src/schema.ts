@@ -199,6 +199,8 @@ export interface Clip extends ResolvedImage {
   caption?: string;
   /** Keep the clip's own sound (otherwise muted). */
   sound: boolean;
+  /** Subtitles of what is said in the clip, read from its sound on this machine (speech.ts). */
+  speech?: boolean;
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
   /** Pixel size of the source video, when ffprobe could read it. */
@@ -1261,8 +1263,8 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
   list(ctx, raw.clips, "clips", LIMITS.clips, '{"src": "assets/clip.mp4"} objects').forEach((item, i) => {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
-    if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "framing"]);
+    if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "framing"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1278,6 +1280,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const start = num("start") ?? 0;
     const want = num("duration");
     if (o.sound !== undefined && typeof o.sound !== "boolean") ctx.err(`${p}.sound`, "must be true or false");
+    if (o.speech !== undefined && typeof o.speech !== "boolean") ctx.err(`${p}.speech`, "must be true or false (subtitles of what is said in the clip)");
     const framing = parseFraming(ctx, o.framing, `${p}.framing`);
     if (!file) return;
     const info = probeMedia(file.absPath);
@@ -1294,6 +1297,10 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     if (sound && !info.audio) ctx.warn(`${p}.sound`, `"${file.input}" has no sound track; it plays silent`);
     const clip: Clip = { ...file, start, length: Math.round(length * 100) / 100, sound: sound && info.audio };
     if (caption) clip.caption = caption;
+    if (o.speech === true) {
+      if (info.audio) clip.speech = true;
+      else ctx.warn(`${p}.speech`, `"${file.input}" has no sound track; no speech subtitles`);
+    }
     if (framing) clip.framing = framing;
     if (info.width) clip.width = info.width;
     if (info.height) clip.height = info.height;

@@ -30,6 +30,14 @@ export interface TechCheck {
   motion: number;
   /** Largest change between two samples, for sudden jumps and flashes. */
   jump: number;
+  /**
+   * Camera shake: median jitter of the picture against its own smoothed path, in pixels of a
+   * 480 px wide frame per 1/30 s (a steady pan is about 0.5, a hand-held phone 1-2, a badly shaking
+   * camera 8 or more). Absent when FFmpeg has no vidstabdetect.
+   */
+  shake?: number;
+  /** The longest steady part of a shaky shot [start, end] in seconds of the file, when there is one. */
+  steady?: [number, number];
   flags: string[];
   /** 0-1, 1 is clean. */
   score: number;
@@ -157,7 +165,7 @@ const median = (xs: number[]) => {
 };
 
 /** The picture checks of one shot from the samples inside it. */
-export function techCheck(samples: Sample[], start: number, end: number): TechCheck {
+export function techCheck(samples: Sample[], start: number, end: number, sh?: { shake: number; steady?: [number, number] }): TechCheck {
   const inside = samples.filter((s) => s.t >= start + EDGE && s.t <= end - EDGE);
   const use = inside.length ? inside : samples.filter((s) => s.t >= start && s.t <= end);
   const blur = mean(use.map((s) => s.blur).filter(Number.isFinite));
@@ -190,8 +198,136 @@ export function techCheck(samples: Sample[], start: number, end: number): TechCh
     flags.push("sudden jump or flash");
     score -= 0.3;
   }
+  let shake: number | undefined;
+  let steady: [number, number] | undefined;
+  if (sh) {
+    shake = sh.shake;
+    if (sh.shake > SHAKY) {
+      if (sh.steady) {
+        steady = sh.steady;
+        flags.push(`shaky; steady ${sh.steady[0].toFixed(1)}-${sh.steady[1].toFixed(1)} s kept`);
+        score -= 0.1;
+      } else {
+        flags.push("shaky camera");
+        score -= 0.45;
+      }
+    } else if (sh.steady && sh.steady[1] - sh.steady[0] < end - start - 1) {
+      // steady overall, but a shaky stretch: keep the steady part when it is long enough
+      steady = sh.steady;
+      flags.push(`shaky stretch; steady ${sh.steady[0].toFixed(1)}-${sh.steady[1].toFixed(1)} s kept`);
+    }
+  }
   const r = (n: number) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : 0);
-  return { blur: r(blur), brightness: r(brightness), motion: r(motion), jump: r(jump), flags, score: r(Math.max(0, score)) };
+  return { blur: r(blur), brightness: r(brightness), motion: r(motion), jump: r(jump), ...(shake !== undefined ? { shake } : {}), ...(steady ? { steady } : {}), flags, score: r(Math.max(0, score)) };
+}
+
+// --- camera shake ----------------------------------------------------------------------------------
+
+/** Jitter above this (see TechCheck.shake) is a shaky camera; below STEADY it is steady enough to use. */
+export const SHAKY = 4;
+export const STEADY = 2.5;
+
+let vidstab: boolean | undefined;
+/** Whether this FFmpeg has vidstabdetect (static builds and most packages do). */
+export function hasVidstab(): boolean {
+  if (vidstab === undefined) {
+    const r = spawnSync("ffmpeg", ["-hide_banner", "-filters"], { encoding: "utf8" });
+    vidstab = r.status === 0 && /\bvidstabdetect\b/.test(r.stdout ?? "");
+  }
+  return vidstab;
+}
+
+/** Per-frame global motion [dx, dy] from a vidstabdetect result file (median of its local motions). */
+export function parseTransforms(text: string): [number, number][] {
+  const med = (xs: number[]) => {
+    const s = [...xs].sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+  };
+  const out: [number, number][] = [];
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("Frame ")) continue;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const m of line.matchAll(/\(LM (-?\d+) (-?\d+) /g)) {
+      xs.push(Number(m[1]));
+      ys.push(Number(m[2]));
+    }
+    out.push(xs.length ? [med(xs), med(ys)] : [0, 0]);
+  }
+  return out;
+}
+
+/**
+ * Jitter per frame: how far each frame's motion is from the average motion around it (a quarter
+ * second each way at 30 fps), so steady pans and zooms count as steady and only shake remains.
+ * Scaled to 30 fps.
+ */
+export function jitter(motion: [number, number][], fps: number): number[] {
+  const w = Math.max(2, Math.round(fps / 8));
+  const scale = fps / 30;
+  return motion.map((d, i) => {
+    const lo = Math.max(0, i - w);
+    const hi = Math.min(motion.length, i + w + 1);
+    let mx = 0;
+    let my = 0;
+    for (let k = lo; k < hi; k++) {
+      mx += motion[k]![0];
+      my += motion[k]![1];
+    }
+    mx /= hi - lo;
+    my /= hi - lo;
+    return Math.hypot(d[0] - mx, d[1] - my) * scale;
+  });
+}
+
+/** Jitter per frame of a whole file (one pass at 480 px wide), or undefined without vidstabdetect. */
+export function shakeTrace(file: string, tmpDir: string): { fps: number; jitter: number[] } | undefined {
+  if (!hasVidstab()) return undefined;
+  // a plain file name in the working folder: a drive letter's colon would break the filter options
+  const name = `shake-${Math.random().toString(36).slice(2)}.trf`;
+  const trf = path.join(tmpDir, name);
+  const r = spawnSync("ffmpeg", ["-hide_banner", "-nostats", "-v", "error", "-y", "-i", path.resolve(file), "-map", "0:v:0", "-vf", `scale=480:-2,vidstabdetect=result=${name}:shakiness=5`, "-an", "-f", "null", "-"], { encoding: "utf8", cwd: tmpDir });
+  if (r.status !== 0 || !existsSync(trf)) return undefined;
+  const motion = parseTransforms(readFileSync(trf, "utf8"));
+  rmSync(trf, { force: true });
+  const p = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", file], { encoding: "utf8" });
+  const [n, d] = String(p.stdout ?? "30/1").trim().split("/").map(Number);
+  const fps = d ? n! / d : n || 30;
+  return { fps: Number.isFinite(fps) && fps > 0 ? fps : 30, jitter: jitter(motion, Number.isFinite(fps) && fps > 0 ? fps : 30) };
+}
+
+/** Median jitter of [start, end], and the longest part of at least MIN_SHOT whose half-second average stays under STEADY. */
+export function shakeOf(trace: { fps: number; jitter: number[] }, start: number, end: number): { shake: number; steady?: [number, number] } {
+  const i0 = Math.max(0, Math.floor(start * trace.fps));
+  const i1 = Math.min(trace.jitter.length, Math.ceil(end * trace.fps));
+  const js = trace.jitter.slice(i0, i1);
+  if (!js.length) return { shake: 0 };
+  const sorted = [...js].sort((a, b) => a - b);
+  const shake = sorted[sorted.length >> 1]!;
+  // half-second rolling average
+  const w = Math.max(1, Math.round(trace.fps / 4));
+  const roll = js.map((_, i) => {
+    const lo = Math.max(0, i - w);
+    const hi = Math.min(js.length, i + w + 1);
+    let s = 0;
+    for (let k = lo; k < hi; k++) s += js[k]!;
+    return s / (hi - lo);
+  });
+  let best: [number, number] | undefined;
+  let runStart = -1;
+  for (let i = 0; i <= roll.length; i++) {
+    const ok = i < roll.length && roll[i]! < STEADY;
+    if (ok && runStart < 0) runStart = i;
+    if (!ok && runStart >= 0) {
+      const a = (i0 + runStart) / trace.fps;
+      const b = (i0 + i) / trace.fps;
+      if (b - a >= MIN_SHOT && (!best || b - a > best[1] - best[0])) best = [a, b];
+      runStart = -1;
+    }
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { shake: r2(shake), ...(best ? { steady: [r2(best[0]), r2(best[1])] as [number, number] } : {}) };
 }
 
 function extractFrame(file: string, t: number, out: string): boolean {
@@ -342,6 +478,14 @@ export function rankShot(s: Pick<Shot, "start" | "end" | "tech" | "ai">): { scor
     a = Math.max(a, s.start + s.ai.keepFrom * len);
     b = Math.min(b, s.start + s.ai.keepTo * len);
   }
+  if (s.tech.steady) {
+    const [sa, sb] = s.tech.steady;
+    // the steady part, unless it leaves too little of what the model wants kept
+    if (Math.min(b, sb) - Math.max(a, sa) >= MIN_SHOT) {
+      a = Math.max(a, sa);
+      b = Math.min(b, sb);
+    }
+  }
   if (b - a > MAX_SHOT) {
     // the middle of the good part
     const mid = (a + b) / 2;
@@ -467,6 +611,8 @@ export async function reviewFootage(folder: string, o: FootageOptions = {}): Pro
     }
     const ranges = splitShots(info.duration, detectCuts(abs));
     const samples = sampleFile(abs);
+    const trace = shakeTrace(abs, framesDir);
+    if (!trace && !notes.some((n) => n.startsWith("shake"))) notes.push("shake check skipped: this FFmpeg has no vidstabdetect (opm setup ffmpeg installs one that has)");
     report.files.push({ source: name, duration: Math.round(info.duration * 100) / 100, shots: ranges.length });
     ranges.forEach(([a, b], k) => {
       const id = `${path.basename(name, path.extname(name))}#${k + 1}`;
@@ -483,7 +629,7 @@ export async function reviewFootage(folder: string, o: FootageOptions = {}): Pro
         end: Math.round(b * 100) / 100,
         ...(info.width ? { width: info.width } : {}),
         ...(info.height ? { height: info.height } : {}),
-        tech: techCheck(samples, a, b),
+        tech: techCheck(samples, a, b, trace ? shakeOf(trace, a, b) : undefined),
         frames,
         score: 0,
         keep: { start: a, length: b - a },
@@ -549,7 +695,7 @@ function reportMarkdown(r: FootageReport, ctx: ProductContext): string {
     const ai = s.ai ? `${s.ai.quality}/10, product ${s.ai.product.toFixed(1)}${s.ai.feature !== null ? `, point ${s.ai.feature + 1}` : ""}${s.ai.defects.length ? `; ${s.ai.defects.join("; ")}` : ""}<br>${s.ai.description}` : "-";
     const pick = r.chosen.indexOf(s.id);
     const use = pick >= 0 ? `**clip ${pick + 1}**: ${s.keep.start.toFixed(1)}-${(s.keep.start + s.keep.length).toFixed(1)} s` : s.rejected ?? "not needed";
-    lines.push(`| ${i + 1} | ${s.id} | ${s.start.toFixed(1)}-${s.end.toFixed(1)} s | ${s.tech.flags.join(", ") || "ok"} (soft ${s.tech.blur}, light ${Math.round(s.tech.brightness)}, motion ${s.tech.motion}) | ${ai.replace(/\|/g, "/")} | ${s.score.toFixed(2)} | ${use} |`);
+    lines.push(`| ${i + 1} | ${s.id} | ${s.start.toFixed(1)}-${s.end.toFixed(1)} s | ${s.tech.flags.join(", ") || "ok"} (soft ${s.tech.blur}, light ${Math.round(s.tech.brightness)}, motion ${s.tech.motion}${s.tech.shake !== undefined ? `, shake ${s.tech.shake}` : ""}) | ${ai.replace(/\|/g, "/")} | ${s.score.toFixed(2)} | ${use} |`);
   });
   if (ctx.features.length) {
     lines.push("", "## Selling points", "");

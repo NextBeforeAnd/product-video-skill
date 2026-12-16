@@ -444,6 +444,11 @@
                 "type": "boolean",
                 "default": false
               },
+              "speech": {
+                "type": "boolean",
+                "default": false,
+                "description": "Subtitles of what is said in the clip, read from its sound on this machine (needs \"opm setup speech\")"
+              },
               "framing": {
                 "description": "How the clip is cropped when its shape differs from the video's: \"auto\" follows the product, \"center\" keeps the middle, {x, y} keeps that point (0-1 of the frame) in view.",
                 "default": "auto",
