@@ -9,8 +9,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const tr = await import("../../src/translate.ts");
 
 test("agents: Claude Code and Codex load the same skill; every agent file points to AGENTS.md", () => {
-  const claude = readFileSync(path.join(root, ".claude/skills/product-video/SKILL.md"), "utf8");
-  const codex = readFileSync(path.join(root, ".agents/skills/product-video/SKILL.md"), "utf8");
+  // Windows checkouts may turn line ends into CRLF
+  const read = (f: string) => readFileSync(path.join(root, f), "utf8").replace(/\r\n/g, "\n");
+  const claude = read(".claude/skills/product-video/SKILL.md");
+  const codex = read(".agents/skills/product-video/SKILL.md");
   assert.equal(codex, claude, "copy .claude/skills/product-video/SKILL.md to .agents/skills/product-video/SKILL.md");
   assert.match(claude, /^---\nname: product-video\ndescription: .+\n---\n/);
   for (const f of ["CLAUDE.md", "GEMINI.md"]) assert.match(readFileSync(path.join(root, f), "utf8"), /@AGENTS\.md/, f);
