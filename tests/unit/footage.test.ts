@@ -14,6 +14,8 @@ const fx = await import("../../src/footage.ts");
 const { validateProduct } = await import("../../src/schema.ts");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+const needsFfmpeg = { skip: !hasFfmpeg && "ffmpeg not installed" };
 const tmp = () => mkdtempSync(path.join(tmpdir(), "opm-footage-"));
 const cli = path.join(root, "dist/cli.js");
 
@@ -78,7 +80,7 @@ test("footage: one shot per selling point first, in their order, at most two fro
   assert.deepEqual(chosen, ["c", "d", "f", "a"]);
 });
 
-test("footage: picture checks find soft and dark shots, and --engine none chooses from the clean ones and writes clips", async () => {
+test("footage: picture checks find soft and dark shots, and --engine none chooses from the clean ones and writes clips", needsFfmpeg, async () => {
   const s = setup();
   const r = await fx.reviewFootage(s.footage, { product: s.product, engine: "none", write: true, layout: "lead", log: () => {} });
   const ids = r.shots.map((x) => x.id);
@@ -104,7 +106,7 @@ test("footage: picture checks find soft and dark shots, and --engine none choose
   assert.equal(v.product!.clips.length, r.chosen.length);
 });
 
-test("footage: a vision model on an OpenAI-compatible server gets three frames per shot; its matches become captions", async () => {
+test("footage: a vision model on an OpenAI-compatible server gets three frames per shot; its matches become captions", needsFfmpeg, async () => {
   const s = setup();
   let calls = 0;
   let images = 0;
@@ -143,7 +145,7 @@ test("footage: a vision model on an OpenAI-compatible server gets three frames p
   }
 });
 
-test("footage: the CLI refuses --write without a product and runs with --engine none", () => {
+test("footage: the CLI refuses --write without a product and runs with --engine none", needsFfmpeg, () => {
   const s = setup();
   const bad = spawnSync(process.execPath, [cli, "footage", s.footage, "--write"], { encoding: "utf8" });
   assert.equal(bad.status, 1);
