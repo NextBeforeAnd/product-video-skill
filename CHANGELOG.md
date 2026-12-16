@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- More AI agents: the skill is also in `.agents/skills/product-video/` (where Codex looks for
+  skills; a test keeps the copies the same), `CLAUDE.md` and `GEMINI.md` point to `AGENTS.md`, and
+  the README shows the MCP setup for Codex (`codex mcp add`, `config.toml`) and other MCP clients.
+- More model providers for `opm translate` and `opm footage`: `--engine doubao` (Volcengine Ark,
+  `ARK_API_KEY`), `grok` (xAI, `XAI_API_KEY`), `gemini` (`GEMINI_API_KEY`) and `qwen` (Alibaba
+  Cloud Model Studio, `DASHSCOPE_API_KEY`), each with its endpoint and a default model, as well as
+  `anthropic` and any OpenAI-compatible endpoint. Also on the MCP tools. An OpenAI key is never
+  sent to another provider.
+
 ## 1.0.0
 
 Footage in: choose the shots from a folder of footage (for example AI-generated clips) and build the video around them.

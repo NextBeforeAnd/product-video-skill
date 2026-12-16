@@ -57,8 +57,8 @@ Usage:
   opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
-  opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--max 6] [--engine anthropic|openai|none] [--model NAME] [--url URL] [--out DIR]
-  opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai] [--url URL] [--force] [--dry-run]
+  opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--model NAME] [--url URL] [--out DIR]
+  opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
   opm qc <video.mp4>... [--preset NAME] [--json]
@@ -111,6 +111,9 @@ Commands:
              marked "machineTranslated" until a person has checked it. Claude by default
              (ant auth login or ANTHROPIC_API_KEY), or any OpenAI-compatible endpoint (--url,
              key in OPM_LLM_API_KEY or OPENAI_API_KEY). Numbers are checked against the original.
+Model engines (translate, footage): anthropic (Claude, default), openai (--url and --model for any
+             OpenAI-compatible endpoint), doubao (ARK_API_KEY), grok (XAI_API_KEY), gemini
+             (GEMINI_API_KEY), qwen (DASHSCOPE_API_KEY); --model picks another model of the provider.
   shots      List the shots, and which ones a product.json can fill.
   init       Write a starter product.json to fill in (default ./product.json).
   qc         Check rendered videos: black or frozen picture, a flat first frame, loudness and peaks,

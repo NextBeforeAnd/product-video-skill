@@ -307,7 +307,7 @@ opm make product.json
 
 - Every video file in the folder is split into shots at its hard cuts (FFmpeg scene detection); pieces shorter than 1.5 s are left out.
 - Each shot's picture is checked: soft, dark, washed out, a still picture, and sudden jumps or flashes. Badly soft or badly lit shots are set aside.
-- A vision model looks at three still frames of each shot (start, middle, end) with the product's name and selling points: what it shows, how clearly the product is in it, which selling point it fits, a 1-10 rating for a product ad, visible flaws (warped hands or fingers, objects that melt or change shape, garbled text, flicker) and the part worth keeping. Shots with such flaws, rated under 5, or without the product are set aside. Claude by default (`ant auth login` or `ANTHROPIC_API_KEY`), or any OpenAI-compatible vision model with `--engine openai --url ... --model ...` (key in `OPM_LLM_API_KEY` or `OPENAI_API_KEY`). Only the still frames are sent, never the video files. `--engine none` sends nothing and ranks on the picture checks alone, which cannot see warped hands or garbled text.
+- A vision model looks at three still frames of each shot (start, middle, end) with the product's name and selling points: what it shows, how clearly the product is in it, which selling point it fits, a 1-10 rating for a product ad, visible flaws (warped hands or fingers, objects that melt or change shape, garbled text, flicker) and the part worth keeping. Shots with such flaws, rated under 5, or without the product are set aside. Claude by default (`ant auth login` or `ANTHROPIC_API_KEY`); `--engine doubao`, `grok`, `gemini` or `qwen` for those providers, or any OpenAI-compatible vision model with `--engine openai --url ... --model ...` (see [Model providers](#model-providers-claude-openai-doubao-grok-gemini-qwen)). Only the still frames are sent, never the video files. `--engine none` sends nothing and ranks on the picture checks alone, which cannot see warped hands or garbled text.
 - The best shot for each selling point comes first, in the order of the selling points, then the best of the rest, at most two from one file and `--max` in all (default 6, at most 8). Each keeps only its good part (no more than 8 s), with the first and last 0.2 s trimmed.
 - `<folder>/opm-footage/` gets `footage-report.md` (every shot, its checks, the model's notes, why it was or was not chosen), `footage-report.json` and `footage-sheet.jpg` (the middle frame of each shot).
 - `--write` replaces `"clips"` in product.json with the chosen shots, each with `start` and `duration`, and a caption only when the model matched the shot to a selling point (the selling point's own words). The old file is kept once as `product.json.footage-backup`. `--layout lead` also sets `"shots"` to opener, footage and closer (with your bumpers when you have them); the default, `mix`, leaves the shots as they are.
@@ -731,9 +731,35 @@ npx hyperframes@0.10.33 render -o ../landscape.mp4
 node dist/cli.js render opm-out/tidewren-bottle/landscape
 ```
 
-## Using it from Claude Code or Codex
+## Model providers (Claude, OpenAI, Doubao, Grok, Gemini, Qwen)
 
-An agent can read your product material, fill in `product.json`, choose shots and run the CLI. The repository includes a Claude Code skill (`.claude/skills/product-video/SKILL.md`, loaded automatically when Claude Code runs in this folder) and an `AGENTS.md` for Codex and other agents. See [docs/agents.md](docs/agents.md) for the rules and ready-to-paste prompts. Short version:
+Only `opm translate` and the model review of `opm footage` call a language model; everything else runs on your computer. Pick the model with `--engine` (also `engine` on the MCP tools). The key is read from the environment only, never from `product.json`:
+
+| `--engine` | Provider | Key | Default model |
+|---|---|---|---|
+| `anthropic` (default) | Claude | `ant auth login` or `ANTHROPIC_API_KEY` | `claude-opus-5-5` |
+| `openai` | OpenAI, or any OpenAI-compatible endpoint with `--url` | `OPM_LLM_API_KEY` or `OPENAI_API_KEY` | none: pass `--model` |
+| `doubao` | Doubao (豆包), Volcengine Ark | `ARK_API_KEY` | `doubao-seed-2-2-turbo-261215` |
+| `grok` | Grok, xAI | `XAI_API_KEY` | `grok-4.7` |
+| `gemini` | Gemini, Google | `GEMINI_API_KEY` | `gemini-3.8-flash` |
+| `qwen` | Qwen (通义千问), Alibaba Cloud Model Studio | `DASHSCOPE_API_KEY` | `qwen-vl-max` |
+
+```sh
+ARK_API_KEY=... opm footage footage/ --product product.json --engine doubao --write
+XAI_API_KEY=... opm translate product.json --to es --engine grok
+DASHSCOPE_API_KEY=... opm footage footage/ --engine qwen --model qwen-vl-plus
+```
+
+The default models are the ones each provider's documentation showed in December 2026. Providers rename models often, and some accounts must enable a model first, so pass `--model` with a model your account has; `opm footage` needs one that accepts images. `--url` points a provider at another region or a proxy. Any other OpenAI-compatible service (DeepSeek, Moonshot, Zhipu, a model on your own computer with Ollama or LM Studio) works with `--engine openai --url ... --model ...`. `OPM_LLM_ENGINE`, `OPM_LLM_MODEL` and `OPM_LLM_URL` set the defaults for every run.
+
+## Using it from AI agents (Claude Code, Codex and others)
+
+An agent can read your product material, fill in `product.json`, choose shots and run the CLI. Every agent gets the same instructions:
+
+- **Claude Code** loads the skill `.claude/skills/product-video/SKILL.md` and reads `CLAUDE.md`.
+- **Codex** reads `AGENTS.md` and loads the same skill from `.agents/skills/product-video/SKILL.md`, the folder Codex scans for skills (a copy; a unit test keeps the two the same).
+- **Other agents** that run shell commands (Cursor, Gemini CLI, Trae, Windsurf, Aider and the like) read `AGENTS.md`, or `GEMINI.md` for Gemini CLI; it points them to the same steps. If a tool reads neither, tell it: "Read AGENTS.md first".
+- **Doubao, Grok and other models** drive the tool through whichever agent runs on them, or through MCP below; for the steps that call a model directly, see [Model providers](#model-providers-claude-openai-doubao-grok-gemini-qwen). See [docs/agents.md](docs/agents.md) for the rules and ready-to-paste prompts. Short version:
 
 ```text
 claude "Read docs/agents.md. Make input/product.json from the photos and spec sheet in input/,
@@ -766,7 +792,15 @@ Add it to an app that reads an `mcpServers` JSON config (for example Claude Desk
 }
 ```
 
-On Windows, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]` if the app cannot start `npx` directly. In Claude Code: `claude mcp add product-video -- npx -y product-video-skill mcp`.
+On Windows, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]` if the app cannot start `npx` directly. In Claude Code: `claude mcp add product-video -- npx -y product-video-skill mcp`. In Codex: `codex mcp add product-video -- npx -y product-video-skill mcp`, or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.product-video]
+command = "npx"
+args = ["-y", "product-video-skill", "mcp"]
+```
+
+Other MCP clients (Cursor, Gemini CLI, Trae, Cherry Studio and others) take the same command and arguments in their own MCP settings: command `npx`, arguments `-y product-video-skill mcp`, transport stdio.
 
 From a clone instead of npm, use the absolute path of `dist/cli.js`:
 

@@ -308,7 +308,7 @@ opm make product.json
 
 - 文件夹里每个视频按硬切点（FFmpeg 场景检测）拆成镜头；不到 1.5 秒的片段不用。
 - 每个镜头检查画面：发虚、过暗、过曝、画面不动、突然跳变或闪烁。严重发虚或曝光不对的镜头直接排除。
-- 视觉模型结合产品名称和卖点，看每个镜头的三张静帧（开头、中间、结尾）：画面内容、产品是否清楚、对应哪个卖点、作为产品广告的 1-10 分、看得见的瑕疵（手和手指变形、物体融化或变形、乱码文字、闪烁）以及值得保留的部分。有这类瑕疵、低于 5 分或看不到产品的镜头会被排除。默认用 Claude（`ant auth login` 或 `ANTHROPIC_API_KEY`），也可以用 `--engine openai --url ... --model ...` 接任何 OpenAI 兼容的视觉模型（密钥放在 `OPM_LLM_API_KEY` 或 `OPENAI_API_KEY`）。只发送静帧，不发送视频文件。`--engine none` 什么都不发送，只按画面检查排序，看不出手部变形或乱码。
+- 视觉模型结合产品名称和卖点，看每个镜头的三张静帧（开头、中间、结尾）：画面内容、产品是否清楚、对应哪个卖点、作为产品广告的 1-10 分、看得见的瑕疵（手和手指变形、物体融化或变形、乱码文字、闪烁）以及值得保留的部分。有这类瑕疵、低于 5 分或看不到产品的镜头会被排除。默认用 Claude（`ant auth login` 或 `ANTHROPIC_API_KEY`），`--engine doubao`、`grok`、`gemini`、`qwen` 分别使用对应服务商，也可以用 `--engine openai --url ... --model ...` 接任何 OpenAI 兼容的视觉模型（见[模型服务商](#模型服务商claudeopenai豆包grokgemini通义千问)）。只发送静帧，不发送视频文件。`--engine none` 什么都不发送，只按画面检查排序，看不出手部变形或乱码。
 - 先按卖点顺序为每个卖点选最好的镜头，再从剩下的里按分数补，同一个文件最多两段，总数不超过 `--max`（默认 6，最多 8）。每段只保留好的部分（最长 8 秒），并去掉首尾各 0.2 秒。
 - `<文件夹>/opm-footage/` 里有 `footage-report.md`（每个镜头的检查结果、模型意见、选或没选的原因）、`footage-report.json` 和 `footage-sheet.jpg`（每个镜头的中间帧）。
 - `--write` 用选中的镜头替换 product.json 里的 `"clips"`，每段带 `start` 和 `duration`；只有模型把镜头对应到某个卖点时才加字幕，用的是卖点原文。旧文件只备份一次，存为 `product.json.footage-backup`。`--layout lead` 还会把 `"shots"` 设为片头、素材、片尾（有片头片尾动画时一并保留）；默认的 `mix` 不改镜头顺序。
@@ -732,9 +732,35 @@ npx hyperframes@0.10.33 render -o ../landscape.mp4
 node dist/cli.js render opm-out/tidewren-bottle/landscape
 ```
 
-## 在 Claude Code 或 Codex 里使用
+## 模型服务商（Claude、OpenAI、豆包、Grok、Gemini、通义千问）
 
-Agent 可以读取你的产品资料，填写 `product.json`，挑选镜头并运行 CLI。仓库里带了一个 Claude Code skill（`.claude/skills/product-video/SKILL.md`，在本目录运行 Claude Code 时自动加载），以及给 Codex 等 Agent 用的 `AGENTS.md`。给 Agent 的规则和可直接粘贴的提示词见 [docs/agents.md](docs/agents.md)。简短示例：
+只有 `opm translate` 和 `opm footage` 的模型审片会调用大模型，其他功能都在本机运行。用 `--engine` 选择模型（MCP 工具里是 `engine` 参数）。密钥只从环境变量读取，不要写进 `product.json`：
+
+| `--engine` | 服务商 | 密钥 | 默认模型 |
+|---|---|---|---|
+| `anthropic`（默认） | Claude | `ant auth login` 或 `ANTHROPIC_API_KEY` | `claude-opus-5-5` |
+| `openai` | OpenAI，或用 `--url` 指定任何 OpenAI 兼容接口 | `OPM_LLM_API_KEY` 或 `OPENAI_API_KEY` | 无，需要 `--model` |
+| `doubao` | 豆包（火山方舟） | `ARK_API_KEY` | `doubao-seed-2-2-turbo-261215` |
+| `grok` | Grok（xAI） | `XAI_API_KEY` | `grok-4.7` |
+| `gemini` | Gemini（Google） | `GEMINI_API_KEY` | `gemini-3.8-flash` |
+| `qwen` | 通义千问（阿里云百炼） | `DASHSCOPE_API_KEY` | `qwen-vl-max` |
+
+```sh
+ARK_API_KEY=... opm footage footage/ --product product.json --engine doubao --write
+XAI_API_KEY=... opm translate product.json --to es --engine grok
+DASHSCOPE_API_KEY=... opm footage footage/ --engine qwen --model qwen-vl-plus
+```
+
+默认模型是各家文档在 2026 年 12 月使用的模型。服务商经常更名，有的账号还需要先开通模型，所以请用 `--model` 指定你账号里可用的模型；`opm footage` 需要支持图片输入的模型。`--url` 可以换成其他地域或代理地址。其他 OpenAI 兼容服务（DeepSeek、Kimi、智谱，或本机 Ollama、LM Studio 上的模型）用 `--engine openai --url ... --model ...`。`OPM_LLM_ENGINE`、`OPM_LLM_MODEL`、`OPM_LLM_URL` 可以设置每次运行的默认值。
+
+## 在 AI Agent 里使用（Claude Code、Codex 等）
+
+Agent 可以读取你的产品资料，填写 `product.json`，挑选镜头并运行 CLI。所有 Agent 拿到的是同一套说明：
+
+- **Claude Code** 加载 skill `.claude/skills/product-video/SKILL.md`，并读取 `CLAUDE.md`。
+- **Codex** 读取 `AGENTS.md`，并从 `.agents/skills/product-video/SKILL.md` 加载同一个 skill（Codex 扫描的目录；这是一份副本，有单元测试保证两份一致）。
+- **其他能运行命令的 Agent**（Cursor、Gemini CLI、Trae、Windsurf、Aider 等）读取 `AGENTS.md`（Gemini CLI 读 `GEMINI.md`），都会指向同样的步骤。如果某个工具两个都不读，就告诉它“先读 AGENTS.md”。
+- **豆包、Grok 等模型** 通过运行在它们之上的 Agent 或下面的 MCP 来使用本工具；需要直接调用模型的步骤见[模型服务商](#模型服务商claudeopenai豆包grokgemini通义千问)。给 Agent 的规则和可直接粘贴的提示词见 [docs/agents.md](docs/agents.md)。简短示例：
 
 ```text
 claude "Read docs/agents.md. Make input/product.json from the photos and spec sheet in input/,
@@ -767,7 +793,15 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 }
 ```
 
-在 Windows 上，如果应用无法直接启动 `npx`，改用 `"command": "cmd"` 和 `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]`。在 Claude Code 里：`claude mcp add product-video -- npx -y product-video-skill mcp`。
+在 Windows 上，如果应用无法直接启动 `npx`，改用 `"command": "cmd"` 和 `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]`。在 Claude Code 里：`claude mcp add product-video -- npx -y product-video-skill mcp`。在 Codex 里：`codex mcp add product-video -- npx -y product-video-skill mcp`，或写进 `~/.codex/config.toml`：
+
+```toml
+[mcp_servers.product-video]
+command = "npx"
+args = ["-y", "product-video-skill", "mcp"]
+```
+
+其他 MCP 客户端（Cursor、Gemini CLI、Trae、Cherry Studio 等）在各自的 MCP 设置里填同样的命令和参数即可：命令 `npx`，参数 `-y product-video-skill mcp`，传输方式 stdio。
 
 如果用克隆下来的仓库而不是 npm，写 `dist/cli.js` 的绝对路径：
 

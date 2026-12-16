@@ -11,6 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { LANGUAGES } from "./schema.ts";
+import { ENGINE_NAMES } from "./translate.ts";
 import { STYLE_IDS } from "./styles.ts";
 import { PRESETS } from "./presets.ts";
 import { PACK_PLATFORMS, PACK_PLATFORM_IDS } from "./pack.ts";
@@ -431,7 +432,7 @@ export function createServer(): McpServer {
         product: z.string().describe("Path of product.json"),
         to: z.string().describe(`One language, a comma list, or "all": ${LANGUAGES.join(", ")}`),
         model: z.string().optional().describe('Model name (default: claude-opus-5-5 with Claude)'),
-        engine: z.enum(["anthropic", "openai"]).optional(),
+        engine: z.enum(ENGINE_NAMES).optional().describe("anthropic (Claude), openai (with url and model), doubao (ARK_API_KEY), grok (XAI_API_KEY), gemini (GEMINI_API_KEY), qwen (DASHSCOPE_API_KEY)"),
         url: z.string().optional().describe("OpenAI-compatible chat completions URL (turns on engine openai)"),
         force: z.boolean().optional(),
       },
@@ -460,7 +461,7 @@ export function createServer(): McpServer {
         write: z.boolean().optional(),
         layout: z.enum(["mix", "lead"]).optional().describe("mix keeps the product's shots; lead makes the video opener, footage, closer"),
         max: z.number().int().min(1).max(8).optional().describe("Most shots to choose (default 6)"),
-        engine: z.enum(["anthropic", "openai", "none"]).optional(),
+        engine: z.enum([...ENGINE_NAMES, "none"]).optional().describe("anthropic (Claude), openai (with url and model), doubao, grok, gemini, qwen, or none for the picture checks only"),
         model: z.string().optional(),
         url: z.string().optional().describe("OpenAI-compatible chat completions URL (turns on engine openai)"),
       },

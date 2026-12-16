@@ -11,7 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import path from "node:path";
 import { readJson } from "./json.ts";
 import { LIMITS, probeMedia, VIDEO_EXTENSIONS } from "./schema.ts";
-import { resolveEngine, type Engine } from "./translate.ts";
+import { engineKey, httpError, PROVIDERS, resolveEngine, type Engine } from "./translate.ts";
 
 export class FootageError extends Error {}
 
@@ -298,7 +298,8 @@ export const askReview: Reviewer = async (frames, p, e) => {
     if (res.stop_reason === "refusal") throw new FootageError("the model declined to review this footage");
     out = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   } else {
-    const key = process.env.OPM_LLM_API_KEY ?? process.env.OPENAI_API_KEY;
+    const key = engineKey(e);
+    if (!key && e.provider) throw new FootageError(`no key for ${PROVIDERS[e.provider]!.label}: set ${e.keyEnv} in the environment (or use --engine none)`);
     let r: Response;
     try {
       r = await fetch(e.url!, {
@@ -306,7 +307,7 @@ export const askReview: Reviewer = async (frames, p, e) => {
         headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
         body: JSON.stringify({
           model: e.model,
-          response_format: { type: "json_object" },
+          ...(e.jsonMode ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: reviewInstructions(p) },
             { role: "user", content: [...images.map((d) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${d}` } })), { type: "text", text: "Review this shot." }] },
@@ -316,7 +317,7 @@ export const askReview: Reviewer = async (frames, p, e) => {
     } catch (err) {
       throw new FootageError(`could not reach ${e.url}: ${(err as Error).message}`);
     }
-    if (!r.ok) throw new FootageError(`${e.url} answered HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    if (!r.ok) throw new FootageError(httpError(e, r.status, await r.text()));
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
     out = j.choices?.[0]?.message?.content ?? "";
   }
@@ -501,7 +502,7 @@ export async function reviewFootage(folder: string, o: FootageOptions = {}): Pro
       try {
         s.ai = cleanReview(await ask(s.frames, ctx, engine), ctx.features.length);
       } catch (e) {
-        if (e instanceof FootageError && /credentials|refused|rate limit|could not reach|HTTP 4/.test(e.message)) throw e;
+        if (e instanceof FootageError && /credentials|refused|rate limit|could not reach|HTTP 4|no key/.test(e.message)) throw e;
         failed++;
         notes.push(`${s.id}: the model's review failed (${(e as Error).message}); ranked on the picture checks only`);
       }

@@ -107,22 +107,62 @@ export function numberIssues(orig: Record<string, string>, done: Record<string, 
 }
 
 export interface Engine {
+  /** "anthropic" uses the Claude API; everything else speaks the OpenAI chat completions API. */
   engine: "anthropic" | "openai";
   model: string;
   url?: string;
+  /** Provider name for messages (doubao, grok, ...); absent for anthropic and plain openai. */
+  provider?: string;
+  /** Environment variable that holds the key, read first (then OPM_LLM_API_KEY). */
+  keyEnv?: string;
+  /** Send response_format json_object (only where the provider is known to take it). */
+  jsonMode?: boolean;
 }
 
 export const DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
 export const DEFAULT_OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
-/** Which model translates: --engine/--model/--url, else OPM_LLM_* variables, else Claude. */
+/**
+ * Model providers with an OpenAI-compatible chat completions endpoint, by --engine name. The
+ * default models are the ones the providers' own documentation used as of December 2026 and
+ * accept images; providers rename models often, so pass --model with the one your account has.
+ */
+export const PROVIDERS: Record<string, { label: string; url: string; keyEnv: string; model: string; docs: string }> = {
+  doubao: { label: "Doubao (Volcengine Ark)", url: "https://ark.cn-beijing.volces.com/api/v3/chat/completions", keyEnv: "ARK_API_KEY", model: "doubao-seed-2-2-turbo-261215", docs: "https://www.volcengine.com/docs/82379/1330626" },
+  grok: { label: "Grok (xAI)", url: "https://api.x.ai/v1/chat/completions", keyEnv: "XAI_API_KEY", model: "grok-4.7", docs: "https://docs.x.ai/developers/model-capabilities/legacy/chat-completions" },
+  gemini: { label: "Gemini (Google)", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", keyEnv: "GEMINI_API_KEY", model: "gemini-3.8-flash", docs: "https://ai.google.dev/gemini-api/docs/openai" },
+  qwen: { label: "Qwen (Alibaba Cloud Model Studio)", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", keyEnv: "DASHSCOPE_API_KEY", model: "qwen-vl-max", docs: "https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope" },
+};
+
+export const ENGINE_NAMES = ["anthropic", "openai", ...Object.keys(PROVIDERS)] as const;
+
+/** Which model to use: --engine/--model/--url, else OPM_LLM_* variables, else Claude. */
 export function resolveEngine(o: { engine?: string; model?: string; url?: string }, env: NodeJS.ProcessEnv = process.env): Engine {
   const url = o.url ?? env.OPM_LLM_URL;
   const engine = (o.engine ?? env.OPM_LLM_ENGINE ?? (url ? "openai" : "anthropic")) as string;
-  if (engine !== "anthropic" && engine !== "openai") throw new TranslateError(`--engine must be anthropic or openai, got "${engine}"`);
+  const preset = PROVIDERS[engine];
+  if (preset) {
+    return { engine: "openai", provider: engine, model: o.model ?? env.OPM_LLM_MODEL ?? preset.model, url: url ?? preset.url, keyEnv: preset.keyEnv };
+  }
+  if (engine !== "anthropic" && engine !== "openai") throw new TranslateError(`--engine must be one of ${ENGINE_NAMES.join(", ")}, got "${engine}"`);
   const model = o.model ?? env.OPM_LLM_MODEL ?? (engine === "anthropic" ? DEFAULT_CLAUDE_MODEL : undefined);
   if (!model) throw new TranslateError("an OpenAI-compatible endpoint needs a model name: --model NAME (or OPM_LLM_MODEL)");
-  return engine === "openai" ? { engine, model, url: url ?? DEFAULT_OPENAI_URL } : { engine, model };
+  return engine === "openai" ? { engine, model, url: url ?? DEFAULT_OPENAI_URL, keyEnv: "OPM_LLM_API_KEY or OPENAI_API_KEY", jsonMode: true } : { engine, model };
+}
+
+/** The key for an OpenAI-compatible engine: its provider's variable (or OPENAI_API_KEY), with OPM_LLM_API_KEY. */
+export function engineKey(e: Engine, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  // plain openai keeps its order: OPM_LLM_API_KEY, then OPENAI_API_KEY
+  if (!e.provider) return env.OPM_LLM_API_KEY ?? env.OPENAI_API_KEY;
+  return (e.keyEnv ? env[e.keyEnv] : undefined) ?? env.OPM_LLM_API_KEY;
+}
+
+/** A clear message for an HTTP error from an OpenAI-compatible engine. */
+export function httpError(e: Engine, status: number, body: string): string {
+  const who = e.provider ? PROVIDERS[e.provider]!.label : e.url;
+  if (status === 401 || status === 403) return `${who} refused the key (HTTP ${status}). Set ${e.keyEnv ?? "OPM_LLM_API_KEY"} in the environment`;
+  if (status === 404) return `${who} answered HTTP 404: check the model name "${e.model}" (--model) and the URL ${e.url}: ${body.slice(0, 200)}`;
+  return `${who} answered HTTP ${status}: ${body.slice(0, 300)}`;
 }
 
 function instructions(from: Language, to: Language): string {
@@ -169,7 +209,8 @@ export async function askModel(texts: Record<string, string>, from: Language, to
     if (res.stop_reason === "max_tokens") throw new TranslateError("the translation was cut off (too much text in one product)");
     out = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   } else {
-    const key = process.env.OPM_LLM_API_KEY ?? process.env.OPENAI_API_KEY;
+    const key = engineKey(e);
+    if (!key && e.provider) throw new TranslateError(`no key for ${PROVIDERS[e.provider]!.label}: set ${e.keyEnv} in the environment (never in product.json)`);
     let r: Response;
     try {
       r = await fetch(e.url!, {
@@ -177,7 +218,7 @@ export async function askModel(texts: Record<string, string>, from: Language, to
         headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
         body: JSON.stringify({
           model: e.model,
-          response_format: { type: "json_object" },
+          ...(e.jsonMode ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: instructions(from, to) },
             { role: "user", content: body },
@@ -187,7 +228,7 @@ export async function askModel(texts: Record<string, string>, from: Language, to
     } catch (err) {
       throw new TranslateError(`could not reach ${e.url}: ${(err as Error).message}`);
     }
-    if (!r.ok) throw new TranslateError(`${e.url} answered HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    if (!r.ok) throw new TranslateError(httpError(e, r.status, await r.text()));
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
     out = j.choices?.[0]?.message?.content ?? "";
   }

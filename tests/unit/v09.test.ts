@@ -332,10 +332,10 @@ test("translate: numbers the translation lost are pointed out", () => {
 
 test("translate: engine from flags or OPM_LLM_*; Claude by default", () => {
   assert.deepEqual(tr.resolveEngine({}, {}), { engine: "anthropic", model: "claude-opus-5-5" });
-  assert.deepEqual(tr.resolveEngine({ url: "http://127.0.0.1:11434/v1/chat/completions", model: "qwen3" }, {}), { engine: "openai", model: "qwen3", url: "http://127.0.0.1:11434/v1/chat/completions" });
-  assert.deepEqual(tr.resolveEngine({}, { OPM_LLM_URL: "http://x/v1/chat/completions", OPM_LLM_MODEL: "m" }), { engine: "openai", model: "m", url: "http://x/v1/chat/completions" });
+  assert.deepEqual(tr.resolveEngine({ url: "http://127.0.0.1:11434/v1/chat/completions", model: "qwen3" }, {}), { engine: "openai", model: "qwen3", url: "http://127.0.0.1:11434/v1/chat/completions", keyEnv: "OPM_LLM_API_KEY or OPENAI_API_KEY", jsonMode: true });
+  assert.deepEqual(tr.resolveEngine({}, { OPM_LLM_URL: "http://x/v1/chat/completions", OPM_LLM_MODEL: "m" }), { engine: "openai", model: "m", url: "http://x/v1/chat/completions", keyEnv: "OPM_LLM_API_KEY or OPENAI_API_KEY", jsonMode: true });
   assert.throws(() => tr.resolveEngine({ engine: "openai" }, {}), /needs a model name/);
-  assert.throws(() => tr.resolveEngine({ engine: "gemini" }, {}), /anthropic or openai/);
+  assert.throws(() => tr.resolveEngine({ engine: "palm" }, {}), /must be one of anthropic, openai/);
 });
 
 test("translate: CLI against an OpenAI-compatible endpoint writes marked translations that make a video in that language", async () => {
