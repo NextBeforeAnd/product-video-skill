@@ -175,7 +175,7 @@ export function techCheck(samples: Sample[], start: number, end: number): TechCh
     flags.push("soft");
     score -= 0.2;
   }
-  if (brightness < 40) {
+  if (brightness < 55) {
     flags.push("dark");
     score -= 0.45;
   } else if (brightness > 225) {

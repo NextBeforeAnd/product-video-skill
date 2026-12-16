@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+Footage in: choose the shots from a folder of footage (for example AI-generated clips) and build the video around them.
 
 - `opm footage <folder>`: look through a folder of footage (for example clips from an AI video
   generator) and choose the shots for the video. Splits files into shots at hard cuts, checks each
