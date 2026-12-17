@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.0
+
+The best things said in long footage, without the pauses, and a teaser next to every recap.
+
+- `opm quotes <video>... --theme "..."`: long footage (a talk, panel, interview, live stream) is
+  written down on this machine and cut into passages of whole sentences, 4 to 15 s; a model picks
+  the ones that say most about the theme (`--local`: length, whole sentences and the theme's words).
+  `--product product.json` adds them as clips with their sound and transcript.
+- Pauses cut: a clip with its sound and a transcript plays what is said, with pauses over 0.6 s
+  and filler-only lines ("um", "嗯", "那个") cut to a breath; subtitles follow. `"tighten": false`
+  keeps them.
+- Teaser: `opm recap` writes a 15 s `teaser` version with the three strongest clips
+  (`"keepClips"`, new and usable in any version); `opm make` builds it next to the full video.
+  `--no-teaser` to skip. A short `"duration"` leaves out the last clips before the footage shot.
+
 ## 1.4.0
 
 Footage from many cameras that looks and sounds like one video, sentences heard to the end, who

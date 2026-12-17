@@ -62,8 +62,9 @@ Usage:
   opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--theme "..."] [--prompts FILE] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--local] [--model NAME] [--url URL] [--out DIR]
   opm models [--engine NAME] [--model NAME] [--url URL]
   opm fetch <link|links.txt>... --out footage/
+  opm quotes <video>... --theme "one sentence" [--count 3] [--lang zh-CN] [--product product.json] [--engine ...] [--local] [--model NAME] [--url URL]
   opm shotlist --theme "one sentence" | --product product.json [--count 6] [--lang zh-CN] [--out DIR] [--engine ...] [--local]
-  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--brand brand.json] [--each] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
+  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--brand brand.json] [--each] [--no-teaser] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
@@ -129,6 +130,10 @@ Commands:
   fetch      Download footage from links into a folder (--out, default ./footage): direct file links
              and Google Drive or Dropbox share links ("anyone with the link"); a .txt file holds one
              link a line. Drives that need a sign-in (Baidu Netdisk, Aliyun, Quark...) cannot be fetched.
+  quotes     The best things said in long footage (a talk, panel, interview or live stream): written
+             down on this computer (opm setup speech), cut into passages of whole sentences, and the
+             ones that say most about --theme picked by the model (--local: by length and whole
+             sentences). --product adds them to product.json as clips with their transcript.
   shotlist   The shots to film or generate with an AI video tool (Jimeng, Kling, Runway...) for a
              theme or product: shotlist.md and prompts.csv (file name and prompt per clip). Name the
              clips as listed and keep prompts.csv with them; footage and recap then check each clip
@@ -737,6 +742,7 @@ async function main(argv: string[]) {
       speech: { type: "boolean" },
       each: { type: "boolean" },
       local: { type: "boolean" },
+      "no-teaser": { type: "boolean" },
       list: { type: "boolean" },
       fix: { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -1022,6 +1028,36 @@ async function main(argv: string[]) {
       }
       return;
     }
+    case "quotes": {
+      const files = positionals.slice(1);
+      if (!files.length || !values.theme) fail('opm quotes <video>... --theme "one sentence" [--count 3] [--product product.json]');
+      if (values.lang && !(LANGUAGES as readonly string[]).includes(values.lang as string)) fail(`--lang: unknown language "${values.lang}". Use ${LANGUAGES.join(", ")}`);
+      const count = values.count !== undefined ? Number(values.count) : undefined;
+      if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 8)) fail(`--count must be 1 to 8 quotes, got "${values.count}"`);
+      await ensureFfmpeg();
+      const { pickQuotes } = await import("./quotes.ts");
+      const { FootageError } = await import("./footage.ts");
+      const { SpeechError } = await import("./speech.ts");
+      const { themeLanguage } = await import("./recap.ts");
+      try {
+        const r = await pickQuotes(files, {
+          theme: values.theme as string,
+          ...(count !== undefined ? { count } : {}),
+          language: (values.lang as Language | undefined) ?? themeLanguage(values.theme as string),
+          ...(values.product ? { write: values.product as string } : {}),
+          engine: values.local ? "none" : (values.engine as string | undefined),
+          model: values.model as string | undefined,
+          url: values.url as string | undefined,
+        });
+        console.log(`✓ ${r.quotes.length} quote(s) (${r.model}):`);
+        r.quotes.forEach((q, i) => console.log(`  ${i + 1}. ${q.src} ${q.start.toFixed(1)}-${q.end.toFixed(1)} s: ${q.text}`));
+        for (const n of r.notes) console.log(`  note: ${n}`);
+      } catch (e) {
+        if (e instanceof FootageError || e instanceof SpeechError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
     case "shotlist": {
       if (!values.theme && !values.product) fail('--theme is required: one sentence on what the video is about (or --product product.json)');
       if (values.lang && !(LANGUAGES as readonly string[]).includes(values.lang as string)) fail(`--lang: unknown language "${values.lang}". Use ${LANGUAGES.join(", ")}`);
@@ -1068,6 +1104,7 @@ async function main(argv: string[]) {
             ...(values.lang ? { language: values.lang as Language } : {}),
             force: Boolean(values.force),
             speech: Boolean(values.speech),
+            ...(values["no-teaser"] ? { teaser: false } : {}),
             ...(values.brand ? { brand: values.brand as string } : {}),
             ...(values.to ? { to: String(values.to).split(",").map((x) => x.trim()).filter(Boolean) as Language[] } : {}),
             engine: values.local ? "none" : (values.engine as string | undefined),
@@ -1089,6 +1126,7 @@ async function main(argv: string[]) {
           product: values.product as string | undefined,
           force: Boolean(values.force),
           speech: Boolean(values.speech),
+          ...(values["no-teaser"] ? { teaser: false } : {}),
           ...(values.brand ? { brand: values.brand as string } : {}),
           ...(values.prompts ? { prompts: values.prompts as string } : {}),
           ...(values.to ? { to: String(values.to).split(",").map((x) => x.trim()).filter(Boolean) as Language[] } : {}),

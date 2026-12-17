@@ -9,6 +9,7 @@ import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
 import { detectBeats } from "./beats.ts";
 import { prepareClip, ClipError } from "./clips.ts";
 import { matchFixes, measureLook, measureLoudness } from "./match.ts";
+import { spanTime } from "./tighten.ts";
 import { trackSubject } from "./framing.ts";
 import { qrSvg } from "./qr.ts";
 import { analyzePhoto } from "./photos.ts";
@@ -84,7 +85,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     fixed: Boolean(requested && requested.length),
     clipLengths: product.clips.map((c) => c.length),
     clipsFull: product.layout === "footage",
-    clipsWhole: product.clips.map((c) => c.sound && !!c.transcript?.some((l) => l.end > c.start && l.start < c.start + c.length)),
+    clipsWhole: product.clips.map((c) => c.sound && (!!c.spans || !!c.transcript?.some((l) => l.end > c.start && l.start < c.start + c.length))),
     customScenes: product.customScenes.map((c) => ({ id: c.id, duration: c.duration, ...(c.after ? { after: c.after } : {}) })),
     bumpers: { open: product.bumpers.open?.duration, close: product.bumpers.close?.duration },
   });
@@ -196,6 +197,8 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         })));
         const fixed = fixes.map((f, i) => (f.said.length ? `clip ${i + 1} ${f.said.join(", ")}` : "")).filter(Boolean);
         if (fixed.length) notes.push(`matchClips: brought the clips together (${fixed.join("; ")}). "matchClips": false to use them as they are`);
+        const tight = product.clips.map((c, i) => (c.cutPauses ? `clip ${i + 1} ${c.cutPauses}s` : "")).filter(Boolean);
+        if (tight.length) notes.push(`tighten: cut the pauses out of what is said (${tight.join("; ")}). "tighten": false on a clip to keep them`);
         assets.clips = product.clips.map((c, i) => {
           const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`, fixes[i]);
           const out: NonNullable<AssetMap["clips"]>[number] = { src, sound: c.sound };
@@ -317,7 +320,11 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         const c = sc.shot === "clips" ? product.clips[sc.index ?? 0] : undefined;
         // written down already (and translated with the product): use those lines as they are
         if (c?.transcript) {
-          const segs = c.transcript.map((l) => ({ start: l.start - c.start, end: l.end - c.start, text: l.text })).filter((l) => l.end > 0);
+          // seconds in the file to seconds in the clip (a tightened clip has its pauses cut out)
+          const segs = c.transcript
+            .filter((l) => !c.spans || c.spans.some((x) => l.end > x.start && l.start < x.end))
+            .map((l) => ({ start: spanTime(l.start, c.start, c.spans)!, end: spanTime(l.end, c.start, c.spans)!, text: l.text }))
+            .filter((l) => l.end > 0 && l.end > l.start);
           for (const l of within(segs, sc.duration)) {
             const a = t + Math.max(0, l.start);
             speechCues.push({ start: +a.toFixed(3), end: +(t + l.end).toFixed(3), text: l.text });

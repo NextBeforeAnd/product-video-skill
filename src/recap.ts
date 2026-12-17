@@ -12,6 +12,8 @@ import { SpeechError, writeTranscripts } from "./speech.ts";
 
 export interface RecapOptions {
   theme: string;
+  /** Also a 15 s teaser version (default on with 3 or more clips; false: only the full video). */
+  teaser?: boolean;
   /** Language of the title and captions; by default Chinese when the theme is written in Chinese, else English. */
   language?: Language;
   /** Where product.json is written (default <folder>/product.json). */
@@ -100,6 +102,9 @@ export function bestStill(s: Pick<Shot, "absPath" | "keep">, dest: string): bool
 }
 
 const cut = (s: unknown, n: number) => (typeof s === "string" ? s.trim().replace(/\s+/g, " ").slice(0, n) : "");
+
+/** Length of the short version recap writes next to the full video. */
+export const TEASER_SECONDS = 15;
 
 export const PEOPLE_FILES = ["people.csv", "people.tsv", "people.txt"];
 
@@ -229,6 +234,12 @@ export async function recapFootage(folder: string, o: RecapOptions): Promise<Rec
     }
   }
   leadShots(raw);
+  // A 15 s teaser next to the full video: the strongest shots, in the video's order (opm make builds both).
+  if (o.teaser !== false && clips.length >= 3) {
+    const best = chosen.map((s, i) => ({ i, score: s.score })).sort((a, b) => b.score - a.score).slice(0, 3).map((x) => x.i + 1).sort((a, b) => a - b);
+    raw.versions = [{ name: "teaser", duration: TEASER_SECONDS, keepClips: best }];
+    notes.push(`teaser: a ${TEASER_SECONDS} s version with clips ${best.join(", ")} (the strongest); opm make builds it next to the full video ("versions" in product.json)`);
+  }
   if (raw.bumpers && kitFile) delete raw.bumpers;
   if (existsSync(file)) copyFileSync(file, `${file}.recap-backup`);
   mkdirSync(base, { recursive: true });

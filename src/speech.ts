@@ -36,8 +36,11 @@ const NOISE = [
   /^(thank you|thanks)( (so much|very much))?( for watching)?[.!]?$/i,
   /^(please )?(like and )?subscribe/i,
   /字幕|字幕組|订阅|訂閱|点赞|點贊|謝謝觀看|谢谢观看|ご視聴ありがとう/u,
-  /^(um+|uh+|ah+|oh+|嗯+|啊+|哦+|呃+)[.!。！]?$/iu,
+  // only fillers ("um", "嗯，那个", "えーと"): a pause, not words; tightened clips cut it out
+  /^(?:(?:um+|uh+|uhm|er+m?|ah+|oh+|eh+|hmm+|mm+|嗯+|啊+|哦+|呃+|额+|唔+|那个|就是|然后|えー+と?|あの+|음+|어+)[\s,，、.。!！?？…~-]*)+$/iu,
 ];
+
+
 
 /**
  * Keep the parts that look like real speech: not bracketed sound tags ("(laughs)", "[Music]"), not the
