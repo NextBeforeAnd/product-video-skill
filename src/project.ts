@@ -307,6 +307,16 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         const t = at;
         at += sc.duration;
         const c = sc.shot === "clips" ? product.clips[sc.index ?? 0] : undefined;
+        // written down already (and translated with the product): use those lines as they are
+        if (c?.transcript) {
+          const segs = c.transcript.map((l) => ({ start: l.start - c.start, end: l.end - c.start, text: l.text })).filter((l) => l.end > 0);
+          for (const l of within(segs, sc.duration)) {
+            const a = t + Math.max(0, l.start);
+            speechCues.push({ start: +a.toFixed(3), end: +(t + l.end).toFixed(3), text: l.text });
+            speechWords.push(...spreadWords(l.text, a, t + l.end, product.language));
+          }
+          return [];
+        }
         return c?.speech ? [{ at: t, used: sc.duration, lang: c.speech, job: { file: c.absPath, start: c.start, length: c.length } }] : [];
       });
       const langs = [...new Set(heard.map((h) => h.lang))];

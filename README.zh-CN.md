@@ -332,6 +332,24 @@ opm make footage/product.json --format portrait
 - `--to en,es` 会同时翻译起草的文字（写进 `"translations"`，标为机器翻译），之后用 `opm make product.json --lang all` 每种语言各出一条视频。原声字幕保持说话时用的语言。
 - 默认写到 `<文件夹>/product.json`（`--product` 指定其他文件；`--force` 覆盖已有文件，旧文件存为 `.recap-backup`）。之后可以像普通产品一样加 logo、品牌色和片尾链接。`--speech` 为片段打开原声字幕（见下）。MCP 工具：`recap_footage`。
 
+### 用链接导入素材：opm fetch
+
+```sh
+opm fetch https://drive.google.com/file/d/.../view https://example.com/booth.mp4 --out footage/
+opm fetch links.txt --out footage/      # 每行一个链接
+```
+
+支持文件直链，以及 Google Drive、Dropbox 的分享链接（"知道链接的人都能看"）。素材会按原文件名下载到文件夹里。链接打开的是网页而不是文件，或者文件不是视频，会单独报错，其余照常下载。百度网盘、阿里云盘、夸克、115、微云这类需要登录才能下载的分享链接无法导入：请用它们的客户端下载，或者换成能生成公开链接的网盘分享。
+
+### 批量出片和品牌模板
+
+- `opm recap events/ --each` 会给每个有素材的子文件夹各写一份 product.json，然后用 `opm batch events/ --format portrait` 一次渲染所有视频。每个文件夹的主题取自 `events/themes.csv`（每行 `文件夹,主题`）；没有的话用 `--theme "{folder} 现场速递"`；再没有就用文件夹名。
+- 素材文件夹旁边（或里面）放一个 `brand.json`，或者用 `--brand 文件`、`--brand @团队模板`，就会作为[品牌设置](#品牌设置)使用：logo、品牌色、字体、音乐，以及片头片尾动画。品牌里的结尾链接会保留在起草的片尾语下面。写一次，之后每次 recap 都会自动套用。
+
+### 模型配好了吗：opm models
+
+`opm models` 会列出环境变量里配了 Key 的模型，给每个发一张红色小图：看 Key 能不能用、模型名对不对、能不能看图，以及响应用了多久。长时间审片之前先跑一下；用 `--engine doubao --model 模型名` 只检查一个。
+
 ### 要生成或拍摄的镜头：opm shotlist
 
 用 AI 视频工具（即梦、可灵、Runway、Sora 等）生成素材或自己拍摄之前，先出一份镜头清单：
@@ -360,6 +378,7 @@ opm speech clip.mp4 --lang zh-CN # 试一下：生成 clip.speech.srt 并打印�
 - 先用语音活动检测（Silero VAD）找出有人说话的部分，再用 SenseVoice 或 Whisper（sherpa-onnx，和本地配音同一个运行时）按产品语言识别。会自动选用第一个已安装且支持该语言的模型。
 - 会去掉声音标签（"(笑)"、"[Music]"）、识别器在噪音上编出来的结束语，以及不到 0.6 秒的碎片。被片段结尾截断的一句，只有大部分还听得到时才保留。
 - 原声字幕出现时，片段自己的字幕移到画面上方（16:9、1:1、4:5）。识别结果有缓存，再次生成不会重新识别。
+- `opm speech --write product.json` 会把开了 `"speech"` 的片段里说的话写进它的 `"transcript"`（每句带视频文件里的秒数）。有听错的词可以直接改。transcript 和其他文字一样会被 `opm translate` 翻译，所以英文版会显示中文讲话的英文字幕。`opm recap --speech` 在装好语音插件时会自动写 transcript。有 transcript 的片段不会重新识别。
 - `"speech": "zh-CN"`（语言代码）表示片段里说的是哪种语言；写 `true` 表示和产品语言相同。产品有翻译版本时请写语言代码，这样英文版也会按中文识别中文讲话。`opm recap --speech` 会写语言代码，并打开片段原声。
 - 听到讲话时背景音乐会自动调低（按配音的 `duck` 值，默认 35%）；播放原声但没开 `"speech"` 的片段，整段都会调低音乐。
 - 发布前请看一遍字幕：展会现场的嘈杂人声可能被误识别成文字。没有真正讲话的片段不要打开 `"speech"`。
@@ -759,6 +778,8 @@ node dist/cli.js template check team-templates
 [`examples/opm-templates/harbor`](examples/opm-templates/harbor) 是一个模板样例，[`examples/tidewren-bottle-team`](examples/tidewren-bottle-team) 是使用它的产品。
 
 ## 在浏览器里编辑：opm studio
+
+`opm studio <文件夹>` 也可以用在还没有 product.json 的文件夹上（会自动新建一个）。页面顶部的素材栏可以直接用素材出片：填素材文件夹（要在产品文件夹里面）和一句话主题，点 **用素材出片**（即 opm recap，旧的 product.json 会备份）或 **镜头清单**（即 opm shotlist）。勾选"不用模型"就什么都不发送，有人讲话的素材可以勾选"原声字幕"。起草的文字会列出来供检查，然后自动开始预览。
 
 ```bash
 node dist/cli.js studio examples/tidewren-bottle/product.json --format portrait

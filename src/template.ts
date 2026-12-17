@@ -384,7 +384,7 @@ function clip(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const sound = c?.sound ? `data-has-audio="true" data-volume="1"` : "muted";
   const html = `
     <div class="clip-wrap"><video id="${sc.id}-video" class="clip-video" src="${esc(c?.src ?? "")}" data-start="0" data-duration="${sc.duration}" data-media-start="0" ${sound} playsinline data-layout-allow-occlusion></video></div>
-    ${caption ? `<div class="clip-caption${p.clips[i]?.speech && f !== "portrait" ? " clip-caption-top" : ""}">${fit("p", "clip-text", caption, by(f, 46, 42, 38), 28, 2, 1.18)}</div>` : ""}`;
+    ${caption ? `<div class="clip-caption${(p.clips[i]?.speech || p.clips[i]?.transcript) && f !== "portrait" ? " clip-caption-top" : ""}">${fit("p", "clip-text", caption, by(f, 46, 42, 38), 28, 2, 1.18)}</div>` : ""}`;
   const motion = [
     `tl.fromTo(S+" .clip-wrap",{scale:1.06},{scale:1,duration:D,ease:"none"},T) /*keep-time*/`,
     `tl.fromTo(S+" .clip-caption",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},T+0.3)`,

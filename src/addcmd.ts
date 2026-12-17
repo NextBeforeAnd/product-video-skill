@@ -4,7 +4,7 @@ import path from "node:path";
 import { addonStatus, AddonError, CUTOUT_MODELS, DEFAULT_CUTOUT_MODEL, installCutoutModel, installRuntime, installSpeechModel, installVoiceModel, installedVoiceModels, SPEECH_MODELS, VOICE_MODELS } from "./addons.ts";
 import { probeMedia } from "./schema.ts";
 import { toSrt } from "./publish.ts";
-import { SpeechError, transcribe } from "./speech.ts";
+import { SpeechError, transcribe, writeTranscripts } from "./speech.ts";
 import { cutoutPhotos, CutoutError } from "./cutout.ts";
 import { ffmpegStatus, installFfmpeg, missingTools } from "./ffmpeg.ts";
 import { runHyperframes } from "./render.ts";
@@ -133,6 +133,17 @@ export function cutoutCommand(files: string[], values: Record<string, unknown>, 
 
 /** `opm speech <video>...`: what is said in each video, as subtitles next to it (or printed). */
 export function speechCommand(files: string[], values: Record<string, unknown>, log: (s: string) => void): void {
+  if (values.write) {
+    const file = values.write === true ? files[0] : String(values.write);
+    if (!file || !file.endsWith(".json")) throw new CommandError("opm speech --write product.json: writes what is said in its clips with \"speech\" as their \"transcript\"");
+    wrap(() => {
+      const r = writeTranscripts(file, { model: values.model as string | undefined, force: Boolean(values.force) });
+      for (const s of r.skipped) log(`  ${s}`);
+      if (!r.clips) log('no clip to read: add "speech": true (or the language spoken) to the clips with speech, or --force to read them again');
+      else log(`✓ ${file}: ${r.lines} line(s) in ${r.clips} clip(s) (${r.model}) written as "transcript". Check them; "opm translate" translates them with the rest`);
+    });
+    return;
+  }
   if (!files.length) throw new CommandError("opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-base|...] [--out DIR]");
   const lang = (values.lang as string | undefined) ?? "en";
   if (!(LANGUAGES as readonly string[]).includes(lang)) throw new CommandError(`--lang: unknown language "${lang}". Use ${LANGUAGES.join(", ")}`);

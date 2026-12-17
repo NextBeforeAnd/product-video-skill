@@ -331,6 +331,24 @@ opm make footage/product.json --format portrait
 - `--to en,es` translates the drafted text as well (`"translations"`, marked machine translated), so `opm make product.json --lang all` makes one video per language. Speech subtitles stay in the language spoken.
 - It writes `<folder>/product.json` (`--product` for another file; `--force` to replace one, kept as `.recap-backup`). Add a logo, colors and a closing link to it as for any product. `--speech` turns on subtitles of what is said in the clips (below). MCP tool `recap_footage`.
 
+### Footage from links: opm fetch
+
+```sh
+opm fetch https://drive.google.com/file/d/.../view https://example.com/booth.mp4 --out footage/
+opm fetch links.txt --out footage/      # one link a line
+```
+
+Direct file links and Google Drive or Dropbox share links ("anyone with the link") are downloaded into the folder under their own names. A link that opens a web page instead of a file, or a file that is not a video, is reported and the rest go on. Drives whose share links need a sign-in to download (Baidu Netdisk, Aliyun Drive, Quark, 115, Weiyun) cannot be fetched: download from their app, or share from a drive that gives a public link.
+
+### Many events at once and your brand
+
+- `opm recap events/ --each` writes a product.json in every sub-folder that holds footage, then `opm batch events/ --format portrait` makes all the videos. Each folder's theme comes from `events/themes.csv` (`folder,theme` a line), else from `--theme "{folder} highlights"`, else the folder's name.
+- A `brand.json` next to the footage folder (or in it, or `--brand FILE`, or `--brand @team-template`) is used as the [brand kit](#brand-kit): logo, colors, fonts, music, and its bumpers open and close the video. Its closing link stays under the drafted closing line. Write it once; every recap uses it.
+
+### Is the model set up? opm models
+
+`opm models` lists the engines that have a key in the environment and sends each a small red picture: it says whether the key works, the model exists and it takes images, and how long it took. Run it before a long review; `--engine doubao --model NAME` checks one.
+
 ### Shots to generate or film: opm shotlist
 
 Before you make footage with an AI video tool (Jimeng, Kling, Runway, Sora...) or a camera, get a shot list:
@@ -359,6 +377,7 @@ opm speech clip.mp4 --lang zh-CN # try it: writes clip.speech.srt and prints the
 - Voice activity detection (Silero VAD) finds where someone speaks; SenseVoice or Whisper (sherpa-onnx, the runtime the local voices use) writes it down in the product's language. The first installed model that knows the language is used.
 - Sound tags ("(laughs)", "[Music]"), sign-off lines recognizers make up over noise and blips under 0.6 s are dropped. A line cut by the end of the clip is kept only when most of it is still heard.
 - The clip's own caption moves to the top while the speech subtitles show (16:9, 1:1, 4:5). Results are cached, so a second build reads nothing again.
+- `opm speech --write product.json` writes what is said into each clip with `"speech"` as its `"transcript"` (lines with seconds in the video file). Correct the text there if a word was misheard. A transcript is text like the rest: `opm translate` translates it, so the English version shows English subtitles of the Chinese speech. `opm recap --speech` writes transcripts when the speech add-on is set up. A clip with a transcript is not read again.
 - `"speech": "zh-CN"` (a language code) names the language spoken; `true` means the product's language. Use a code when the product has translations, so an English version still reads Chinese speech as Chinese. `opm recap --speech` writes the code and turns the clip's sound on.
 - The music is turned down (to the voiceover's `duck` level, 35% by default) while speech is heard, and for the whole of any clip that plays its own sound without `"speech"`.
 - Read the subtitles before posting: crowd noise at a show can be misheard as words. Leave `"speech"` off for clips without real speech.
@@ -758,6 +777,8 @@ node dist/cli.js template check team-templates
 [`examples/opm-templates/harbor`](examples/opm-templates/harbor) is an example template, and [`examples/tidewren-bottle-team`](examples/tidewren-bottle-team) a product that uses it.
 
 ## Editing in the browser: opm studio
+
+`opm studio <folder>` also works on a folder without a product.json (it starts one). The bar at the top makes a video from footage: the footage folder (inside the product's folder), one sentence of theme, then **Make from footage** (opm recap, the old product.json is kept as a backup) or **Shot list** (opm shotlist); tick "no model" to send nothing, "speech subtitles" for clips with people speaking. The drafted text is listed to check, and the preview starts.
 
 ```bash
 node dist/cli.js studio examples/tidewren-bottle/product.json --format portrait

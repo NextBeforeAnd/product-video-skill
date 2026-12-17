@@ -55,12 +55,15 @@ Usage:
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
   opm doctor [--fix]
   opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | speech [sensevoice|whisper-base|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
+  opm speech --write product.json [--force]   (what the clips with "speech" say, into their "transcript")
   opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-tiny|whisper-base|whisper-small] [--out DIR]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
   opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--theme "..."] [--prompts FILE] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--local] [--model NAME] [--url URL] [--out DIR]
+  opm models [--engine NAME] [--model NAME] [--url URL]
+  opm fetch <link|links.txt>... --out footage/
   opm shotlist --theme "one sentence" | --product product.json [--count 6] [--lang zh-CN] [--out DIR] [--engine ...] [--local]
-  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
+  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--brand brand.json] [--each] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
@@ -117,7 +120,15 @@ Commands:
              full-frame opener and closer, and (with a model) a drafted title, line, captions and
              closing line, from the theme and what the shots show. --speech adds subtitles of what is
              said in the clips; --to en,es also translates the text (one video per language with
-             opm make --lang all). Then: opm make product.json.
+             opm make --lang all). Then: opm make product.json. A brand.json in the folder or the one
+             above (or --brand) adds the logo, colors, fonts and bumpers. --each: one product.json per
+             sub-folder (themes from themes.csv "folder,theme", or --theme with {folder}), then
+             opm batch <folder>.
+  models     Which model engines have a key here, and a one-picture test of each (the key works, the
+             model exists and takes images). Run it before a long footage review or recap.
+  fetch      Download footage from links into a folder (--out, default ./footage): direct file links
+             and Google Drive or Dropbox share links ("anyone with the link"); a .txt file holds one
+             link a line. Drives that need a sign-in (Baidu Netdisk, Aliyun, Quark...) cannot be fetched.
   shotlist   The shots to film or generate with an AI video tool (Jimeng, Kling, Runway...) for a
              theme or product: shotlist.md and prompts.csv (file name and prompt per clip). Name the
              clips as listed and keep prompts.csv with them; footage and recap then check each clip
@@ -724,6 +735,7 @@ async function main(argv: string[]) {
       prompts: { type: "string" },
       count: { type: "string" },
       speech: { type: "boolean" },
+      each: { type: "boolean" },
       local: { type: "boolean" },
       list: { type: "boolean" },
       fix: { type: "boolean" },
@@ -941,7 +953,16 @@ async function main(argv: string[]) {
     }
     case "studio": {
       const { startStudio } = await import("./studio.ts");
-      const file = arg ?? "product.json";
+      let file = arg ?? "product.json";
+      // a folder: its product.json, started empty when there is none (fill it from footage on the page)
+      if (existsSync(file) && statSync(file).isDirectory()) {
+        const f = path.join(file, "product.json");
+        if (!existsSync(f)) {
+          writeFileSync(f, JSON.stringify({ name: path.basename(path.resolve(file)) }, null, 2) + "\n");
+          console.log(`wrote ${f} to start from; use "Make from footage" on the page to fill it`);
+        }
+        file = f;
+      }
       const fmt = values.format as string | undefined;
       if (fmt !== undefined && !(fmt in FORMATS)) fail(`--format must be one of ${Object.keys(FORMATS).join(", ")} for studio`);
       const want = values.port === undefined ? undefined : Number(values.port);
@@ -967,6 +988,36 @@ async function main(argv: string[]) {
         } else cutoutCommand(positionals.slice(1), values, console.log);
       } catch (e) {
         if (e instanceof CommandError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
+    case "models": {
+      await ensureFfmpeg();
+      const { checkModels, configuredEngines } = await import("./modelcheck.ts");
+      const engines = values.engine ? String(values.engine).split(",") : configuredEngines();
+      if (!engines.length) {
+        console.log("No model key found in the environment. Set one of: ANTHROPIC_API_KEY (or ant auth login), OPENAI_API_KEY, ARK_API_KEY (Doubao), XAI_API_KEY (Grok), GEMINI_API_KEY, DASHSCOPE_API_KEY (Qwen); or OPM_LLM_URL and OPM_LLM_API_KEY for another OpenAI-compatible service. Then run opm models again.");
+        process.exitCode = 1;
+        return;
+      }
+      const res = await checkModels(engines, { model: values.model as string | undefined, url: values.url as string | undefined });
+      for (const r of res) console.log(`${r.ok ? "✓" : "✗"} ${r.engine.padEnd(9)} ${r.model}${r.seconds !== undefined ? ` (${r.seconds.toFixed(1)} s)` : ""}${r.ok ? ": sees pictures, ready for footage, recap and translate" : `: ${r.error}`}`);
+      if (res.some((r) => !r.ok)) process.exitCode = 1;
+      return;
+    }
+    case "fetch": {
+      const { fetchFootage, readLinks, FetchError } = await import("./fetch.ts");
+      try {
+        const links = readLinks(positionals.slice(1));
+        if (!links.length) fail("opm fetch <link|links.txt>... --out footage/");
+        const out = path.resolve((values.out as string | undefined) ?? "footage");
+        const r = await fetchFootage(links, out);
+        const ok = r.filter((x) => x.file).length;
+        console.log(`${ok} of ${r.length} file(s) in ${out}${ok ? `. Next: opm recap ${path.relative(process.cwd(), out) || "."} --theme "..."` : ""}`);
+        if (ok < r.length) process.exitCode = 1;
+      } catch (e) {
+        if (e instanceof FetchError) fail(e.message);
         throw e;
       }
       return;
@@ -1001,7 +1052,7 @@ async function main(argv: string[]) {
     }
     case "recap": {
       if (!arg) fail("missing <folder> argument: the folder with the footage");
-      if (!values.theme) fail('--theme is required: one sentence on what the video is about, e.g. --theme "Highlights from our booth at the robotics expo"');
+      if (!values.theme && !values.each) fail('--theme is required: one sentence on what the video is about, e.g. --theme "Highlights from our booth at the robotics expo"');
       if (values.lang && !(LANGUAGES as readonly string[]).includes(values.lang as string)) fail(`--lang: unknown language "${values.lang}". Use ${LANGUAGES.join(", ")}`);
       const max = values.max !== undefined ? Number(values.max) : undefined;
       if (max !== undefined && (!Number.isInteger(max) || max < 1)) fail(`--max must be a whole number of shots, got "${values.max}"`);
@@ -1009,13 +1060,36 @@ async function main(argv: string[]) {
       const { recapFootage } = await import("./recap.ts");
       const { FootageError } = await import("./footage.ts");
       const { TranslateError } = await import("./translate.ts");
+      const { recapEach } = await import("./recap.ts");
       try {
+        if (values.each) {
+          const list = await recapEach(arg, {
+            ...(values.theme ? { theme: values.theme as string } : {}),
+            ...(values.lang ? { language: values.lang as Language } : {}),
+            force: Boolean(values.force),
+            speech: Boolean(values.speech),
+            ...(values.brand ? { brand: values.brand as string } : {}),
+            ...(values.to ? { to: String(values.to).split(",").map((x) => x.trim()).filter(Boolean) as Language[] } : {}),
+            engine: values.local ? "none" : (values.engine as string | undefined),
+            model: values.model as string | undefined,
+            url: values.url as string | undefined,
+            ...(max !== undefined ? { max } : {}),
+            ...(values.jobs ? { jobs: Number(values.jobs) } : {}),
+          });
+          const ok = list.filter((x) => x.result);
+          console.log(`\n✓ ${ok.length} of ${list.length} folder(s) have a product.json:`);
+          for (const x of list) console.log(`  ${x.result ? "✓" : "✗"} ${x.folder}: ${x.result ? `${x.result.report.chosen.length} clip(s), "${x.theme}"` : x.error}`);
+          if (ok.length) console.log(`Make the videos with: opm batch ${arg} --format portrait${values.to ? " --lang all" : ""}`);
+          if (ok.length < list.length) process.exitCode = 1;
+          return;
+        }
         const r = await recapFootage(arg, {
           theme: values.theme as string,
           ...(values.lang ? { language: values.lang as Language } : {}),
           product: values.product as string | undefined,
           force: Boolean(values.force),
           speech: Boolean(values.speech),
+          ...(values.brand ? { brand: values.brand as string } : {}),
           ...(values.prompts ? { prompts: values.prompts as string } : {}),
           ...(values.to ? { to: String(values.to).split(",").map((x) => x.trim()).filter(Boolean) as Language[] } : {}),
           engine: values.local ? "none" : (values.engine as string | undefined),

@@ -38,7 +38,9 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      (add `--speech` when people speak in the clips and `opm setup speech` is done); show the user
      the text it printed as drafted and let them change it before `opm make`. Before the user makes
      AI footage, `opm shotlist --theme "..." --out <folder>` gives prompts and file names; keep its
-     `prompts.csv` with the clips. `--to en,es` on recap only when the user asks for those languages.
+     `prompts.csv` with the clips. `--to en,es` on recap only when the user asks for those languages. Footage behind links: `opm fetch <links> --out <folder>`
+     (a Baidu Netdisk link cannot be fetched; ask for another link). Several events: `opm recap <parent> --each`
+     then `opm batch <parent>`. Before a model run, `opm models` shows whether the key works.
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).
