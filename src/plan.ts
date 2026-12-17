@@ -71,6 +71,8 @@ interface Extras {
   clips: number[];
   clipsFull?: boolean;
   clipsWhole?: boolean[];
+  /** Clips left out to fit the target length. */
+  skip?: Set<number>;
   custom: { id: string; duration: number; after?: ShotId }[];
   bumpers: { open?: number; close?: number };
 }
@@ -116,6 +118,7 @@ function build(shots: ShotId[], spotlights: number, x: Extras): Scene[] {
     }
     if (s === "clips") {
       clips.forEach((len, i) => {
+        if (x.skip?.has(i)) return;
         const timing = clipTiming(len, x.clipsFull, x.clipsWhole?.[i]);
         out.push({ id: `clip-${i + 1}`, shot: "clips", duration: timing.base, index: i, timing });
       });
@@ -149,8 +152,26 @@ export function planScenes(input: PlanInput): Plan {
   const target = input.target;
   let shots = [...input.shots];
   let scenes = build(shots, 0, x);
+  // Fewer clips before no clips: the last ones go first (footage is ordered hook first, then the story).
+  // This leaves no shot out, so it applies to a shot list the user chose too.
+  const fewerClips = () => {
+    if (!shots.includes("clips") || x.clips.length < 2 || x.skip) return;
+    x.skip = new Set();
+    for (let i = x.clips.length - 1; i > 0 && sum(scenes, "min") > target; i--) {
+      x.skip.add(i);
+      scenes = build(shots, 0, x);
+    }
+    if (x.skip.size) notes.push(`left out ${x.skip.size} of ${x.clips.length} clip(s) (${[...x.skip].sort((a, b) => a - b).map((i) => i + 1).join(", ")}) to fit ${target} s`);
+  };
+  if (input.fixed && sum(scenes, "min") > target) fewerClips();
   for (const drop of input.fixed ? [] : DROP_ORDER) {
     if (sum(scenes, "min") <= target) break;
+    if (drop === "clips") {
+      fewerClips();
+      if (sum(scenes, "min") <= target) break;
+    }
+    // A video built on footage keeps at least one clip.
+    if (drop === "clips" && x.clipsFull) continue;
     if (shots.includes(drop)) {
       shots = shots.filter((s) => s !== drop);
       scenes = build(shots, 0, x);

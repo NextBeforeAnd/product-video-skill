@@ -1,3 +1,4 @@
+import { tightSpans } from "./tighten.ts";
 import { spawnSync } from "node:child_process";
 import { readJson } from "./json.ts";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
@@ -210,6 +211,10 @@ export interface Clip extends ResolvedImage {
   transcript?: { start: number; end: number; text: string }[];
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
+  /** Tightened: the parts of the file that are played, one after another (pauses cut). `length` is their total. */
+  spans?: { start: number; end: number }[];
+  /** Seconds of pauses cut out by tightening. */
+  cutPauses?: number;
   /** Who speaks in the clip, shown as a name bar. Given by the user (people.csv), never guessed. */
   speaker?: { name: string; title?: string };
   /** Pixel size of the source video, when ffprobe could read it. */
@@ -432,6 +437,7 @@ const KNOWN_TOP = new Set([
   "voiceover",
   "cutout",
   "matchClips",
+  "keepClips",
   "soundtrack",
   "sfx",
   "captions",
@@ -704,7 +710,7 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags", "voiceover"];
 
 /** Fields a version may change. */
-const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "layout", "labels", "hashtags", "voiceover", "cutout"];
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "layout", "labels", "hashtags", "voiceover", "cutout", "keepClips"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
@@ -823,6 +829,14 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   }
   for (const key of Object.keys(raw)) {
     if (!KNOWN_TOP.has(key)) ctx.warn(key, "unknown field, ignored");
+  }
+  // keepClips (usually from a version, such as a short teaser): only these clips, by number from 1, in this order
+  if (raw.keepClips !== undefined && raw.keepClips !== null) {
+    const n = Array.isArray(raw.clips) ? raw.clips.length : 0;
+    const k = raw.keepClips;
+    if (!Array.isArray(k) || !k.length || k.some((x) => !Number.isInteger(x) || (x as number) < 1 || (x as number) > n) || new Set(k).size !== k.length) {
+      ctx.err("keepClips", `must list clip numbers from 1 to ${n}, each once, like [1, 3]`);
+    } else raw = { ...raw, clips: (k as number[]).map((x) => (raw.clips as unknown[])[x - 1]) };
   }
   const theme = parseTheme(ctx, raw.theme);
 
@@ -1286,7 +1300,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker", "tighten"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1337,6 +1351,17 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
       }
     }
     if (framing) clip.framing = framing;
+    if (o.tighten !== undefined && typeof o.tighten !== "boolean") ctx.err(`${p}.tighten`, "must be true or false");
+    // Someone speaking, written down: the pauses between what is said are cut down to a breath.
+    if (clip.sound && clip.transcript && o.tighten !== false) {
+      const spans = tightSpans(clip.transcript, clip.start, clip.length);
+      if (spans) {
+        const kept = Math.round(spans.reduce((t, x) => t + x.end - x.start, 0) * 100) / 100;
+        clip.cutPauses = Math.round((clip.length - kept) * 10) / 10;
+        clip.spans = spans;
+        clip.length = kept;
+      }
+    }
     if (o.speaker !== undefined && o.speaker !== null && o.speaker !== "") {
       const sp = typeof o.speaker === "string" ? { name: o.speaker } : o.speaker;
       if (!isObject(sp) || typeof sp.name !== "string" || !sp.name.trim() || (sp.title !== undefined && typeof sp.title !== "string") || Object.keys(sp).some((k) => k !== "name" && k !== "title")) {

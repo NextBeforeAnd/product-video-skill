@@ -352,6 +352,16 @@ Direct file links and Google Drive or Dropbox share links ("anyone with the link
 - **Name bars.** A `people.csv` in the footage folder (`file,name,title` a line, the title optional) gives `opm recap` who speaks in which file; the clip gets `"speaker": {"name": ..., "title": ...}` and the video shows a name bar. Write `"speaker"` by hand on any clip too. Names come only from you: nothing guesses who is on screen. Titles are translated with the rest; names are not.
 - **Logo in the corner.** The brand logo sits small in the top-right corner of every footage scene; without a logo, the brand name does. `"brand": {"watermark": "bottom-left"}` (or `top-left`, `bottom-right`) moves it; `false` turns it off. In 9:16 it stays at the top of the platforms' safe area, on its side, because their buttons cover the corners.
 
+### The best quotes, no pauses, and a teaser
+
+```bash
+opm quotes talk.mp4 --theme "Our new robot arm at the automation expo" --count 3 --product product.json
+```
+
+- **`opm quotes <video>...`** finds the best things said in long footage: a talk, a panel, an interview at the booth, a live stream. The video is written down on this computer (needs `opm setup speech`), cut into passages of whole sentences 4 to 15 s long, and a model picks the ones that say most about `--theme` (`--local`: by length, whole sentences and the theme's words). It prints them; `--product product.json` adds them as clips, each with its sound on and its `"transcript"`, so they get subtitles and translate with the rest. Listen to them before posting.
+- **Pauses cut.** A clip that plays its own sound and has a `"transcript"` plays only what is said: pauses longer than 0.6 s, and lines of nothing but "um", "嗯" or "那个", are cut down to a breath, with a short fade so the cuts do not click. The subtitles move with it, and the notes say how many seconds went. `"tighten": false` on a clip keeps its pauses.
+- **A teaser next to the full video.** With 3 or more clips, `opm recap` also writes a 15 s version called `teaser` with the three strongest shots (`"versions"` and `"keepClips"` in product.json); `opm make` builds both. `--no-teaser` leaves it out. Any short `"duration"` now leaves out the last clips before it leaves out the footage.
+
 ### Is the model set up? opm models
 
 `opm models` lists the engines that have a key in the environment and sends each a small red picture: it says whether the key works, the model exists and it takes images, and how long it took. Run it before a long review; `--engine doubao --model NAME` checks one.

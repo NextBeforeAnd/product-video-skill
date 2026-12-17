@@ -414,6 +414,13 @@
     "cutout": {
       "$ref": "#/$defs/cutout"
     },
+    "keepClips": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Only these clips, by number from 1, in this order. Mostly in a version, such as the 15 s teaser opm recap writes."
+    },
     "matchClips": {
       "type": "boolean",
       "default": true,
@@ -483,6 +490,11 @@
                   "properties": { "start": { "type": "number", "minimum": 0 }, "end": { "type": "number" }, "text": { "type": "string", "maxLength": 200 } },
                   "additionalProperties": false
                 }
+              },
+              "tighten": {
+                "type": "boolean",
+                "default": true,
+                "description": "A clip that plays its sound and has a transcript: pauses longer than 0.6 s between what is said are cut down to a breath. false keeps them."
               },
               "speaker": {
                 "description": "Who speaks in the clip, shown as a name bar: a name, or {name, title}. Only people the material names (opm recap reads people.csv: file, name, title).",
@@ -1268,8 +1280,12 @@
           "cutout": {
             "$ref": "#/$defs/cutout"
           },
-          "matchClips": {
-            "type": "boolean"
+          "keepClips": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Only these clips, by number from 1, in this order (a teaser of the best shots)."
           },
           "soundtrack": {
             "$ref": "#/$defs/soundtrack"
