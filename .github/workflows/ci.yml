@@ -27,7 +27,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+      # a broken third-party apt source on the runner (packages.microsoft.com answered 403) must not stop the Ubuntu packages
+      - run: (sudo apt-get update || true) && sudo apt-get install -y ffmpeg espeak-ng
       - run: npm ci
       # The optional add-ons, downloaded the way users get them (small models, to keep CI quick).
       - name: Install add-ons (voice, cut-out)
