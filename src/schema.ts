@@ -9,6 +9,9 @@ import { MOODS, type Mood } from "./soundtrack.ts";
 import { STYLES, STYLE_IDS, type StyleId } from "./styles.ts";
 
 /** Limits that keep every text field inside its layout box at the minimum font size. */
+export const CORNERS = ["top-right", "top-left", "bottom-right", "bottom-left"] as const;
+export type Corner = (typeof CORNERS)[number];
+
 export const LIMITS = {
   name: 90,
   sku: 40,
@@ -26,6 +29,8 @@ export const LIMITS = {
   ctaDetail: 80,
   clips: 8,
   clipCaption: 70,
+  speakerName: 40,
+  speakerTitle: 60,
   variants: 4,
   variantName: 32,
   variantNote: 40,
@@ -205,6 +210,8 @@ export interface Clip extends ResolvedImage {
   transcript?: { start: number; end: number; text: string }[];
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
+  /** Who speaks in the clip, shown as a name bar. Given by the user (people.csv), never guessed. */
+  speaker?: { name: string; title?: string };
   /** Pixel size of the source video, when ffprobe could read it. */
   width?: number;
   height?: number;
@@ -313,6 +320,8 @@ export interface Product {
     colors: BrandColors;
     fonts?: { heading?: ResolvedImage; body?: ResolvedImage };
     look?: Look;
+    /** The logo (or the brand name) small in a corner of the footage scenes; absent: top-right. */
+    watermark?: Corner | false;
   };
   hero: ResolvedImage;
   gallery: ResolvedImage[];
@@ -358,6 +367,8 @@ export interface Product {
   layout?: "footage";
   voiceover?: Voiceover;
   cutout?: Cutout;
+  /** Footage from different cameras: color and sound level brought together (absent: on). */
+  matchClips?: false;
   /** Languages with a translation in product.json (besides `language`). */
   translations?: Language[];
   /** Directory that relative paths were resolved against. */
@@ -420,6 +431,7 @@ const KNOWN_TOP = new Set([
   "versions",
   "voiceover",
   "cutout",
+  "matchClips",
   "soundtrack",
   "sfx",
   "captions",
@@ -427,7 +439,7 @@ const KNOWN_TOP = new Set([
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "layout", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "layout", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout", "matchClips"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -824,6 +836,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   let logo: ResolvedImage | undefined;
   let fonts: Product["brand"]["fonts"];
   let look: Look | undefined;
+  let watermark: Corner | false | undefined;
   // style comes first: its palette fills brand colors the product does not set
   let style: StyleId = theme?.theme.extends ?? "classic";
   if (raw.style !== undefined && raw.style !== null) {
@@ -842,7 +855,11 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     brandName = optString(ctx, brand, "name", "brand.name", LIMITS.brandName);
     logo = resolveImage(ctx, brand.logo, "brand.logo", "logo");
     colors = parseColors(ctx, brand.colors, palette, style, theme?.colors ? (theme.theme.name ?? "file") : undefined);
-    for (const key of Object.keys(brand)) if (!["name", "logo", "colors", "fonts", "look"].includes(key)) ctx.warn(`brand.${key}`, "unknown field, ignored");
+    if (brand.watermark !== undefined && brand.watermark !== null && brand.watermark !== true) {
+      if (brand.watermark === false || (CORNERS as readonly unknown[]).includes(brand.watermark)) watermark = brand.watermark as Corner | false;
+      else ctx.err("brand.watermark", `must be true, false or a corner (${CORNERS.join(", ")}), got ${JSON.stringify(brand.watermark)}`);
+    }
+    for (const key of Object.keys(brand)) if (!["name", "logo", "colors", "fonts", "look", "watermark"].includes(key)) ctx.warn(`brand.${key}`, "unknown field, ignored");
     if (brand.fonts !== undefined && brand.fonts !== null) {
       if (!isObject(brand.fonts)) ctx.err("brand.fonts", 'must be an object like {"heading": "fonts/Brand-Bold.woff2", "body": "fonts/Brand.woff2"}');
       else {
@@ -1115,6 +1132,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     else ctx.err("cutout", `must be true (photos without a plain background), "all" (every photo that is not already cut out) or false, got ${JSON.stringify(raw.cutout)}`);
   }
 
+  if (raw.matchClips !== undefined && raw.matchClips !== null && typeof raw.matchClips !== "boolean") ctx.err("matchClips", "must be true or false");
   const extra = parseExtras(ctx, raw);
   const more = parseMore(ctx, raw);
   if (more.customScenes.some((c) => c.after && shots && !shots.includes(c.after))) {
@@ -1154,6 +1172,8 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (layout) product.layout = layout;
   if (voiceover) product.voiceover = voiceover;
   if (cutout) product.cutout = cutout;
+  if (raw.matchClips === false) product.matchClips = false;
+  if (watermark !== undefined) product.brand.watermark = watermark;
   if (sku) product.sku = sku;
   if (tagline) product.tagline = tagline;
   if (brandName) product.brand.name = brandName;
@@ -1266,7 +1286,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1317,6 +1337,18 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
       }
     }
     if (framing) clip.framing = framing;
+    if (o.speaker !== undefined && o.speaker !== null && o.speaker !== "") {
+      const sp = typeof o.speaker === "string" ? { name: o.speaker } : o.speaker;
+      if (!isObject(sp) || typeof sp.name !== "string" || !sp.name.trim() || (sp.title !== undefined && typeof sp.title !== "string") || Object.keys(sp).some((k) => k !== "name" && k !== "title")) {
+        ctx.err(`${p}.speaker`, 'must be a name or {"name": "Dana Lee", "title": "Head of Product"}');
+      } else {
+        clip.speaker = { name: sp.name.trim().slice(0, LIMITS.speakerName) };
+        const t = typeof sp.title === "string" ? sp.title.trim() : "";
+        if (t) clip.speaker.title = t.slice(0, LIMITS.speakerTitle);
+        if (sp.name.trim().length > LIMITS.speakerName) ctx.warn(`${p}.speaker.name`, `longer than ${LIMITS.speakerName} characters; cut`);
+        if (t.length > LIMITS.speakerTitle) ctx.warn(`${p}.speaker.title`, `longer than ${LIMITS.speakerTitle} characters; cut`);
+      }
+    }
     if (info.width) clip.width = info.width;
     if (info.height) clip.height = info.height;
     out.clips.push(clip);

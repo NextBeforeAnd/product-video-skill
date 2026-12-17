@@ -144,13 +144,48 @@ export function transcribe(jobs: SpeechJob[], lang: Language, model?: string): {
  * `all`), as its "transcript": lines with seconds in the video file. A transcript is text like any
  * other, so `opm translate` translates it and each language's video shows its own subtitles.
  */
-export function writeTranscripts(file: string, o: { model?: string; all?: boolean; force?: boolean } = {}): { clips: number; lines: number; model?: string; skipped: string[] } {
+/**
+ * Move a clip's start and end to the edges of what is said, so no sentence is cut in half: a line
+ * that starts just before the clip pulls the start back to it (up to 3 s), or else is left out; a
+ * line that runs past the end pushes the end out to it (up to 3 s, within the file and 15 s in
+ * all), or else is left out. Lines are seconds in the file. Undefined when nothing changes.
+ */
+export function sentenceSpan(lines: { start: number; end: number }[], start: number, length: number, fileLength: number): { start: number; length: number } | undefined {
+  const PAD = 0.2;
+  const REACH = 3;
+  const MAX = 15;
+  const MIN = 1.5;
+  const end0 = start + length;
+  const inside = lines.filter((l) => l.end > start + 0.05 && l.start < end0 - 0.05).sort((a, b) => a.start - b.start);
+  if (!inside.length) return undefined;
+  let s = start;
+  let e = end0;
+  const first = inside[0]!;
+  if (first.start < start) {
+    if (start - first.start <= REACH) s = Math.max(0, first.start - PAD);
+    else if (inside[1]) s = Math.max(first.end, inside[1].start - PAD);
+    else s = Math.min(first.end, end0 - MIN);
+  }
+  const last = inside[inside.length - 1]!;
+  if (last.end > end0) {
+    if (last.end - end0 <= REACH && last.end <= fileLength + 1e-6 && last.end - s <= MAX) e = Math.min(fileLength, last.end + PAD);
+    else if (inside.length > 1) e = Math.min(end0, inside[inside.length - 2]!.end + PAD);
+    else e = Math.max(s + MIN, Math.min(end0, last.start));
+  }
+  if (e - s < MIN) return undefined;
+  const r = (x: number) => Math.round(x * 100) / 100;
+  const out = { start: r(s), length: r(e - s) };
+  return Math.abs(out.start - start) < 0.05 && Math.abs(out.length - length) < 0.05 ? undefined : out;
+}
+
+export function writeTranscripts(file: string, o: { model?: string; all?: boolean; force?: boolean } = {}): { clips: number; lines: number; model?: string; skipped: string[]; moved: string[] } {
   const abs = path.resolve(file);
   const raw = JSON.parse(readFileSync(abs, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
   const clips = Array.isArray(raw.clips) ? (raw.clips as unknown[]) : [];
   const base = typeof raw.language === "string" ? (raw.language as Language) : "en";
   const skipped: string[] = [];
-  const todo: { c: Record<string, unknown>; lang: Language; job: SpeechJob }[] = [];
+  const todo: { c: Record<string, unknown>; lang: Language; job: SpeechJob; i: number }[] = [];
+  const moved: string[] = [];
   clips.forEach((x, i) => {
     const c = (typeof x === "string" ? { src: x } : x) as Record<string, unknown>;
     if (typeof x === "string") clips[i] = c;
@@ -163,7 +198,7 @@ export function writeTranscripts(file: string, o: { model?: string; all?: boolea
     const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src], { encoding: "utf8" });
     const len = Number(String(r.stdout ?? "").trim());
     if (!(len > 0)) return void skipped.push(`clips[${i}]: could not read ${c.src}`);
-    todo.push({ c, lang, job: { file: src, start: 0, length: len } });
+    todo.push({ c, lang, job: { file: src, start: 0, length: len }, i });
   });
   let lines = 0;
   let model: string | undefined;
@@ -177,8 +212,18 @@ export function writeTranscripts(file: string, o: { model?: string; all?: boolea
       // the language it is written in, so translated versions know to use the translation
       if (!c.speech) c.speech = lang;
       lines += segs.length;
+      // whole sentences: the clip starts and ends where someone starts and stops speaking
+      const fileLen = group[n]!.job.length;
+      const st = typeof c.start === "number" ? c.start : 0;
+      const ln = typeof c.duration === "number" ? Math.min(c.duration, fileLen - st) : fileLen - st;
+      const span = sentenceSpan(c.transcript as { start: number; end: number }[], st, ln, fileLen);
+      if (span) {
+        c.start = span.start;
+        c.duration = span.length;
+        moved.push(`clips[${group[n]!.i}]: ${st}s to ${+(st + ln).toFixed(2)}s became ${span.start}s to ${+(span.start + span.length).toFixed(2)}s`);
+      }
     });
   }
   if (todo.length) writeFileSync(abs, JSON.stringify(raw, null, 2) + "\n");
-  return { clips: todo.length, lines, ...(model ? { model } : {}), skipped };
+  return { clips: todo.length, lines, ...(model ? { model } : {}), skipped, moved };
 }

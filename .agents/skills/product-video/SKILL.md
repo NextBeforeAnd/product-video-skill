@@ -41,6 +41,11 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      `prompts.csv` with the clips. `--to en,es` on recap only when the user asks for those languages. Footage behind links: `opm fetch <links> --out <folder>`
      (a Baidu Netdisk link cannot be fetched; ask for another link). Several events: `opm recap <parent> --each`
      then `opm batch <parent>`. Before a model run, `opm models` shows whether the key works.
+     When the user names who speaks in which clip, put it in `people.csv` (`file,name,title`) in the
+     footage folder before `opm recap`, or as `"speaker"` on the clip; never guess a name from the
+     picture. The brand logo shows small on footage by default (`"brand": {"watermark": false}` to
+     hide it); clips are matched in color and sound unless the user wants them untouched
+     (`"matchClips": false`).
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).

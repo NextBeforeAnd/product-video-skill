@@ -139,6 +139,7 @@ export function speechCommand(files: string[], values: Record<string, unknown>, 
     wrap(() => {
       const r = writeTranscripts(file, { model: values.model as string | undefined, force: Boolean(values.force) });
       for (const s of r.skipped) log(`  ${s}`);
+      for (const m of r.moved) log(`  ${m} (whole sentences)`);
       if (!r.clips) log('no clip to read: add "speech": true (or the language spoken) to the clips with speech, or --force to read them again');
       else log(`✓ ${file}: ${r.lines} line(s) in ${r.clips} clip(s) (${r.model}) written as "transcript". Check them; "opm translate" translates them with the rest`);
     });

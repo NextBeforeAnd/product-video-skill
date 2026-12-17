@@ -101,6 +101,40 @@ export function bestStill(s: Pick<Shot, "absPath" | "keep">, dest: string): bool
 
 const cut = (s: unknown, n: number) => (typeof s === "string" ? s.trim().replace(/\s+/g, " ").slice(0, n) : "");
 
+export const PEOPLE_FILES = ["people.csv", "people.tsv", "people.txt"];
+
+/** One row of a CSV or TSV line, with "quoted, fields". */
+function cells(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (q) {
+      if (ch === '"' && line[i + 1] === '"') (cur += '"'), i++;
+      else if (ch === '"') q = false;
+      else cur += ch;
+    } else if (ch === '"' && !cur.trim()) q = true;
+    else if (ch === "," || ch === "\t") (out.push(cur.trim()), (cur = ""));
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+/** people.csv: file, name, title (title optional), one clip a line; a header line is skipped. */
+export function readPeople(text: string): Map<string, { name: string; title?: string }> {
+  const out = new Map<string, { name: string; title?: string }>();
+  for (const raw of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    if (!raw.trim() || raw.trim().startsWith("#")) continue;
+    const [file, name, ...rest] = cells(raw);
+    if (!file || !name || /^(file|filename|文件|文件名)$/i.test(file)) continue;
+    const title = rest.join(", ").trim();
+    out.set(file, title ? { name: name.slice(0, LIMITS.speakerName), title: title.slice(0, LIMITS.speakerTitle) } : { name: name.slice(0, LIMITS.speakerName) });
+  }
+  return out;
+}
+
 export async function recapFootage(folder: string, o: RecapOptions): Promise<RecapResult> {
   const log = o.log ?? console.log;
   const theme = o.theme?.trim();
@@ -151,6 +185,21 @@ export async function recapFootage(folder: string, o: RecapOptions): Promise<Rec
       c.speech = lang;
       c.sound = true;
     }
+  // Who speaks: people.csv in the footage folder (file, name, title). Names are only ever the user's.
+  const peopleFile = PEOPLE_FILES.map((n) => path.join(dir, n)).find((f) => existsSync(f));
+  if (peopleFile) {
+    const people = readPeople(readFileSync(peopleFile, "utf8"));
+    let named = 0;
+    for (const c of clips) {
+      const f = path.basename(String(c.src));
+      const who = people.get(f) ?? people.get(path.basename(f, path.extname(f)));
+      if (who) {
+        c.speaker = who.title ? { name: who.name, title: who.title } : who.name;
+        named++;
+      }
+    }
+    notes.push(`people: ${named} of ${clips.length} clip(s) got a name bar from ${path.basename(peopleFile)}`);
+  }
   clips.forEach((c, i) => {
     if (typeof c.caption === "string") drafted.push(`clip ${i + 1}: ${c.caption}`);
   });
@@ -189,6 +238,7 @@ export async function recapFootage(folder: string, o: RecapOptions): Promise<Rec
     try {
       const t = writeTranscripts(file);
       notes.push(`speech: ${t.lines} line(s) written down from ${t.clips} clip(s) (${t.model}); check the "transcript" of each clip`);
+      if (t.moved.length) notes.push(`speech: ${t.moved.length} clip(s) moved to start and end with whole sentences (${t.moved.join("; ")})`);
     } catch (e) {
       if (!(e instanceof SpeechError)) throw e;
       notes.push(`speech: ${e.message}; the clips are marked "speech" and are read when the video is made`);
