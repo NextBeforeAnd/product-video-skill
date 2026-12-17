@@ -9,15 +9,15 @@ export class ClipError extends Error {}
  * the renderer can decode it (MOV, HEVC and WebM sources included). The long side is capped at
  * 1920 px; sound is kept only when the clip asks for it.
  */
-export function prepareClip(c: Clip, destDir: string, base: string): string {
+export function prepareClip(c: Clip, destDir: string, base: string, fix?: { vf: string[]; af: string[] }): string {
   const name = `${base}.mp4`;
   const out = path.join(destDir, name);
   const args = [
     "-v", "error", "-y",
     "-ss", String(c.start), "-t", String(c.length), "-i", c.absPath,
-    "-vf", "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))',fps=30,format=yuv420p",
+    "-vf", [...(fix?.vf ?? []), "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))',fps=30,format=yuv420p"].join(","),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-movflags", "+faststart",
-    ...(c.sound ? ["-c:a", "aac", "-b:a", "160k"] : ["-an"]),
+    ...(c.sound ? [...(fix?.af.length ? ["-af", fix.af.join(",")] : []), "-c:a", "aac", "-b:a", "160k"] : ["-an"]),
     out,
   ];
   const r = spawnSync("ffmpeg", args, { encoding: "utf8" });

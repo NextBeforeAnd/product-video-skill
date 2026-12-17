@@ -345,6 +345,13 @@ Direct file links and Google Drive or Dropbox share links ("anyone with the link
 - `opm recap events/ --each` writes a product.json in every sub-folder that holds footage, then `opm batch events/ --format portrait` makes all the videos. Each folder's theme comes from `events/themes.csv` (`folder,theme` a line), else from `--theme "{folder} highlights"`, else the folder's name.
 - A `brand.json` next to the footage folder (or in it, or `--brand FILE`, or `--brand @team-template`) is used as the [brand kit](#brand-kit): logo, colors, fonts, music, and its bumpers open and close the video. Its closing link stays under the drafted closing line. Write it once; every recap uses it.
 
+### Footage from different cameras, names and the logo
+
+- **Color and sound brought together.** Footage from different phones, cameras and AI video tools rarely matches: one clip is warmer, one darker, one much louder. Each clip is measured and moved toward the middle of the set: brightness, saturation and color cast, and its own sound to the voiceover's level. The changes are small and capped (light ±10%, color 0.75 to 1.3x, sound ±12 dB), so a clip keeps its character. The build notes say what changed per clip; `"matchClips": false` uses the clips as they are.
+- **Whole sentences.** A clip that plays its own sound and has a `"transcript"` plays all of its footage (up to 15 s) instead of being cut at 4.5 or 8 s. `opm speech --write` and `opm recap --speech` also move each clip's start and end to where someone starts and stops speaking (up to 3 s either way), so no sentence is cut in half; they print what moved.
+- **Name bars.** A `people.csv` in the footage folder (`file,name,title` a line, the title optional) gives `opm recap` who speaks in which file; the clip gets `"speaker": {"name": ..., "title": ...}` and the video shows a name bar. Write `"speaker"` by hand on any clip too. Names come only from you: nothing guesses who is on screen. Titles are translated with the rest; names are not.
+- **Logo in the corner.** The brand logo sits small in the top-right corner of every footage scene; without a logo, the brand name does. `"brand": {"watermark": "bottom-left"}` (or `top-left`, `bottom-right`) moves it; `false` turns it off.
+
 ### Is the model set up? opm models
 
 `opm models` lists the engines that have a key in the environment and sends each a small red picture: it says whether the key works, the model exists and it takes images, and how long it took. Run it before a long review; `--engine doubao --model NAME` checks one.

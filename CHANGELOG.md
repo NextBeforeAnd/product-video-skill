@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0
+
+Footage from many cameras that looks and sounds like one video, sentences heard to the end, who
+speaks on screen, and the brand on every shot.
+
+- Color and sound matched across clips: each clip is measured (FFmpeg signalstats and ebur128) and
+  moved toward the middle of the set in brightness, saturation and color cast, and its own sound to
+  the voiceover's level. Small, capped changes; the notes say what changed per clip.
+  `"matchClips": false` turns it off.
+- Whole sentences: a clip that plays its own sound and has a `"transcript"` plays all of its
+  footage (up to 15 s). `opm speech --write` and `opm recap --speech` move each clip's start and end
+  to where speech starts and stops (up to 3 s), so no sentence is cut in half.
+- Name bars: `"speaker": "Name"` or `{"name", "title"}` on a clip shows who speaks. `opm recap`
+  reads them from `people.csv` (`file,name,title`) in the footage folder. Titles are translated,
+  names are not.
+- Logo in the corner: the brand logo (or, without one, the brand name) small on every footage scene,
+  top-right by default; `"brand": {"watermark": "bottom-left" | false}`.
+
 ## 1.3.0
 
 Footage from links, subtitles in every language, many events at once, your brand on every recap,

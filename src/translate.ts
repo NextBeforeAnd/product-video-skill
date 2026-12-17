@@ -46,6 +46,8 @@ export function collectTexts(raw: Record<string, unknown>): Record<string, strin
   for (const f of FIELDS) if (raw[f] !== undefined) walk(raw[f], f, f);
   // voiceover: only the lines of the script are text
   for (const k of Object.keys(out)) if (k.startsWith("voiceover.") && !k.startsWith("voiceover.script.")) delete out[k];
+  // the name of who speaks in a clip stays as it is; their title is text
+  for (const k of Object.keys(out)) if (/^clips\.\d+\.speaker(\.name)?$/.test(k)) delete out[k];
   return out;
 }
 

@@ -59,6 +59,8 @@ interface PlanInput {
   clipLengths?: number[];
   /** Clip scenes run as long as their footage (up to 8 s) instead of 4.5 s. */
   clipsFull?: boolean;
+  /** Clips whose sound is someone speaking (with a transcript): the scene plays all of it, so no sentence is cut. */
+  clipsWhole?: boolean[];
   /** The user's own scenes, with fixed lengths; `after` places one right after that shot. */
   customScenes?: { id: string; duration: number; after?: ShotId }[];
   /** Lengths of the brand bumpers. */
@@ -68,15 +70,20 @@ interface PlanInput {
 interface Extras {
   clips: number[];
   clipsFull?: boolean;
+  clipsWhole?: boolean[];
   custom: { id: string; duration: number; after?: ShotId }[];
   bumpers: { open?: number; close?: number };
 }
 
+/** The longest a clip of someone speaking plays in full. */
+export const WHOLE_MAX = 15;
+
 const fixed = (n: number): Timing => ({ min: n, base: n, max: n });
 
 /** A clip scene can never run longer than its footage. */
-export function clipTiming(length: number, full = false): Timing {
+export function clipTiming(length: number, full = false, whole = false): Timing {
   const cap = Math.floor(length * 10) / 10;
+  if (whole) return fixed(Math.min(cap, WHOLE_MAX));
   return { min: Math.min(TIMING.clips.min, cap), base: Math.min(full ? TIMING.clips.max : TIMING.clips.base, cap), max: Math.min(TIMING.clips.max, cap) };
 }
 
@@ -109,7 +116,7 @@ function build(shots: ShotId[], spotlights: number, x: Extras): Scene[] {
     }
     if (s === "clips") {
       clips.forEach((len, i) => {
-        const timing = clipTiming(len, x.clipsFull);
+        const timing = clipTiming(len, x.clipsFull, x.clipsWhole?.[i]);
         out.push({ id: `clip-${i + 1}`, shot: "clips", duration: timing.base, index: i, timing });
       });
       continue;
@@ -134,7 +141,7 @@ const sum = (xs: Scene[], k: "min" | "base" | "max") => xs.reduce((t, s) => t + 
  */
 export function planScenes(input: PlanInput): Plan {
   const notes: string[] = [];
-  const x: Extras = { clips: input.clipLengths ?? [], clipsFull: input.clipsFull, custom: input.customScenes ?? [], bumpers: input.bumpers ?? {} };
+  const x: Extras = { clips: input.clipLengths ?? [], clipsFull: input.clipsFull, clipsWhole: input.clipsWhole, custom: input.customScenes ?? [], bumpers: input.bumpers ?? {} };
   if (input.target === undefined) {
     const scenes = build(input.shots, 0, x);
     return { scenes, duration: round(scenes.reduce((t, s) => t + s.duration, 0)), notes };

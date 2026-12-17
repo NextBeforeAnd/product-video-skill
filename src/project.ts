@@ -8,6 +8,7 @@ import { prepareFonts, screenText } from "./fonts.ts";
 import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
 import { detectBeats } from "./beats.ts";
 import { prepareClip, ClipError } from "./clips.ts";
+import { matchFixes, measureLook, measureLoudness } from "./match.ts";
 import { trackSubject } from "./framing.ts";
 import { qrSvg } from "./qr.ts";
 import { analyzePhoto } from "./photos.ts";
@@ -83,6 +84,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     fixed: Boolean(requested && requested.length),
     clipLengths: product.clips.map((c) => c.length),
     clipsFull: product.layout === "footage",
+    clipsWhole: product.clips.map((c) => c.sound && !!c.transcript?.some((l) => l.end > c.start && l.start < c.start + c.length)),
     customScenes: product.customScenes.map((c) => ({ id: c.id, duration: c.duration, ...(c.after ? { after: c.after } : {}) })),
     bumpers: { open: product.bumpers.open?.duration, close: product.bumpers.close?.duration },
   });
@@ -188,8 +190,14 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     if (product.brand.logo) assets.logo = copyAsset(product.brand.logo.absPath, path.join(dir, "assets"), "logo");
     if (used.has("clips")) {
       try {
+        const fixes = product.matchClips === false ? [] : matchFixes(product.clips.map((c) => ({
+          look: product.clips.length > 1 ? measureLook(c.absPath, c.start, c.length) : undefined,
+          lufs: c.sound ? measureLoudness(c.absPath, c.start, c.length) : undefined,
+        })));
+        const fixed = fixes.map((f, i) => (f.said.length ? `clip ${i + 1} ${f.said.join(", ")}` : "")).filter(Boolean);
+        if (fixed.length) notes.push(`matchClips: brought the clips together (${fixed.join("; ")}). "matchClips": false to use them as they are`);
         assets.clips = product.clips.map((c, i) => {
-          const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`);
+          const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`, fixes[i]);
           const out: NonNullable<AssetMap["clips"]>[number] = { src, sound: c.sound };
           if (c.width && c.height) {
             out.size = { width: c.width, height: c.height };
