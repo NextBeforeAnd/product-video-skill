@@ -138,3 +138,47 @@ export function transcribe(jobs: SpeechJob[], lang: Language, model?: string): {
   }
   return { model: id, results: results as Speech[][] };
 }
+
+/**
+ * Write down what is said in each clip of a product.json that has "speech" (or every clip with
+ * `all`), as its "transcript": lines with seconds in the video file. A transcript is text like any
+ * other, so `opm translate` translates it and each language's video shows its own subtitles.
+ */
+export function writeTranscripts(file: string, o: { model?: string; all?: boolean; force?: boolean } = {}): { clips: number; lines: number; model?: string; skipped: string[] } {
+  const abs = path.resolve(file);
+  const raw = JSON.parse(readFileSync(abs, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+  const clips = Array.isArray(raw.clips) ? (raw.clips as unknown[]) : [];
+  const base = typeof raw.language === "string" ? (raw.language as Language) : "en";
+  const skipped: string[] = [];
+  const todo: { c: Record<string, unknown>; lang: Language; job: SpeechJob }[] = [];
+  clips.forEach((x, i) => {
+    const c = (typeof x === "string" ? { src: x } : x) as Record<string, unknown>;
+    if (typeof x === "string") clips[i] = c;
+    if (!c || typeof c.src !== "string") return;
+    if (!c.speech && !o.all) return;
+    if (c.transcript && !o.force) return void skipped.push(`clips[${i}]: has a transcript (--force to read it again)`);
+    const lang = typeof c.speech === "string" ? (c.speech as Language) : base;
+    const src = path.resolve(path.dirname(abs), c.src);
+    if (!existsSync(src)) return void skipped.push(`clips[${i}]: ${c.src} not found`);
+    const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src], { encoding: "utf8" });
+    const len = Number(String(r.stdout ?? "").trim());
+    if (!(len > 0)) return void skipped.push(`clips[${i}]: could not read ${c.src}`);
+    todo.push({ c, lang, job: { file: src, start: 0, length: len } });
+  });
+  let lines = 0;
+  let model: string | undefined;
+  for (const lang of [...new Set(todo.map((t) => t.lang))]) {
+    const group = todo.filter((t) => t.lang === lang);
+    const res = transcribe(group.map((g) => g.job), lang, o.model);
+    model = res.model;
+    res.results.forEach((segs, n) => {
+      const c = group[n]!.c;
+      c.transcript = segs.map((s) => ({ start: +s.start.toFixed(2), end: +s.end.toFixed(2), text: s.text }));
+      // the language it is written in, so translated versions know to use the translation
+      if (!c.speech) c.speech = lang;
+      lines += segs.length;
+    });
+  }
+  if (todo.length) writeFileSync(abs, JSON.stringify(raw, null, 2) + "\n");
+  return { clips: todo.length, lines, ...(model ? { model } : {}), skipped };
+}

@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0
+
+Footage from links, subtitles in every language, many events at once, your brand on every recap,
+a model check, and the whole recap in the browser.
+
+- `opm fetch <link|links.txt>... --out DIR`: download footage from direct links and Google Drive or
+  Dropbox share links. Web pages and non-video files are refused per link; drives that need a
+  sign-in (Baidu Netdisk, Aliyun Drive, Quark, 115, Weiyun) are named with what to do instead.
+- Speech subtitles in translations: `opm speech --write product.json` writes what each clip with
+  `"speech"` says into its `"transcript"` (seconds in the file and the line). `opm translate`
+  translates transcripts with the rest, so each language's video has its own subtitles. A clip
+  with a transcript is not read again; `opm recap --speech` writes transcripts when it can.
+- `opm models`: the engines with a key here, each checked with one small picture (key, model name,
+  image input, time).
+- `opm recap <folder> --each`: one product.json per sub-folder of footage, themes from
+  `themes.csv`, `--theme "{folder} ..."` or the folder name; then `opm batch`.
+- Brand on recaps: a `brand.json` next to the footage (or `--brand`) becomes the brand kit; its
+  bumpers frame the video and its closing link stays.
+- `opm studio`: a footage bar to make a shot list or a video from a footage folder and a theme;
+  `opm studio <folder>` starts a product.json when there is none.
+
 ## 1.2.0
 
 From the shot list to the post: plan the shots, cut them in a better order, crop busy scenes right,

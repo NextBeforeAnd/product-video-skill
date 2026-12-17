@@ -201,6 +201,8 @@ export interface Clip extends ResolvedImage {
   sound: boolean;
   /** Subtitles of what is said in the clip, read from its sound on this machine (speech.ts), in this language. */
   speech?: Language;
+  /** What is said, written down (opm speech --write): seconds in the source file and the line. Translated with the product. */
+  transcript?: { start: number; end: number; text: string }[];
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
   /** Pixel size of the source video, when ffprobe could read it. */
@@ -1264,7 +1266,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "framing"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1301,6 +1303,18 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
       // true: people speak the product's language; a code: they speak that one (kept in translated versions)
       if (info.audio) clip.speech = typeof o.speech === "string" ? (o.speech as Language) : ((typeof raw.language === "string" && (LANGUAGES as readonly string[]).includes(raw.language) ? raw.language : "en") as Language);
       else ctx.warn(`${p}.speech`, `"${file.input}" has no sound track; no speech subtitles`);
+    }
+    if (o.transcript !== undefined) {
+      if (!Array.isArray(o.transcript)) ctx.err(`${p}.transcript`, 'must be a list of {"start": 1.2, "end": 3.4, "text": "..."} (seconds in the video file)');
+      else {
+        const lines: NonNullable<Clip["transcript"]> = [];
+        o.transcript.forEach((l, k) => {
+          const q = `${p}.transcript[${k}]`;
+          if (!isObject(l) || typeof l.start !== "number" || typeof l.end !== "number" || !(l.end > l.start) || typeof l.text !== "string" || !l.text.trim()) return ctx.err(q, 'must be {"start": seconds, "end": seconds after start, "text": "what is said"}');
+          lines.push({ start: l.start, end: l.end, text: l.text.trim().slice(0, 200) });
+        });
+        if (lines.length) clip.transcript = lines.sort((a, b) => a.start - b.start);
+      }
     }
     if (framing) clip.framing = framing;
     if (info.width) clip.width = info.width;

@@ -445,9 +445,22 @@
                 "default": false
               },
               "speech": {
-                "type": "boolean",
+                "description": "Subtitles of what is said in the clip, read from its sound on this machine (needs \"opm setup speech\"): true (the product's language) or the language spoken",
                 "default": false,
-                "description": "Subtitles of what is said in the clip, read from its sound on this machine (needs \"opm setup speech\")"
+                "oneOf": [
+                  { "type": "boolean" },
+                  { "enum": ["en", "zh-CN", "zh-TW", "ja", "ko", "es", "fr", "de", "pt", "ru", "ar"] }
+                ]
+              },
+              "transcript": {
+                "description": "What is said in the clip (opm speech --write), translated with the product: seconds in the video file and the line",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["start", "end", "text"],
+                  "properties": { "start": { "type": "number", "minimum": 0 }, "end": { "type": "number" }, "text": { "type": "string", "maxLength": 200 } },
+                  "additionalProperties": false
+                }
               },
               "framing": {
                 "description": "How the clip is cropped when its shape differs from the video's: \"auto\" follows the product, \"center\" keeps the middle, {x, y} keeps that point (0-1 of the frame) in view.",

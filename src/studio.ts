@@ -259,6 +259,36 @@ export async function startStudio(productFile: string, opts: StudioOptions = {})
           return send(res, 200, save(raw));
         }
         if (p === "/api/upload") return send(res, 200, { path: await upload(req, url.searchParams.get("name") ?? "file") });
+        if (p === "/api/recap" || p === "/api/shotlist") {
+          const a = JSON.parse((await body(req, MAX_JSON)).toString("utf8")) as { folder?: string; theme?: string; speech?: boolean; local?: boolean };
+          const folder = path.resolve(root, a.folder || "footage");
+          const within = (d: string): boolean => {
+            try {
+              const real = realpathSync(d);
+              return real === root || real.startsWith(root + path.sep);
+            } catch {
+              return d !== path.dirname(d) && within(path.dirname(d));
+            }
+          };
+          if (!within(folder) || !(folder === root || folder.startsWith(root + path.sep))) return send(res, 400, { error: "the footage folder must be inside the product's folder" });
+          if (!a.theme?.trim()) return send(res, 400, { error: "write one sentence on what the video is about" });
+          const lines: string[] = [];
+          try {
+            if (p === "/api/shotlist") {
+              const { shotlist } = await import("./shotlist.ts");
+              const r = await shotlist({ theme: a.theme, out: folder, ...(a.local ? { engine: "none" } : {}) });
+              return send(res, 200, { ok: true, notes: [...r.notes, `${path.relative(root, r.files[0]!)} and prompts.csv written`], shots: r.shots });
+            }
+            if (!existsSync(folder)) return send(res, 400, { error: `${path.relative(root, folder) || "."}: no such folder next to product.json` });
+            const { recapFootage } = await import("./recap.ts");
+            const r = await recapFootage(folder, { theme: a.theme, product: file, force: true, speech: Boolean(a.speech), ...(a.local ? { engine: "none" } : {}), out: path.join(folder, "opm-footage"), log: (x) => lines.push(x) });
+            return send(res, 200, { ok: true, raw: readJson(file), drafted: r.drafted, notes: [...r.report.notes, ...r.notes] });
+          } catch (e) {
+            const { FootageError } = await import("./footage.ts");
+            if (e instanceof FootageError || (e as Error).name === "TranslateError" || e instanceof Error) return send(res, 200, { ok: false, error: (e as Error).message, log: lines.slice(-20) });
+            throw e;
+          }
+        }
         if (p === "/api/render") {
           const { format: f } = JSON.parse((await body(req, MAX_JSON)).toString("utf8")) as { format?: string };
           startRender((f && f in FORMATS ? f : format) as Format);
@@ -384,6 +414,9 @@ export function studioHtml(token: string): string {
   .note { color: #4b5563; }
   .log { font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; background: #111827; color: #d1d5db; padding: 8px 10px; border-radius: 6px; max-height: 160px; overflow-y: auto; }
   .empty { color: #6b7380; text-align: center; }
+  .footage-bar { border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; gap: 6px; }
+  .footage-bar input[type=text], .footage-bar input:not([type]) { padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }
+  .chk { font-size: 13px; color: #374151; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -393,6 +426,14 @@ export function studioHtml(token: string): string {
   <div id="editor"></div>
 </aside>
 <main>
+  <div class="bar footage-bar">
+    <input id="ffolder" aria-label="footage folder" size="12">
+    <input id="ftheme" aria-label="theme" size="40">
+    <label class="chk"><input type="checkbox" id="fspeech"> <span id="fspeechL"></span></label>
+    <label class="chk"><input type="checkbox" id="flocal"> <span id="flocalL"></span></label>
+    <button id="shotlistBtn"></button>
+    <button id="recapBtn"></button>
+  </div>
   <div class="bar">
     <select id="format" aria-label="format"></select>
     <button id="previewBtn"></button>
@@ -413,7 +454,9 @@ const T = ZH ? {
   json: "全部字段（JSON）", apply: "应用 JSON", preview: "预览", save: "保存到 product.json", render: "渲染 MP4", unsaved: "有未保存的改动", saved: "已保存",
   building: "正在生成预览…", ready: (d) => "预览已更新，" + d + " 秒", invalid: "有错误，预览没有更新", rendering: "正在渲染…", rendered: "渲染完成：",
   renderFailed: "渲染失败，见日志", noPlayer: "预览播放器没有启动；改动仍会检查和保存。", saveFirst: "渲染用的是已保存的 product.json，先保存吗？",
-  badJson: "JSON 有语法错误：", start: "点“预览”生成视频", up: "上移", down: "下移", remove: "删除",
+  badJson: "JSON 有语法错误：", start: "点“预览”生成视频",
+  ffolder: "素材文件夹", ftheme: "一句话主题，例如：机器人展会现场速递", fspeech: "原声字幕", flocal: "不用模型", shotlist: "镜头清单", recap: "用素材出片",
+  recapping: "正在看素材、挑镜头…（几分钟）", recapDone: "已用素材写好 product.json，模型起草的文字请检查：", recapConfirm: "会用素材重写当前的 product.json（旧文件会备份），继续吗？", shotsDone: "镜头清单：", up: "上移", down: "下移", remove: "删除",
 } : {
   text: "Text", name: "Product name", tagline: "Tagline", sku: "SKU", brand: "Brand name", ctaHead: "Call to action", ctaDetail: "Call to action detail (site, email…)",
   features: "Selling points", specs: "Specs", label: "Label", value: "Value", add: "Add", images: "Photos", hero: "Main photo", details: "Detail photos", gallery: "Gallery",
@@ -653,8 +696,34 @@ async function renderVideo() {
   poll();
 }
 
+async function fromFootage(kind) {
+  const a = { folder: $("ffolder").value.trim(), theme: $("ftheme").value.trim(), speech: $("fspeech").checked, local: $("flocal").checked };
+  if (kind === "recap" && !confirm(T.recapConfirm)) return;
+  $("recapBtn").disabled = $("shotlistBtn").disabled = true;
+  status(kind === "recap" ? T.recapping : "…");
+  try {
+    const r = await api("/api/" + kind, a);
+    if (!r.ok) { msgs([{ cls: "err", text: r.error }, ...(r.log || []).map((l) => ({ cls: "note", text: l }))]); status(T.invalid, true); return; }
+    const notes = (r.notes || []).map((n) => ({ cls: "note", text: "· " + n }));
+    if (kind === "shotlist") {
+      msgs([{ cls: "note", text: T.shotsDone }, ...r.shots.map((s, i) => ({ cls: "note", text: (i + 1) + ". " + s.file + ".mp4 · " + s.scale + " · " + s.seconds + " s · " + s.purpose + " — " + s.prompt })), ...notes]);
+      status("");
+      return;
+    }
+    raw = r.raw; dirty = false; planned = []; draw();
+    msgs([{ cls: "warn", text: T.recapDone }, ...(r.drafted || []).map((d) => ({ cls: "warn", text: "  " + d })), ...notes]);
+    runPreview();
+  } catch (e) { msgs([{ cls: "err", text: e.message }]); }
+  finally { $("recapBtn").disabled = $("shotlistBtn").disabled = false; }
+}
+
 (async () => {
   state = await api("/api/state");
+  $("ffolder").value = "footage"; $("ffolder").placeholder = T.ffolder; $("ffolder").title = T.ffolder;
+  $("ftheme").placeholder = T.ftheme;
+  $("fspeechL").textContent = T.fspeech; $("flocalL").textContent = T.flocal;
+  $("shotlistBtn").textContent = T.shotlist; $("shotlistBtn").onclick = () => fromFootage("shotlist");
+  $("recapBtn").textContent = T.recap; $("recapBtn").onclick = () => fromFootage("recap");
   raw = state.raw;
   $("file").textContent = state.file;
   $("empty").textContent = T.start;

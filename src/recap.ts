@@ -3,11 +3,12 @@
 // drafts the title, the line under it, a caption per shot and the closing line from the theme and
 // what it saw. The video is opener, footage, closer, with the full-frame opener and closer. Without a
 // model the theme is the title and the shots have no captions.
-import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { askJson, clipEntries, extractFrame, footageEngine, FootageError, leadShots, reviewFootage, type FootageReport, type Shot } from "./footage.ts";
+import { askJson, clipEntries, extractFrame, footageEngine, FootageError, leadShots, listFootage, parsePrompts, reviewFootage, type FootageReport, type Shot } from "./footage.ts";
 import { LANGUAGES, LIMITS, type Language } from "./schema.ts";
 import { TranslateError, translateProduct } from "./translate.ts";
+import { SpeechError, writeTranscripts } from "./speech.ts";
 
 export interface RecapOptions {
   theme: string;
@@ -19,6 +20,8 @@ export interface RecapOptions {
   force?: boolean;
   /** Subtitles of what is said in the clips ("speech" on each, with their sound). */
   speech?: boolean;
+  /** brand.json to use (logo, colors, fonts, bumpers, closing link); by default brand.json in the folder or the one above. */
+  brand?: string;
   /** Translate the drafted text into these languages too (product.json "translations"), for one video per language. */
   to?: Language[];
   engine?: string;
@@ -160,10 +163,37 @@ export async function recapFootage(folder: string, o: RecapOptions): Promise<Rec
     ...(closing ? { cta: { headline: closing } } : {}),
     ...(hashtags.length ? { hashtags } : {}),
   };
+  // The brand kit: its logo, colors, fonts and music apply as for any product; its bumpers frame the video,
+  // and its closing link stays under the drafted closing line.
+  const team = o.brand?.startsWith("@");
+  const kitFile = team ? o.brand : o.brand ? path.resolve(o.brand) : [path.join(dir, "brand.json"), path.join(path.dirname(dir), "brand.json")].find((f) => existsSync(f));
+  if (o.brand && !team && !existsSync(kitFile!)) throw new FootageError(`${o.brand} not found`);
+  if (kitFile) {
+    raw.brandKit = team ? o.brand : path.relative(base, kitFile).split(path.sep).join("/");
+    try {
+      const kit = team ? {} : (JSON.parse(readFileSync(kitFile, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>);
+      if (kit.bumpers) raw.bumpers = kit.bumpers;
+      if (kit.cta && typeof kit.cta === "object") raw.cta = { ...(kit.cta as Record<string, unknown>), ...(closing ? { headline: closing } : {}) };
+      notes.push(`brand: ${raw.brandKit} (logo, colors and fonts from it; edit it once for every video)`);
+    } catch {
+      notes.push(`brand: could not read ${kitFile}; it is named in product.json, check it with opm validate`);
+    }
+  }
   leadShots(raw);
+  if (raw.bumpers && kitFile) delete raw.bumpers;
   if (existsSync(file)) copyFileSync(file, `${file}.recap-backup`);
   mkdirSync(base, { recursive: true });
   writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  // Speech written down now, so --to translates it and each language's video has its own subtitles.
+  if (o.speech) {
+    try {
+      const t = writeTranscripts(file);
+      notes.push(`speech: ${t.lines} line(s) written down from ${t.clips} clip(s) (${t.model}); check the "transcript" of each clip`);
+    } catch (e) {
+      if (!(e instanceof SpeechError)) throw e;
+      notes.push(`speech: ${e.message}; the clips are marked "speech" and are read when the video is made`);
+    }
+  }
   const translated: Language[] = [];
   if (o.to?.length) {
     const want = o.to.filter((l) => l !== lang);
@@ -183,4 +213,46 @@ export async function recapFootage(folder: string, o: RecapOptions): Promise<Rec
     }
   }
   return { product: file, report, drafted, notes, translated };
+}
+
+export interface EachResult {
+  folder: string;
+  theme: string;
+  result?: RecapResult;
+  error?: string;
+}
+
+/**
+ * `opm recap <parent> --each`: one product.json in each sub-folder that holds footage (an event, a
+ * visit, a product each), ready for `opm batch <parent>`. The theme of each comes from themes.csv in
+ * the parent (folder name, theme; the same format as prompts.csv), else from --theme with {folder}
+ * standing for the folder's name, else the folder's name itself. A folder that fails is reported
+ * and the rest go on.
+ */
+export async function recapEach(parent: string, o: Omit<RecapOptions, "theme" | "product"> & { theme?: string }): Promise<EachResult[]> {
+  const log = o.log ?? console.log;
+  const root = path.resolve(parent);
+  if (!existsSync(root) || !statSync(root).isDirectory()) throw new FootageError(`${parent} is not a folder`);
+  const subs = readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== "opm-footage")
+    .map((d) => d.name)
+    .filter((n) => listFootage(path.join(root, n)).length)
+    .sort((a, b) => a.localeCompare(b));
+  if (!subs.length) throw new FootageError(`no sub-folder of ${root} holds video files; put each event's footage in its own folder`);
+  const themesFile = path.join(root, "themes.csv");
+  const themes = existsSync(themesFile) ? parsePrompts(readFileSync(themesFile, "utf8")) : new Map<string, string>();
+  const out: EachResult[] = [];
+  for (const name of subs) {
+    const theme = themes.get(name) ?? (o.theme ? o.theme.replace(/\{folder\}/g, name) : name.replace(/[-_]+/g, " "));
+    log(`\n== ${name}: ${theme}`);
+    try {
+      const result = await recapFootage(path.join(root, name), { ...o, theme, out: path.join(root, name, "opm-footage") });
+      out.push({ folder: name, theme, result });
+    } catch (e) {
+      if (!(e instanceof FootageError || e instanceof TranslateError)) throw e;
+      log(`✗ ${name}: ${e.message}`);
+      out.push({ folder: name, theme, error: e.message });
+    }
+  }
+  return out;
 }
