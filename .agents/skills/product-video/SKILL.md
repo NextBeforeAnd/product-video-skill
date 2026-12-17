@@ -36,7 +36,9 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      tell them to watch the chosen shots before posting. For an event, trade show or factory recap
      with no product, `opm recap <folder> --theme "<the user's sentence>"` writes the product.json
      (add `--speech` when people speak in the clips and `opm setup speech` is done); show the user
-     the text it printed as drafted and let them change it before `opm make`.
+     the text it printed as drafted and let them change it before `opm make`. Before the user makes
+     AI footage, `opm shotlist --theme "..." --out <folder>` gives prompts and file names; keep its
+     `prompts.csv` with the clips. `--to en,es` on recap only when the user asks for those languages.
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).

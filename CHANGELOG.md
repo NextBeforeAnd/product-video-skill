@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0
+
+From the shot list to the post: plan the shots, cut them in a better order, crop busy scenes right,
+hear the clips over the music, one video per language, and a LinkedIn pack.
+
+- `opm shotlist --theme "..."` (or `--product`): the shots to generate with an AI video tool or to
+  film, hook first and wide to close, as `shotlist.md` and `prompts.csv` (file name and prompt
+  each). With a model the prompts follow the theme and selling points; `--local` gives a template.
+- Prompts of AI footage: with `prompts.csv` in the footage folder (or `--prompts FILE`), `opm
+  footage` and `opm recap` show the model each clip's prompt and set aside clips that do not show
+  what was asked.
+- Shot order for footage-led videos (`opm recap`, `--layout lead`): the model also rates each
+  shot's scale (wide, medium, close) and how much it grabs attention; the strongest hook opens the
+  video, then wide to close. Without a model: the best shot first, the rest as filmed.
+- Cropping in busy scenes: when no plain background tells the subject apart (a trade show floor),
+  the crop follows what moves in the picture.
+- The music is turned down under speech heard in the clips and under clips that play their own
+  sound, as it is under the voiceover.
+- `opm recap --to en,es` translates the drafted text too, for `opm make --lang all`. `"speech"` on a
+  clip can name the language spoken (`"zh-CN"`), so translated versions still read it right;
+  `opm recap --speech` writes it and turns the clip's sound on.
+- `opm recap` takes the opener's picture (and so the cover) from the sharpest of five stills of the
+  best shot, and with a model drafts 3 to 5 hashtags.
+- `opm pack --platforms linkedin`: a LinkedIn post with caption, hashtags, subtitles and cover.
+
 ## 1.1.0
 
 Event and trade show recaps: one sentence to a video, shaky shots left out, subtitles of what is said.

@@ -199,8 +199,8 @@ export interface Clip extends ResolvedImage {
   caption?: string;
   /** Keep the clip's own sound (otherwise muted). */
   sound: boolean;
-  /** Subtitles of what is said in the clip, read from its sound on this machine (speech.ts). */
-  speech?: boolean;
+  /** Subtitles of what is said in the clip, read from its sound on this machine (speech.ts), in this language. */
+  speech?: Language;
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
   /** Pixel size of the source video, when ffprobe could read it. */
@@ -1280,7 +1280,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const start = num("start") ?? 0;
     const want = num("duration");
     if (o.sound !== undefined && typeof o.sound !== "boolean") ctx.err(`${p}.sound`, "must be true or false");
-    if (o.speech !== undefined && typeof o.speech !== "boolean") ctx.err(`${p}.speech`, "must be true or false (subtitles of what is said in the clip)");
+    if (o.speech !== undefined && typeof o.speech !== "boolean" && !(LANGUAGES as readonly unknown[]).includes(o.speech)) ctx.err(`${p}.speech`, `must be true, false or the language spoken in the clip (${LANGUAGES.join(", ")})`);
     const framing = parseFraming(ctx, o.framing, `${p}.framing`);
     if (!file) return;
     const info = probeMedia(file.absPath);
@@ -1297,8 +1297,9 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     if (sound && !info.audio) ctx.warn(`${p}.sound`, `"${file.input}" has no sound track; it plays silent`);
     const clip: Clip = { ...file, start, length: Math.round(length * 100) / 100, sound: sound && info.audio };
     if (caption) clip.caption = caption;
-    if (o.speech === true) {
-      if (info.audio) clip.speech = true;
+    if (o.speech === true || typeof o.speech === "string") {
+      // true: people speak the product's language; a code: they speak that one (kept in translated versions)
+      if (info.audio) clip.speech = typeof o.speech === "string" ? (o.speech as Language) : ((typeof raw.language === "string" && (LANGUAGES as readonly string[]).includes(raw.language) ? raw.language : "en") as Language);
       else ctx.warn(`${p}.speech`, `"${file.input}" has no sound track; no speech subtitles`);
     }
     if (framing) clip.framing = framing;

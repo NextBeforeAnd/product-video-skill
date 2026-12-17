@@ -39,7 +39,8 @@ export interface PackPlatform {
  * (YouTube: 100-character titles, 5,000-character descriptions, 1280x720 thumbnails up to 2 MB;
  * Instagram: 2,200-character captions and at most 5 hashtags since December 2025; TikTok:
  * 2,200 characters through its posting API; Facebook: SubRip files named name.ll_CC.srt).
- * Facebook's 5,000-character caption and Amazon's 60-character title are lengths chosen here.
+ * LinkedIn: 3,000-character posts. Facebook's 5,000-character caption, Amazon's 60-character
+ * title and LinkedIn's 10-minute limit (LinkedIn takes longer from a computer) are chosen here.
  * Platforms change these; check before you rely on a limit.
  */
 export const PACK_PLATFORMS: Record<string, PackPlatform> = {
@@ -112,6 +113,18 @@ export const PACK_PLATFORMS: Record<string, PackPlatform> = {
     maxSeconds: 90,
     maxBytes: 4 * 1024 ** 3,
     note: "Upload video.mp4, paste caption.txt, upload the .srt file (its name tells Facebook the language), add cover.jpg as the thumbnail. Reels: 3-90 s.",
+  },
+  linkedin: {
+    label: "LinkedIn",
+    formats: ["landscape", "square", "feed", "portrait"],
+    caption: 3000,
+    hashtags: 5,
+    specs: true,
+    subtitles: "srt",
+    cover: { landscape: [1920, 1080], square: [1080, 1080], feed: [1080, 1350], portrait: [1080, 1920] },
+    maxSeconds: 600,
+    maxBytes: 5 * 1024 ** 3,
+    note: "Post video.mp4 from your page or profile, paste caption.txt, add subtitles.srt as captions and cover.jpg as the thumbnail. B2B posts read best with the first two lines saying what it is.",
   },
   amazon: {
     label: "Amazon listing",

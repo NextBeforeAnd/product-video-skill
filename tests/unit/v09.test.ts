@@ -461,7 +461,7 @@ test("framing: a clip of another shape follows the product in the video; center 
   const auto = make(undefined);
   const moves = auto.html.match(/objectPosition:"[\d.]+% 50%"/g) ?? [];
   assert.ok(moves.length >= 3, `expected a pan, got ${moves.length}`);
-  assert.ok(auto.notes.some((n) => /clips\[0\]\.framing: followed the product/.test(n)), auto.notes.join("\n"));
+  assert.ok(auto.notes.some((n) => /clips\[0\]\.framing: followed the subject/.test(n)), auto.notes.join("\n"));
   assert.ok(!make("center").html.includes("objectPosition"));
   assert.match(make({ x: 0.9, y: 0.5 }).html, /objectPosition:"100% 50%"/);
   assert.ok(!make(undefined, "landscape").html.includes("objectPosition"), "same shape: nothing to crop");

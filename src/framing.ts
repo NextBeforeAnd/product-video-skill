@@ -47,11 +47,42 @@ export function subjectCenter(rgb: Uint8Array, w: number, h: number): { x: numbe
 }
 
 /**
+ * Where things move between two small RGB frames (people walking, a robot arm working): the
+ * centroid of the pixels that changed, once the frame's overall change (light, a slow pan) is
+ * taken away. For busy scenes, such as a trade show floor, where no plain background tells the
+ * subject apart. Undefined when almost nothing or almost everything moved (a still shot, a whip pan).
+ */
+export function motionCenter(prev: Uint8Array, cur: Uint8Array, w: number, h: number): { x: number; y: number } | undefined {
+  const n = w * h;
+  const diff = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = prev[i * 3]! * 0.3 + prev[i * 3 + 1]! * 0.59 + prev[i * 3 + 2]! * 0.11;
+    const b = cur[i * 3]! * 0.3 + cur[i * 3 + 1]! * 0.59 + cur[i * 3 + 2]! * 0.11;
+    diff[i] = Math.abs(a - b);
+  }
+  const sorted = Array.from(diff).sort((x, y) => x - y);
+  const base = sorted[n >> 1]!;
+  const cut = Math.max(18, base * 2.5);
+  let sw = 0, sx = 0, sy = 0, on = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const d = diff[y * w + x]! - cut;
+      if (d <= 0) continue;
+      on++;
+      sw += d; sx += d * (x + 0.5); sy += d * (y + 0.5);
+    }
+  }
+  const share = on / n;
+  if (share < 0.004 || share > 0.6) return undefined;
+  return { x: sx / sw / w, y: sy / sw / h };
+}
+
+/**
  * A steady path from per-frame guesses: gaps are filled from neighbours, outliers are taken out with a
  * running median, the rest is averaged over about a second, and no pan goes faster than MAX_SPEED.
- * Undefined when fewer than half the frames gave a guess (the clip is then kept centered).
+ * Undefined when fewer than half the frames gave a guess (the clip is then kept centered). `window` is how many seconds are averaged.
  */
-export function smoothPath(raw: ({ x: number; y: number } | undefined)[], fps = SAMPLE_FPS): FramePoint[] | undefined {
+export function smoothPath(raw: ({ x: number; y: number } | undefined)[], fps = SAMPLE_FPS, window = 1): FramePoint[] | undefined {
   const known = raw.filter((p) => p !== undefined).length;
   if (raw.length === 0 || known < raw.length / 2) return undefined;
   const filled = raw.slice();
@@ -70,7 +101,7 @@ export function smoothPath(raw: ({ x: number; y: number } | undefined)[], fps = 
     return v[v.length >> 1]!;
   };
   const med = pts.map((_, i) => ({ x: median("x", i), y: median("y", i) }));
-  const r = Math.max(1, Math.round(fps / 2));
+  const r = Math.max(1, Math.round((fps * window) / 2));
   const avg = med.map((_, i) => {
     const k = Math.min(r, i, med.length - 1 - i);
     const w = med.slice(i - k, i + k + 1);
@@ -98,9 +129,16 @@ export function trackSubject(file: string, width: number, height: number): Frame
   const r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vf", `fps=${SAMPLE_FPS},scale=${w}:${h}:flags=area`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 256 * 1024 * 1024 });
   if (r.status !== 0 || !r.stdout?.length) return undefined;
   const size = w * h * 3;
+  const at = (o: number) => new Uint8Array(r.stdout.buffer, r.stdout.byteOffset + o, size);
   const frames: ({ x: number; y: number } | undefined)[] = [];
-  for (let o = 0; o + size <= r.stdout.length; o += size) frames.push(subjectCenter(new Uint8Array(r.stdout.buffer, r.stdout.byteOffset + o, size), w, h));
-  return smoothPath(frames);
+  for (let o = 0; o + size <= r.stdout.length; o += size) frames.push(subjectCenter(at(o), w, h));
+  const plain = smoothPath(frames);
+  if (plain) return plain;
+  // A busy scene: follow what moves instead (people, machines at work).
+  const moving: ({ x: number; y: number } | undefined)[] = [undefined];
+  for (let o = size; o + size <= r.stdout.length; o += size) moving.push(motionCenter(at(o - size), at(o), w, h));
+  // slower, steadier: what moves jumps around more than a product on a table
+  return smoothPath(moving, SAMPLE_FPS, 2);
 }
 
 /**
