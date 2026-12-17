@@ -152,7 +152,7 @@ test("people: recap puts the names from people.csv on the clips, and the video s
   raw.brand = { name: "Acme", watermark: "bottom-left" };
   writeFileSync(r.product, JSON.stringify(raw));
   h = html("landscape", path.join(dir, "o3"));
-  assert.match(h, /clip-mark clip-mark-bottom-left clip-mark-text">Acme</);
+  assert.match(h, /clip-mark clip-mark-bottom-left clip-mark-text"><div class="fit clip-mark-name"[^>]*>Acme</);
   raw.brand = { name: "Acme", watermark: false };
   writeFileSync(r.product, JSON.stringify(raw));
   assert.doesNotMatch(html("landscape", path.join(dir, "o4")), /class="clip-mark/);

@@ -385,11 +385,11 @@ function speakerBar(sp: Product["clips"][number]["speaker"], f: Format): string 
 }
 
 /** The logo (or, without one, the brand name) small in a corner of the footage, on every clip scene. */
-function watermark(p: Product, a: AssetMap): string {
+function watermark(p: Product, a: AssetMap, f: Format): string {
   if (p.brand.watermark === false) return "";
   const corner = p.brand.watermark ?? "top-right";
   if (a.logo) return `<div class="clip-mark clip-mark-${corner}"><img src="${esc(a.logo)}" alt="${esc(p.brand.name ?? "Logo")}" /></div>`;
-  if (p.brand.name) return `<div class="clip-mark clip-mark-${corner} clip-mark-text">${esc(p.brand.name)}</div>`;
+  if (p.brand.name) return `<div class="clip-mark clip-mark-${corner} clip-mark-text">${fit("div", "clip-mark-name", p.brand.name, by(f, 34, 30, 28), 28, 2, 1.1)}</div>`;
   return "";
 }
 
@@ -399,10 +399,11 @@ function clip(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const c = a.clips?.[i];
   const caption = p.clips[i]?.caption;
   const sound = c?.sound ? `data-has-audio="true" data-volume="1"` : "muted";
+  const mark = watermark(p, a, f);
   const html = `
     <div class="clip-wrap"><video id="${sc.id}-video" class="clip-video" src="${esc(c?.src ?? "")}" data-start="0" data-duration="${sc.duration}" data-media-start="0" ${sound} playsinline data-layout-allow-occlusion></video></div>
-    ${caption ? `<div class="clip-caption${(p.clips[i]?.speech || p.clips[i]?.transcript) && f !== "portrait" ? " clip-caption-top" : ""}">${fit("p", "clip-text", caption, by(f, 46, 42, 38), 28, 2, 1.18)}</div>` : ""}
-    ${speakerBar(p.clips[i]?.speaker, f)}${watermark(p, a)}`;
+    ${caption ? `<div class="clip-caption${(p.clips[i]?.speech || p.clips[i]?.transcript) && f !== "portrait" ? " clip-caption-top" : ""}${f === "portrait" && mark ? " clip-caption-under-mark" : ""}">${fit("p", "clip-text", caption, by(f, 46, 42, 38), 28, 2, 1.18)}</div>` : ""}
+    ${speakerBar(p.clips[i]?.speaker, f)}${mark}`;
   const motion = [
     `tl.fromTo(S+" .clip-wrap",{scale:1.06},{scale:1,duration:D,ease:"none"},T) /*keep-time*/`,
     `tl.fromTo(S+" .clip-caption",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},T+0.3)`,
@@ -899,7 +900,8 @@ function baseCss(p: Product, f: Format, families: string[]): string {
       .clip-speaker-title { color: var(--muted); font-weight: 600; }
       .clip-mark { position: absolute; opacity: 0.9; }
       .clip-mark img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 2px 8px ${rgba("#000000", 0.45)}); }
-      .clip-mark-text { color: #FFFFFF; font-weight: 800; letter-spacing: 0.02em; text-shadow: 0 2px 10px ${rgba("#000000", 0.6)}; white-space: nowrap; }
+      .clip-mark-text { color: #FFFFFF; font-weight: 800; letter-spacing: 0.02em; text-shadow: 0 2px 10px ${rgba("#000000", 0.6)}; height: auto !important; max-width: none !important; line-height: normal !important; }
+      .clip-mark-text[class*="-right"] { text-align: right; }
       /* Colors and models */
       .variant-grid { position: absolute; display: grid; gap: 36px; }
       .variant-card { display: flex; flex-direction: column; background: var(--card); border-radius: 28px; overflow: hidden; box-shadow: 0 24px 50px ${rgba(shadow, dark ? 0.35 : 0.08)}; min-height: 0; }
@@ -1065,7 +1067,8 @@ function landscapeCss(): string {
       .spot-copy { left: 120px; top: 0; width: 820px; height: 1080px; justify-content: center; }
       .clip-caption { left: 120px; bottom: 90px; width: 1040px; }
       .clip-speaker { left: 120px; bottom: 260px; }
-      .clip-mark { height: 72px; max-width: 280px; font-size: 34px; line-height: 72px; }
+      .clip-mark { height: 72px; max-width: 280px; }
+      .clip-mark-text { width: 480px; }
       .clip-mark-top-right { right: 80px; top: 64px; } .clip-mark-top-left { left: 80px; top: 64px; }
       .clip-mark-bottom-right { right: 80px; bottom: 64px; } .clip-mark-bottom-left { left: 80px; bottom: 64px; }
       .variant-grid { left: 120px; top: 300px; width: 1680px; height: 690px; }
@@ -1128,7 +1131,8 @@ function squareCss(): string {
       .spot-hero { left: 220px; top: 500px; width: 640px; height: 560px; }
       .clip-caption { left: 70px; bottom: 70px; width: 940px; }
       .clip-speaker { left: 70px; bottom: 250px; }
-      .clip-mark { height: 56px; max-width: 220px; font-size: 28px; line-height: 56px; }
+      .clip-mark { height: 56px; max-width: 220px; }
+      .clip-mark-text { width: 400px; }
       .clip-mark-top-right { right: 56px; top: 50px; } .clip-mark-top-left { left: 56px; top: 50px; }
       .clip-mark-bottom-right { right: 56px; bottom: 50px; } .clip-mark-bottom-left { left: 56px; bottom: 50px; }
       .variant-grid { left: 70px; top: 250px; width: 940px; height: 770px; gap: 24px; grid-template-columns: 1fr 1fr; }
@@ -1233,9 +1237,11 @@ function portraitCss(): string {
       .spot-hero { left: 140px; top: 900px; width: 800px; height: 900px; }
       .clip-caption { left: 120px; top: 300px; width: 768px; }
       .clip-speaker { left: 120px; bottom: 880px; max-width: 768px; }
-      .clip-mark { height: 60px; max-width: 240px; font-size: 30px; line-height: 60px; }
-      .clip-mark-top-right { right: 120px; top: 170px; } .clip-mark-top-left { left: 120px; top: 170px; }
-      .clip-mark-bottom-right { right: 120px; bottom: 520px; } .clip-mark-bottom-left { left: 120px; bottom: 520px; }
+      .clip-mark { height: 60px; max-width: 240px; }
+      .clip-mark-text { width: 420px; }
+      /* 9:16: the platforms' buttons cover the corners, so the mark stays at the top of the safe area, on its side */
+      .clip-mark-top-right, .clip-mark-bottom-right { right: 192px; top: 300px; } .clip-mark-top-left, .clip-mark-bottom-left { left: 120px; top: 300px; }
+      .clip-caption.clip-caption-under-mark { top: 412px; }
       .variant-names { left: 120px; top: 520px; width: 768px; height: 160px; }
       .variant-frame { left: 90px; top: 760px; width: 900px; height: 1060px; }
       .variant-dots { left: 120px; top: 700px; }
