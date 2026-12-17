@@ -1,0 +1,140 @@
+// Subtitles of what people say in the user's own footage: the clip's sound is read on this machine
+// (sherpa-onnx: Silero voice activity detection, then SenseVoice or Whisper), nothing is uploaded.
+// Results are cached per file, range, model and language, so a second build reads nothing again.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { cacheDir, runtimePath, speechModelDir, speechModelFor, SPEECH_MODELS, vadFile } from "./addons.ts";
+import type { Language } from "./schema.ts";
+
+export class SpeechError extends Error {}
+
+export interface Speech {
+  /** Seconds from the start of the range that was read. */
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface SpeechJob {
+  file: string;
+  /** Seconds into the file. */
+  start: number;
+  length: number;
+}
+
+/** The language code sherpa-onnx takes for each product language. */
+const CODE: Record<Language, string> = { en: "en", "zh-CN": "zh", "zh-TW": "zh", ja: "ja", ko: "ko", es: "es", fr: "fr", de: "de", pt: "pt", ru: "ru", ar: "ar" };
+
+// What recognizers print for crowd noise, music and silence rather than words.
+const NOISE = [
+  /^[\s\p{P}\p{S}]*$/u,
+  /^[(\[（【].*[)\]）】]$/u,
+  /^(thank you|thanks)( (so much|very much))?( for watching)?[.!]?$/i,
+  /^(please )?(like and )?subscribe/i,
+  /字幕|字幕組|订阅|訂閱|点赞|點贊|謝謝觀看|谢谢观看|ご視聴ありがとう/u,
+  /^(um+|uh+|ah+|oh+|嗯+|啊+|哦+|呃+)[.!。！]?$/iu,
+];
+
+/**
+ * Keep the parts that look like real speech: not bracketed sound tags ("(laughs)", "[Music]"), not the
+ * sign-off lines recognizers make up over noise, and not blips too short to be a phrase.
+ */
+export function cleanSpeech(segs: Speech[], minSeconds = 0.6): Speech[] {
+  return segs
+    .map((s) => ({ ...s, text: s.text.replace(/\s+/g, " ").trim() }))
+    .filter((s) => s.end - s.start >= minSeconds && !NOISE.some((re) => re.test(s.text)));
+}
+
+/**
+ * The parts heard in the first `length` seconds: a part cut by the end is kept (and cut) when most of
+ * it is inside, so a sentence is not shown for words the video no longer plays.
+ */
+export function within(segs: Speech[], length: number): Speech[] {
+  return segs.filter((s) => Math.min(s.end, length) - s.start >= Math.max(0.5, (s.end - s.start) * 0.6)).map((s) => ({ ...s, end: Math.min(s.end, length) }));
+}
+
+function workerPath(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const js = path.join(here, "speech-worker.js");
+  return existsSync(js) ? js : path.join(here, "speech-worker.ts");
+}
+
+/** Which model would read this language, or why none can. */
+export function speechReady(lang: Language, model?: string): { model: string } | { error: string } {
+  if (model && !SPEECH_MODELS[model]) return { error: `unknown speech model "${model}". Available: ${Object.keys(SPEECH_MODELS).join(", ")}` };
+  if (!runtimePath("voice")) return { error: `speech subtitles need the local speech add-on: run "opm setup speech" (${SPEECH_MODELS.sensevoice!.size}, Mandarin/English/Japanese/Korean) or "opm setup speech whisper-base" for other languages` };
+  const id = speechModelFor(lang, model);
+  if (!id || !vadFile()) {
+    const sv = ["zh-CN", "zh-TW", "en", "ja", "ko"].includes(lang);
+    return { error: model ? `speech model ${model} is not installed: run "opm setup speech ${model}"` : `no installed speech model reads ${lang}: run "opm setup speech${sv ? "" : " whisper-base"}"` };
+  }
+  return { model: id };
+}
+
+function key(job: SpeechJob, model: string, lang: Language): string {
+  const st = statSync(job.file);
+  return createHash("sha1").update(`${path.resolve(job.file)}\u0000${st.size}\u0000${st.mtimeMs}\u0000${job.start}\u0000${job.length}\u0000${model}\u0000${lang}\u0000v1`).digest("hex").slice(0, 20);
+}
+
+/**
+ * What is said in each range, cleaned, in seconds from the range's start. One recognizer run for all
+ * ranges that are not cached yet. Read the whole footage and cut with within(): words cut in half
+ * at the end of a range are misheard.
+ */
+export function transcribe(jobs: SpeechJob[], lang: Language, model?: string): { model: string; results: Speech[][] } {
+  const ready = speechReady(lang, model);
+  if ("error" in ready) throw new SpeechError(ready.error);
+  const id = ready.model;
+  const dir = cacheDir("speech");
+  mkdirSync(dir, { recursive: true });
+  const keys = jobs.map((j) => key(j, id, lang));
+  const results: (Speech[] | undefined)[] = keys.map((k) => {
+    try {
+      return JSON.parse(readFileSync(path.join(dir, `${k}.json`), "utf8")) as Speech[];
+    } catch {
+      return undefined;
+    }
+  });
+  const todo = jobs.map((j, i) => ({ j, i })).filter(({ i }) => !results[i]);
+  if (todo.length) {
+    const tmp = path.join(os.tmpdir(), `opm-speech-${process.pid}-${Date.now()}`);
+    mkdirSync(tmp, { recursive: true });
+    try {
+      const wavs = todo.map(({ j, i }) => {
+        const wav = path.join(tmp, `${i}.wav`);
+        const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", String(j.start), "-t", String(j.length), "-i", j.file, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], { encoding: "utf8" });
+        if (r.status !== 0 || !existsSync(wav)) throw new SpeechError(`could not read the sound of ${j.file}: ${(r.stderr || r.error?.message || "no sound track?").trim().slice(-300)}`);
+        return wav;
+      });
+      const m = SPEECH_MODELS[id]!;
+      const job = {
+        runtime: runtimePath("voice")!,
+        vad: vadFile()!,
+        model: { kind: m.kind, dir: speechModelDir(id)!, ...(m.kind === "whisper" ? { prefix: id.replace(/^whisper-/, "") } : {}) },
+        language: m.kind === "sensevoice" && !["zh", "en", "ja", "ko"].includes(CODE[lang]) ? "" : CODE[lang],
+        threads: Math.max(1, Math.min(4, os.availableParallelism())),
+        wavs,
+      };
+      const r = spawnSync(process.execPath, [workerPath()], { input: JSON.stringify(job), encoding: "utf8", maxBuffer: 32 * 1024 * 1024, timeout: 30 * 60 * 1000 });
+      let res: { ok?: boolean; results?: Speech[][] } = {};
+      try {
+        res = JSON.parse((r.stdout ?? "").trim().split("\n").pop() ?? "");
+      } catch {
+        // reported below
+      }
+      if (r.status !== 0 || !res.ok || !res.results) throw new SpeechError(`speech recognition (${id}) failed: ${(r.stderr || r.error?.message || "").trim().slice(-600)}`);
+      todo.forEach(({ i }, n) => {
+        const segs = cleanSpeech(res.results![n] ?? []);
+        results[i] = segs;
+        writeFileSync(path.join(dir, `${keys[i]}.json`), JSON.stringify(segs));
+      });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  return { model: id, results: results as Speech[][] };
+}

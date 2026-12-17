@@ -17,7 +17,9 @@ import { prepareCustomScene } from "./custom.ts";
 import { buildCues, postData, postText, toSrt, toVtt } from "./publish.ts";
 import { duckMusic, narrate, placeClips, voiceCues, VoiceError, writeVoiceTrack, type Placed } from "./voice.ts";
 import { cutoutMissing, cutoutModel, cutoutPhotos, CutoutError, wantsCutout } from "./cutout.ts";
-import { captionComposition, captionWidth, chunkWords, wordTimes } from "./captions.ts";
+import { captionComposition, captionWidth, chunkWords, spreadWords, wordTimes, type Word } from "./captions.ts";
+import { SpeechError, transcribe, within } from "./speech.ts";
+import type { Cue } from "./publish.ts";
 import { cachedMusic, planMusic, seedOf, STYLE_MOOD, synthSfx, writeAudio, type MusicPlan } from "./soundtrack.ts";
 import { editedFiles, removeRecorded, writeManifest } from "./manifest.ts";
 
@@ -80,6 +82,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     target: opts.duration ?? product.duration,
     fixed: Boolean(requested && requested.length),
     clipLengths: product.clips.map((c) => c.length),
+    clipsFull: product.layout === "footage",
     customScenes: product.customScenes.map((c) => ({ id: c.id, duration: c.duration, ...(c.after ? { after: c.after } : {}) })),
     bumpers: { open: product.bumpers.open?.duration, close: product.bumpers.close?.duration },
   });
@@ -300,11 +303,41 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
       }
       notes.push(`voiceover: ${placed.length} sentence(s), ${narration.voice.label}`);
     }
+    // Speech in the user's own clips: read on this machine, shown as captions and put in the subtitles.
+    const speechCues: Cue[] = [];
+    const speechWords: Word[] = [];
+    {
+      let at = 0;
+      const heard = plan.scenes.flatMap((sc) => {
+        const t = at;
+        at += sc.duration;
+        const c = sc.shot === "clips" ? product.clips[sc.index ?? 0] : undefined;
+        return c?.speech ? [{ at: t, used: sc.duration, job: { file: c.absPath, start: c.start, length: c.length } }] : [];
+      });
+      if (heard.length) {
+        try {
+          const { model, results } = transcribe(heard.map((h) => h.job), product.language);
+          results.forEach((segs, n) => {
+            const t = heard[n]!.at;
+            for (const s of within(segs, heard[n]!.used)) {
+              speechCues.push({ start: +(t + s.start).toFixed(3), end: +(t + s.end).toFixed(3), text: s.text });
+              speechWords.push(...spreadWords(s.text, t + s.start, t + s.end, product.language));
+            }
+          });
+          notes.push(`speech: ${speechCues.length} line(s) heard in ${heard.length} clip(s) (${model}); check them in captions.srt, recognition can mishear crowd noise`);
+        } catch (e) {
+          if (!(e instanceof SpeechError)) throw e;
+          notes.push(`speech: ${e.message}; the clips play without speech subtitles`);
+        }
+      }
+    }
     let captions: { html: string; css: string } | undefined;
-    if (product.captions && !narration) notes.push("captions: word-by-word captions follow the voiceover; turn it on (\"voiceover\": true or --voiceover on) to get them");
-    else if (product.captions && placed.length) {
-      const chunks = chunkWords(wordTimes(placed, product.language), captionWidth(opts.format, product.captions.size));
-      captions = captionComposition(chunks, product.captions, opts.format, plan.duration, product.brand.colors.accent, RTL_LANGUAGES.includes(product.language));
+    if (product.captions && !narration && !speechWords.length) notes.push("captions: word-by-word captions follow the voiceover; turn it on (\"voiceover\": true or --voiceover on) to get them");
+    else if ((product.captions && placed.length) || speechWords.length) {
+      const words = [...(product.captions ? wordTimes(placed, product.language) : []), ...speechWords].sort((x, y) => x.start - y.start);
+      const opts2 = product.captions ?? { position: "bottom" as const, size: 1 };
+      const chunks = chunkWords(words, captionWidth(opts.format, opts2.size));
+      captions = captionComposition(chunks, opts2, opts.format, plan.duration, product.brand.colors.accent, RTL_LANGUAGES.includes(product.language));
       notes.push(`captions: ${chunks.length} caption line(s), word by word`);
     }
     const { files, duration } = buildComposition({ product, scenes: plan.scenes, format: opts.format, assets, fps, fonts, music, voice, sfx, captions });
@@ -362,7 +395,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
       ) + "\n",
     );
     // With a voiceover the subtitles are what is said, when it is said; otherwise the text on screen.
-    const cues = narration ? voiceCues(placed) : buildCues(product, plan.scenes);
+    const cues = [...(narration ? voiceCues(placed) : buildCues(product, plan.scenes)), ...speechCues].sort((x, y) => x.start - y.start);
     writeFileSync(path.join(dir, "captions.srt"), toSrt(cues));
     writeFileSync(path.join(dir, "captions.vtt"), toVtt(cues));
     writeFileSync(path.join(dir, "post.txt"), postText(product));

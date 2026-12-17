@@ -11,7 +11,7 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Music:** every video has sound: original music made on the spot in the mood of its style (nothing to license), with soft whooshes at the scene changes; or your own music file, faded in and out and fitted to the video length.
 - **Batch:** import a product spreadsheet (CSV or Excel), share one brand kit, and render the whole catalog with one command.
 - **Any product photo:** cut-out PNGs float on the background; photos shot on a plain white or grey backdrop are cropped to the product and shown on a matching card.
-- **Your own footage and more scenes:** short video clips you shot or generated (`opm footage` looks through a folder of them and chooses the best shots), colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
+- **Your own footage and more scenes:** short video clips you shot or generated (`opm footage` looks through a folder of them and chooses the best shots, setting shaky ones aside; `opm recap` makes an event recap from a folder and one sentence; speech in the clips can become subtitles), colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
 - **One file, several languages:** put translations in `product.json` and get one video per language. Your own brand fonts, corner radius, shadows and motion pace.
 - **Shop exports:** a Shopify or WooCommerce product export becomes product folders directly, with the product photos downloaded.
 - **Export:** MP4 plus GIF and WebM, 60 fps, 1440p and 4K (4:5 too), cuts moved onto the beat of your music, and parallel batch rendering with retry of failed products.
@@ -21,7 +21,7 @@ Open Product Motion turns the product material you already have (photos, a logo,
 - **Voiceover and cut-outs (v0.8):** a narration read from your copy in the video's language, by a voice on your computer, with the subtitles timed to the voice and the music turned down under it; and photos taken on a desk or a shelf cut out by a local AI model (an optional add-on), so they look like studio shots.
 - **Ready out of the box (v0.9):** FFmpeg and Chrome are installed for you on first use, a failed render leaves nothing in the way, music and scene-change sounds by default, and big word-by-word captions for the voiceover.
 - **Edit by hand, translate, reframe (v0.9):** `opm studio` opens a page on your computer to change the text, swap photos and reorder scenes with the video playing beside it; `opm translate` drafts the other languages with Claude or any OpenAI-compatible model, marked until someone checks them; footage cropped to another shape follows the product instead of the middle.
-- **Runs locally.** No account or subscription, and no AI API key except for the optional `opm translate` and the model review of `opm footage` (which also runs without one, on picture checks alone). Voices and the background removal model run on your computer. Your product photos are never redrawn.
+- **Runs locally.** No account or subscription, and no AI API key except for the optional `opm translate` and the model review of `opm footage` and `opm recap` (which also run without one, on picture checks alone). Voices, speech recognition and the background removal model run on your computer. Your product photos are never redrawn.
 
 | 16:9 | 9:16 |
 | --- | --- |
@@ -306,12 +306,48 @@ opm make product.json
 ```
 
 - Every video file in the folder is split into shots at its hard cuts (FFmpeg scene detection); pieces shorter than 1.5 s are left out.
-- Each shot's picture is checked: soft, dark, washed out, a still picture, and sudden jumps or flashes. Badly soft or badly lit shots are set aside.
-- A vision model looks at three still frames of each shot (start, middle, end) with the product's name and selling points: what it shows, how clearly the product is in it, which selling point it fits, a 1-10 rating for a product ad, visible flaws (warped hands or fingers, objects that melt or change shape, garbled text, flicker) and the part worth keeping. Shots with such flaws, rated under 5, or without the product are set aside. Claude by default (`ant auth login` or `ANTHROPIC_API_KEY`), or any OpenAI-compatible vision model with `--engine openai --url ... --model ...` (key in `OPM_LLM_API_KEY` or `OPENAI_API_KEY`). Only the still frames are sent, never the video files. `--engine none` sends nothing and ranks on the picture checks alone, which cannot see warped hands or garbled text.
+- Each shot's picture is checked: soft, dark, washed out, a still picture, sudden jumps or flashes, and camera shake (FFmpeg vidstabdetect; a steady pan or zoom is not shake). Badly soft or badly lit shots are set aside; a shaky shot is set aside, or only its longest steady stretch (at least 1.5 s) is kept.
+- A vision model looks at three still frames of each shot (start, middle, end) with the product's name and selling points: what it shows, how clearly the product is in it, which selling point it fits, a 1-10 rating for a product ad, visible flaws (warped hands or fingers, objects that melt or change shape, garbled text, flicker) and the part worth keeping. Shots with such flaws, rated under 5, or without the product are set aside. Claude by default (`ant auth login` or `ANTHROPIC_API_KEY`); `--engine doubao`, `grok`, `gemini` or `qwen` for those providers, or any OpenAI-compatible vision model with `--engine openai --url ... --model ...` (see [Model providers](#model-providers-claude-openai-doubao-grok-gemini-qwen)). Only the still frames are sent, never the video files. `--engine none` sends nothing and ranks on the picture checks alone, which cannot see warped hands or garbled text.
 - The best shot for each selling point comes first, in the order of the selling points, then the best of the rest, at most two from one file and `--max` in all (default 6, at most 8). Each keeps only its good part (no more than 8 s), with the first and last 0.2 s trimmed.
 - `<folder>/opm-footage/` gets `footage-report.md` (every shot, its checks, the model's notes, why it was or was not chosen), `footage-report.json` and `footage-sheet.jpg` (the middle frame of each shot).
 - `--write` replaces `"clips"` in product.json with the chosen shots, each with `start` and `duration`, and a caption only when the model matched the shot to a selling point (the selling point's own words). The old file is kept once as `product.json.footage-backup`. `--layout lead` also sets `"shots"` to opener, footage and closer (with your bumpers when you have them); the default, `mix`, leaves the shots as they are.
+- `--theme "one sentence"` tells the model what the video is about when there is no product (an event, a factory visit): it then rates how clearly each shot shows that subject, and sets off-topic shots aside. `--local` is `--engine none`: nothing leaves the computer.
 - Watch the chosen shots before you post: the checks find likely problems, not every one.
+
+### One sentence to a video: opm recap
+
+For a recap of an event, a trade show or a factory visit: a folder of footage and one sentence in, a product.json out.
+
+```sh
+opm recap footage/ --theme "Highlights from our booth at the robotics expo"
+opm make footage/product.json --format portrait
+```
+
+- The footage is reviewed as `opm footage` does, with the theme as the subject to look for, and the best shots (up to `--max`) become the clips.
+- A still from the middle of the best shot is the opener's picture (`opm-footage/hero.jpg`), and the video is opener, footage, closer with `"layout": "footage"` (full frame, no product card).
+- With a model, it drafts the title, the line under it, a caption for each shot (a plain label of what is seen) and the closing line, in the theme's language (or `--lang`), from the theme and what the shots show only: no numbers, names or claims of its own. The command prints what was drafted; check it before you post. Without a model (`--local`) the theme is the title and the clips have no captions.
+- It writes `<folder>/product.json` (`--product` for another file; `--force` to replace one, kept as `.recap-backup`). Add a logo, colors and a closing link to it as for any product. `--speech` turns on subtitles of what is said in the clips (below). MCP tool `recap_footage`.
+
+### Subtitles of speech in the clips (optional add-on)
+
+`"speech": true` on a clip reads what people say in it, on your computer (no upload), and shows it as captions over the clip, word by word, and in the `.srt`/`.vtt` subtitles:
+
+```sh
+opm setup speech                 # SenseVoice (166 MB): Mandarin, English, Japanese, Korean, Cantonese
+opm setup speech whisper-base    # Whisper (208 MB; tiny 116 MB, small 639 MB): 99 languages
+opm speech clip.mp4 --lang zh-CN # try it: writes clip.speech.srt and prints the lines
+```
+
+```json
+"clips": [{ "src": "footage/interview.mp4", "sound": true, "speech": true }]
+```
+
+- Voice activity detection (Silero VAD) finds where someone speaks; SenseVoice or Whisper (sherpa-onnx, the runtime the local voices use) writes it down in the product's language. The first installed model that knows the language is used.
+- Sound tags ("(laughs)", "[Music]"), sign-off lines recognizers make up over noise and blips under 0.6 s are dropped. A line cut by the end of the clip is kept only when most of it is still heard.
+- The clip's own caption moves to the top while the speech subtitles show (16:9, 1:1, 4:5). Results are cached, so a second build reads nothing again.
+- Read the subtitles before posting: crowd noise at a show can be misheard as words. Leave `"speech"` off for clips without real speech.
+
+**`"layout": "footage"`** (set by `opm recap` and `--layout lead`, or by hand) is for videos built on footage, such as an event recap. The opener and closer show `images.hero` full frame under a dark gradient with a large title, instead of the product card with its circle, and each clip scene runs as long as its footage (up to 8 s) instead of 4.5 s. Use a frame of the footage or a full photo as `images.hero`: it is cropped to fill the frame, so a cut-out product photo does not suit it.
 
 ### Reviews, marks, comparison, before/after
 
@@ -731,9 +767,35 @@ npx hyperframes@0.10.33 render -o ../landscape.mp4
 node dist/cli.js render opm-out/tidewren-bottle/landscape
 ```
 
-## Using it from Claude Code or Codex
+## Model providers (Claude, OpenAI, Doubao, Grok, Gemini, Qwen)
 
-An agent can read your product material, fill in `product.json`, choose shots and run the CLI. The repository includes a Claude Code skill (`.claude/skills/product-video/SKILL.md`, loaded automatically when Claude Code runs in this folder) and an `AGENTS.md` for Codex and other agents. See [docs/agents.md](docs/agents.md) for the rules and ready-to-paste prompts. Short version:
+Only `opm translate` and the model review of `opm footage` and `opm recap` call a language model; everything else runs on your computer. Pick the model with `--engine` (also `engine` on the MCP tools). The key is read from the environment only, never from `product.json`:
+
+| `--engine` | Provider | Key | Default model |
+|---|---|---|---|
+| `anthropic` (default) | Claude | `ant auth login` or `ANTHROPIC_API_KEY` | `claude-opus-5-5` |
+| `openai` | OpenAI, or any OpenAI-compatible endpoint with `--url` | `OPM_LLM_API_KEY` or `OPENAI_API_KEY` | none: pass `--model` |
+| `doubao` | Doubao (豆包), Volcengine Ark | `ARK_API_KEY` | `doubao-seed-2-2-turbo-261215` |
+| `grok` | Grok, xAI | `XAI_API_KEY` | `grok-4.7` |
+| `gemini` | Gemini, Google | `GEMINI_API_KEY` | `gemini-3.8-flash` |
+| `qwen` | Qwen (通义千问), Alibaba Cloud Model Studio | `DASHSCOPE_API_KEY` | `qwen-vl-max` |
+
+```sh
+ARK_API_KEY=... opm footage footage/ --product product.json --engine doubao --write
+XAI_API_KEY=... opm translate product.json --to es --engine grok
+DASHSCOPE_API_KEY=... opm footage footage/ --engine qwen --model qwen-vl-plus
+```
+
+The default models are the ones each provider's documentation showed in December 2026. Providers rename models often, and some accounts must enable a model first, so pass `--model` with a model your account has; `opm footage` needs one that accepts images. `--url` points a provider at another region or a proxy. Any other OpenAI-compatible service (DeepSeek, Moonshot, Zhipu, a model on your own computer with Ollama or LM Studio) works with `--engine openai --url ... --model ...`. `OPM_LLM_ENGINE`, `OPM_LLM_MODEL` and `OPM_LLM_URL` set the defaults for every run.
+
+## Using it from AI agents (Claude Code, Codex and others)
+
+An agent can read your product material, fill in `product.json`, choose shots and run the CLI. Every agent gets the same instructions:
+
+- **Claude Code** loads the skill `.claude/skills/product-video/SKILL.md` and reads `CLAUDE.md`.
+- **Codex** reads `AGENTS.md` and loads the same skill from `.agents/skills/product-video/SKILL.md`, the folder Codex scans for skills (a copy; a unit test keeps the two the same).
+- **Other agents** that run shell commands (Cursor, Gemini CLI, Trae, Windsurf, Aider and the like) read `AGENTS.md`, or `GEMINI.md` for Gemini CLI; it points them to the same steps. If a tool reads neither, tell it: "Read AGENTS.md first".
+- **Doubao, Grok and other models** drive the tool through whichever agent runs on them, or through MCP below; for the steps that call a model directly, see [Model providers](#model-providers-claude-openai-doubao-grok-gemini-qwen). See [docs/agents.md](docs/agents.md) for the rules and ready-to-paste prompts. Short version:
 
 ```text
 claude "Read docs/agents.md. Make input/product.json from the photos and spec sheet in input/,
@@ -766,7 +828,15 @@ Add it to an app that reads an `mcpServers` JSON config (for example Claude Desk
 }
 ```
 
-On Windows, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]` if the app cannot start `npx` directly. In Claude Code: `claude mcp add product-video -- npx -y product-video-skill mcp`.
+On Windows, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]` if the app cannot start `npx` directly. In Claude Code: `claude mcp add product-video -- npx -y product-video-skill mcp`. In Codex: `codex mcp add product-video -- npx -y product-video-skill mcp`, or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.product-video]
+command = "npx"
+args = ["-y", "product-video-skill", "mcp"]
+```
+
+Other MCP clients (Cursor, Gemini CLI, Trae, Cherry Studio and others) take the same command and arguments in their own MCP settings: command `npx`, arguments `-y product-video-skill mcp`, transport stdio.
 
 From a clone instead of npm, use the absolute path of `dist/cli.js`:
 

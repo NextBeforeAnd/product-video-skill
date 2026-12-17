@@ -57,6 +57,8 @@ interface PlanInput {
   fixed?: boolean;
   /** Seconds of footage in each clip; one scene per clip. */
   clipLengths?: number[];
+  /** Clip scenes run as long as their footage (up to 8 s) instead of 4.5 s. */
+  clipsFull?: boolean;
   /** The user's own scenes, with fixed lengths; `after` places one right after that shot. */
   customScenes?: { id: string; duration: number; after?: ShotId }[];
   /** Lengths of the brand bumpers. */
@@ -65,6 +67,7 @@ interface PlanInput {
 
 interface Extras {
   clips: number[];
+  clipsFull?: boolean;
   custom: { id: string; duration: number; after?: ShotId }[];
   bumpers: { open?: number; close?: number };
 }
@@ -72,9 +75,9 @@ interface Extras {
 const fixed = (n: number): Timing => ({ min: n, base: n, max: n });
 
 /** A clip scene can never run longer than its footage. */
-export function clipTiming(length: number): Timing {
+export function clipTiming(length: number, full = false): Timing {
   const cap = Math.floor(length * 10) / 10;
-  return { min: Math.min(TIMING.clips.min, cap), base: Math.min(TIMING.clips.base, cap), max: Math.min(TIMING.clips.max, cap) };
+  return { min: Math.min(TIMING.clips.min, cap), base: Math.min(full ? TIMING.clips.max : TIMING.clips.base, cap), max: Math.min(TIMING.clips.max, cap) };
 }
 
 export const timingOf = (s: Scene): Timing => s.timing ?? TIMING[s.shot];
@@ -106,7 +109,7 @@ function build(shots: ShotId[], spotlights: number, x: Extras): Scene[] {
     }
     if (s === "clips") {
       clips.forEach((len, i) => {
-        const timing = clipTiming(len);
+        const timing = clipTiming(len, x.clipsFull);
         out.push({ id: `clip-${i + 1}`, shot: "clips", duration: timing.base, index: i, timing });
       });
       continue;
@@ -131,7 +134,7 @@ const sum = (xs: Scene[], k: "min" | "base" | "max") => xs.reduce((t, s) => t + 
  */
 export function planScenes(input: PlanInput): Plan {
   const notes: string[] = [];
-  const x: Extras = { clips: input.clipLengths ?? [], custom: input.customScenes ?? [], bumpers: input.bumpers ?? {} };
+  const x: Extras = { clips: input.clipLengths ?? [], clipsFull: input.clipsFull, custom: input.customScenes ?? [], bumpers: input.bumpers ?? {} };
   if (input.target === undefined) {
     const scenes = build(input.shots, 0, x);
     return { scenes, duration: round(scenes.reduce((t, s) => t + s.duration, 0)), notes };

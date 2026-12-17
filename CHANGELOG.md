@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.1.0
+
+Event and trade show recaps: one sentence to a video, shaky shots left out, subtitles of what is said.
+
+- `opm recap <folder> --theme "one sentence"`: a folder of footage and one sentence in, a
+  product.json out. The footage is reviewed with the theme as the subject, the best shots become
+  the clips, a still of the best one is the opener's picture, and the video is opener, footage,
+  closer with the full-frame layout. With a model it drafts the title, the line under it, a caption
+  per shot and the closing line from the theme and what the shots show only (printed, to check);
+  without one the theme is the title. MCP tool `recap_footage`.
+- Shake: `opm footage` measures camera shake per shot (FFmpeg vidstabdetect, jitter around the
+  camera's average motion, so steady pans and zooms are not shake). A shaky shot is set aside, or
+  only its longest steady stretch is kept. The report shows the shake value.
+- Speech subtitles: `"speech": true` on a clip reads what is said in it on this computer (Silero
+  VAD, then SenseVoice or Whisper through sherpa-onnx) and shows it as word-by-word captions over
+  the clip and in the `.srt`/`.vtt`. Sound tags, made-up sign-offs and blips are dropped; results
+  are cached. `opm setup speech [sensevoice|whisper-tiny|whisper-base|whisper-small]` installs a
+  model, `opm speech <video>` writes one video's speech as `.speech.srt`. `opm recap --speech` sets
+  it on every clip.
+- `opm footage --theme "..."`: without a product, the model rates how clearly each shot shows the
+  theme's subject and sets off-topic shots aside. `--local` is `--engine none`.
+- More AI agents: the skill is also in `.agents/skills/product-video/` (where Codex looks for
+  skills; a test keeps the copies the same), `CLAUDE.md` and `GEMINI.md` point to `AGENTS.md`, and
+  the README shows the MCP setup for Codex (`codex mcp add`, `config.toml`) and other MCP clients.
+- More model providers for `opm translate` and `opm footage`: `--engine doubao` (Volcengine Ark,
+  `ARK_API_KEY`), `grok` (xAI, `XAI_API_KEY`), `gemini` (`GEMINI_API_KEY`) and `qwen` (Alibaba
+  Cloud Model Studio, `DASHSCOPE_API_KEY`), each with its endpoint and a default model, as well as
+  `anthropic` and any OpenAI-compatible endpoint. Also on the MCP tools. An OpenAI key is never
+  sent to another provider.
+- `"layout": "footage"` for videos built on footage (an event recap, for example): the opener and
+  closer show `images.hero` full frame under a dark gradient with a large title, instead of the
+  product card with its circle, and clip scenes run as long as their footage (up to 8 s). `opm
+  footage --layout lead` sets it. Checked in all four formats (text fit, 9:16 safe area, contrast).
+
 ## 1.0.0
 
 Footage in: choose the shots from a folder of footage (for example AI-generated clips) and build the video around them.

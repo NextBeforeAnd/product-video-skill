@@ -199,6 +199,8 @@ export interface Clip extends ResolvedImage {
   caption?: string;
   /** Keep the clip's own sound (otherwise muted). */
   sound: boolean;
+  /** Subtitles of what is said in the clip, read from its sound on this machine (speech.ts). */
+  speech?: boolean;
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
   /** Pixel size of the source video, when ffprobe could read it. */
@@ -346,6 +348,12 @@ export interface Product {
   sfx?: Sfx | false;
   /** Word-by-word captions of the voiceover burned into the picture. */
   captions?: Captions;
+  /**
+   * "footage": a video built on footage. The opener and closer show the hero picture full frame
+   * under a large title instead of the product card, and clip scenes run as long as their footage
+   * (up to 8 s) instead of 4.5 s.
+   */
+  layout?: "footage";
   voiceover?: Voiceover;
   cutout?: Cutout;
   /** Languages with a translation in product.json (besides `language`). */
@@ -413,10 +421,11 @@ const KNOWN_TOP = new Set([
   "soundtrack",
   "sfx",
   "captions",
+  "layout",
 ]);
 
 /** Fields a brand kit (brand.json) may set for every product that uses it. */
-const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
+const KIT_FIELDS = ["brand", "style", "language", "labels", "music", "soundtrack", "sfx", "captions", "layout", "duration", "cta", "shots", "theme", "bumpers", "certs", "hashtags", "customScenes", "voiceover", "cutout"];
 
 /**
  * Merge a brand kit into a product: the kit gives defaults, the product wins. `brand` and
@@ -681,7 +690,7 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags", "voiceover"];
 
 /** Fields a version may change. */
-const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "labels", "hashtags", "voiceover", "cutout"];
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "layout", "labels", "hashtags", "voiceover", "cutout"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
@@ -1091,6 +1100,11 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   const soundtrack = parseSoundtrack(ctx, raw.soundtrack);
   const sfx = parseSfx(ctx, raw.sfx);
   const captions = parseCaptions(ctx, raw.captions);
+  let layout: Product["layout"];
+  if (raw.layout !== undefined && raw.layout !== null && raw.layout !== "product") {
+    if (raw.layout === "footage") layout = "footage";
+    else ctx.err("layout", `must be "footage" (opener and closer on the full-frame picture, clips at their own length) or "product", got ${JSON.stringify(raw.layout)}`);
+  }
   const voiceover = parseVoiceover(ctx, raw.voiceover, opts.voice);
   let cutout: Cutout | undefined;
   if (raw.cutout !== undefined && raw.cutout !== null && raw.cutout !== false) {
@@ -1135,6 +1149,7 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (soundtrack !== undefined) product.soundtrack = soundtrack;
   if (sfx !== undefined) product.sfx = sfx;
   if (captions) product.captions = captions;
+  if (layout) product.layout = layout;
   if (voiceover) product.voiceover = voiceover;
   if (cutout) product.cutout = cutout;
   if (sku) product.sku = sku;
@@ -1248,8 +1263,8 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
   list(ctx, raw.clips, "clips", LIMITS.clips, '{"src": "assets/clip.mp4"} objects').forEach((item, i) => {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
-    if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "framing"]);
+    if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "framing"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1265,6 +1280,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const start = num("start") ?? 0;
     const want = num("duration");
     if (o.sound !== undefined && typeof o.sound !== "boolean") ctx.err(`${p}.sound`, "must be true or false");
+    if (o.speech !== undefined && typeof o.speech !== "boolean") ctx.err(`${p}.speech`, "must be true or false (subtitles of what is said in the clip)");
     const framing = parseFraming(ctx, o.framing, `${p}.framing`);
     if (!file) return;
     const info = probeMedia(file.absPath);
@@ -1281,6 +1297,10 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     if (sound && !info.audio) ctx.warn(`${p}.sound`, `"${file.input}" has no sound track; it plays silent`);
     const clip: Clip = { ...file, start, length: Math.round(length * 100) / 100, sound: sound && info.audio };
     if (caption) clip.caption = caption;
+    if (o.speech === true) {
+      if (info.audio) clip.speech = true;
+      else ctx.warn(`${p}.speech`, `"${file.input}" has no sound track; no speech subtitles`);
+    }
     if (framing) clip.framing = framing;
     if (info.width) clip.width = info.width;
     if (info.height) clip.height = info.height;

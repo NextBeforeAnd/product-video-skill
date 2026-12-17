@@ -397,6 +397,13 @@
     "cutout": {
       "$ref": "#/$defs/cutout"
     },
+    "layout": {
+      "enum": [
+        "footage",
+        "product"
+      ],
+      "description": "\"footage\": a video built on footage. The opener and closer show the hero picture full frame under a large title instead of the product card, and clip scenes run as long as their footage (up to 8 s). opm footage --layout lead sets it."
+    },
     "brandKit": {
       "type": "string",
       "description": "Path to a shared brand.json (brand, style, language, labels, music, soundtrack, sfx, duration, cta, shots, theme, bumpers, certs, hashtags, customScenes, voiceover, cutout), or \"@team\" for a team template's brand kit. Values in this file win over the kit; brand colors merge one by one."
@@ -436,6 +443,11 @@
               "sound": {
                 "type": "boolean",
                 "default": false
+              },
+              "speech": {
+                "type": "boolean",
+                "default": false,
+                "description": "Subtitles of what is said in the clip, read from its sound on this machine (needs \"opm setup speech\")"
               },
               "framing": {
                 "description": "How the clip is cropped when its shape differs from the video's: \"auto\" follows the product, \"center\" keeps the middle, {x, y} keeps that point (0-1 of the frame) in view.",

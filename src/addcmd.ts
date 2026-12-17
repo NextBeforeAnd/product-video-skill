@@ -1,7 +1,10 @@
 // `opm setup`, `opm voice` and `opm cutout`: install and try the optional local AI add-ons.
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { addonStatus, AddonError, CUTOUT_MODELS, DEFAULT_CUTOUT_MODEL, installCutoutModel, installRuntime, installVoiceModel, installedVoiceModels, VOICE_MODELS } from "./addons.ts";
+import { addonStatus, AddonError, CUTOUT_MODELS, DEFAULT_CUTOUT_MODEL, installCutoutModel, installRuntime, installSpeechModel, installVoiceModel, installedVoiceModels, SPEECH_MODELS, VOICE_MODELS } from "./addons.ts";
+import { probeMedia } from "./schema.ts";
+import { toSrt } from "./publish.ts";
+import { SpeechError, transcribe } from "./speech.ts";
 import { cutoutPhotos, CutoutError } from "./cutout.ts";
 import { ffmpegStatus, installFfmpeg, missingTools } from "./ffmpeg.ts";
 import { runHyperframes } from "./render.ts";
@@ -14,7 +17,7 @@ function wrap<T>(f: () => T): T {
   try {
     return f();
   } catch (e) {
-    if (e instanceof AddonError || e instanceof VoiceError || e instanceof CutoutError) throw new CommandError(e.message);
+    if (e instanceof AddonError || e instanceof VoiceError || e instanceof CutoutError || e instanceof SpeechError) throw new CommandError(e.message);
     throw e;
   }
 }
@@ -25,7 +28,7 @@ export async function setupCommand(what: string | undefined, rest: string[], val
     if (!what || what === "list" || values.list) {
       log(ffmpegStatus());
       for (const l of addonStatus()) log(l);
-      log(`\nInstall: opm setup ffmpeg   opm setup chrome   opm setup voice [${Object.keys(VOICE_MODELS).join("|")}]   opm setup cutout [--model ${Object.keys(CUTOUT_MODELS).join("|")}]`);
+      log(`\nInstall: opm setup ffmpeg   opm setup chrome   opm setup voice [${Object.keys(VOICE_MODELS).join("|")}]   opm setup speech [${Object.keys(SPEECH_MODELS).join("|")}]   opm setup cutout [--model ${Object.keys(CUTOUT_MODELS).join("|")}]`);
       return;
     }
     if (what === "ffmpeg") {
@@ -45,6 +48,15 @@ export async function setupCommand(what: string | undefined, rest: string[], val
       log(`Voice ready. Add "voiceover": true to product.json (or --voiceover on); "opm voice test \\"Hello\\"" to listen.`);
       return;
     }
+    if (what === "speech") {
+      const ids = rest.length ? rest : ["sensevoice"];
+      for (const id of ids) if (!SPEECH_MODELS[id]) throw new CommandError(`unknown speech model "${id}". Available: ${Object.keys(SPEECH_MODELS).join(", ")}`);
+      if (from && ids.length > 1) throw new CommandError("--from takes one model at a time");
+      installRuntime("voice", log);
+      for (const id of ids) await installSpeechModel(id, log, from);
+      log(`Speech subtitles ready. Add "speech": true to a clip in product.json; "opm speech clip.mp4" to try one video.`);
+      return;
+    }
     if (what === "cutout") {
       const id = (values.model as string | undefined) ?? DEFAULT_CUTOUT_MODEL;
       if (!CUTOUT_MODELS[id]) throw new CommandError(`unknown cut-out model "${id}". Available: ${Object.keys(CUTOUT_MODELS).join(", ")}`);
@@ -53,7 +65,7 @@ export async function setupCommand(what: string | undefined, rest: string[], val
       log(`Background removal ready. Add "cutout": true to product.json (or --cutout); "opm cutout photo.jpg" to try one photo.`);
       return;
     }
-    throw new CommandError(`opm setup: unknown add-on "${what}". Use: opm setup [list|ffmpeg|chrome|voice|cutout]`);
+    throw new CommandError(`opm setup: unknown add-on "${what}". Use: opm setup [list|ffmpeg|chrome|voice|speech|cutout]`);
   } catch (e) {
     if (e instanceof AddonError) throw new CommandError(e.message);
     throw e;
@@ -116,6 +128,33 @@ export function cutoutCommand(files: string[], values: Record<string, unknown>, 
     }
     log(`  ${((Date.now() - t) / 1000).toFixed(1)} s`);
     if (res.some((r) => !r.out)) process.exitCode = 1;
+  });
+}
+
+/** `opm speech <video>...`: what is said in each video, as subtitles next to it (or printed). */
+export function speechCommand(files: string[], values: Record<string, unknown>, log: (s: string) => void): void {
+  if (!files.length) throw new CommandError("opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-base|...] [--out DIR]");
+  const lang = (values.lang as string | undefined) ?? "en";
+  if (!(LANGUAGES as readonly string[]).includes(lang)) throw new CommandError(`--lang: unknown language "${lang}". Use ${LANGUAGES.join(", ")}`);
+  wrap(() => {
+    const jobs = files.map((f) => {
+      const info = probeMedia(path.resolve(f));
+      if (!info) throw new CommandError(`could not read "${f}" as a video or sound file`);
+      if (!info.audio) throw new CommandError(`"${f}" has no sound track`);
+      return { file: path.resolve(f), start: 0, length: info.duration };
+    });
+    const t = Date.now();
+    const { model, results } = transcribe(jobs, lang as Language, values.model as string | undefined);
+    results.forEach((segs, i) => {
+      const f = files[i]!;
+      const dir = values.out ? path.resolve(values.out as string) : path.dirname(path.resolve(f));
+      mkdirSync(dir, { recursive: true });
+      const dest = path.join(dir, `${path.basename(f, path.extname(f))}.speech.srt`);
+      writeFileSync(dest, toSrt(segs));
+      log(`✓ ${dest}: ${segs.length} line(s)`);
+      for (const s of segs) log(`  ${s.start.toFixed(1).padStart(5)}-${s.end.toFixed(1).padEnd(5)} ${s.text}`);
+    });
+    log(`  ${model}, ${((Date.now() - t) / 1000).toFixed(1)} s`);
   });
 }
 

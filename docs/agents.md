@@ -26,6 +26,9 @@ Rendering happens on your machine.
   and close-up photos in `images.details`.
 - For a folder of footage with more shots than the video needs, `opm footage <folder> --product product.json --write`
   chooses them (see the README); show the user the report. Never add a caption the product does not state.
+- For an event or trade show recap with no product, `opm recap <folder> --theme "..."` writes product.json; its
+  title and captions are drafts from the model (labels of what is seen): show them to the user before rendering.
+  `"speech": true` on a clip turns what is said into subtitles; tell the user to read them, since noise can be misheard.
 - Use `"clips"` only for video files the user supplied, `"variants"` only when there is one photo per
   color or model, `"dimensions"` only with sizes stated in the material (copied as written, never
   converted), `"promo"` only for an offer the user states, and `cta.url` only for a link the user gives.

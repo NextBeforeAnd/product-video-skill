@@ -11,7 +11,7 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **背景音乐：** 默认按风格现场生成原创配乐（没有版权问题），镜头切换处有 whoosh 音效；也可以用你自己的音乐文件，自动淡入淡出并对齐视频时长。
 - **批量生成：** 导入产品表格（CSV 或 Excel），共用一份品牌设置，一条命令渲染整个产品目录。
 - **各种产品图都能用：** 透明背景的抠图 PNG 直接放在画面上；纯白或纯灰背景拍的产品图会自动裁掉多余边距，放在同色卡片上展示。
-- **自己拍的视频和更多镜头：** 可以放入你自己拍的产品短视频，还有多款颜色/型号并排、使用步骤、包装清单、尺寸标注图、促销角标，以及结尾页的二维码。
+- **自己拍的视频和更多镜头：** 可以放入你自己拍或 AI 生成的短视频（`opm footage` 从一个文件夹里挑出最好的镜头，并排除抖动的镜头；`opm recap` 用一个文件夹和一句话做出活动回顾；片段里的人声可以转成字幕），还有多款颜色/型号并排、使用步骤、包装清单、尺寸标注图、促销角标，以及结尾页的二维码。
 - **一份数据，多种语言：** 在 `product.json` 里写好各语言文案，每种语言各出一版视频。支持品牌自己的字体、圆角、阴影和动效节奏。
 - **电商后台导出表：** Shopify 或 WooCommerce 导出的商品表可以直接导入，自动下载商品图。
 - **导出：** 除 MP4 外还可导出 GIF 和 WebM，支持 60 fps、1440p 和 4K（4:5 也支持），镜头切换可以对齐音乐节拍，批量渲染可以并行，失败的产品可以单独重跑。
@@ -21,7 +21,7 @@ Open Product Motion 把你手上已有的产品资料（产品图、Logo、品�
 - **配音和抠图（v0.8）：** 用视频的语言、由你电脑上的语音朗读文案生成旁白，字幕跟着配音走，配音时背景音乐自动压低；在桌面、货架上拍的产品照，可以用本地 AI 模型（可选安装）抠出产品，效果接近棚拍图。
 - **开箱即用（v0.9）：** 首次使用时自动安装 FFmpeg 和 Chrome；渲染失败不会挡住下一次运行；默认有配乐和镜头切换音效；配音可以配上逐词高亮的大字幕。
 - **手动改、翻译、智能取景（v0.9）：** `opm studio` 在你电脑上打开一个页面，改文字、换图、调镜头顺序，旁边实时播放视频；`opm translate` 用 Claude 或任何 OpenAI 兼容模型起草其他语言版本，在有人校对前一直带着“机器翻译”标记；视频素材裁成其他画幅时，镜头跟着产品走，而不是只取中间。
-- **本地运行。** 不需要账号或订阅；除了可选的 `opm translate` 和 `opm footage` 的模型审片（不用模型也能只按画面检查运行），也不需要 AI API Key。语音和抠图模型都在你的电脑上运行。不会重新生成或重画产品。
+- **本地运行。** 不需要账号或订阅；除了可选的 `opm translate`、`opm footage` 和 `opm recap` 的模型调用（不用模型也能只按画面检查运行），也不需要 AI API Key。语音、语音识别和抠图模型都在你的电脑上运行。不会重新生成或重画产品。
 
 | 16:9 | 9:16 |
 | --- | --- |
@@ -307,12 +307,48 @@ opm make product.json
 ```
 
 - 文件夹里每个视频按硬切点（FFmpeg 场景检测）拆成镜头；不到 1.5 秒的片段不用。
-- 每个镜头检查画面：发虚、过暗、过曝、画面不动、突然跳变或闪烁。严重发虚或曝光不对的镜头直接排除。
-- 视觉模型结合产品名称和卖点，看每个镜头的三张静帧（开头、中间、结尾）：画面内容、产品是否清楚、对应哪个卖点、作为产品广告的 1-10 分、看得见的瑕疵（手和手指变形、物体融化或变形、乱码文字、闪烁）以及值得保留的部分。有这类瑕疵、低于 5 分或看不到产品的镜头会被排除。默认用 Claude（`ant auth login` 或 `ANTHROPIC_API_KEY`），也可以用 `--engine openai --url ... --model ...` 接任何 OpenAI 兼容的视觉模型（密钥放在 `OPM_LLM_API_KEY` 或 `OPENAI_API_KEY`）。只发送静帧，不发送视频文件。`--engine none` 什么都不发送，只按画面检查排序，看不出手部变形或乱码。
+- 每个镜头检查画面：发虚、过暗、过曝、画面不动、突然跳变或闪烁，以及手持抖动（FFmpeg vidstabdetect；匀速摇镜和推拉不算抖动）。严重发虚或曝光不对的镜头直接排除；抖动的镜头会被排除，或只保留其中最长的一段稳定画面（至少 1.5 秒）。
+- 视觉模型结合产品名称和卖点，看每个镜头的三张静帧（开头、中间、结尾）：画面内容、产品是否清楚、对应哪个卖点、作为产品广告的 1-10 分、看得见的瑕疵（手和手指变形、物体融化或变形、乱码文字、闪烁）以及值得保留的部分。有这类瑕疵、低于 5 分或看不到产品的镜头会被排除。默认用 Claude（`ant auth login` 或 `ANTHROPIC_API_KEY`），`--engine doubao`、`grok`、`gemini`、`qwen` 分别使用对应服务商，也可以用 `--engine openai --url ... --model ...` 接任何 OpenAI 兼容的视觉模型（见[模型服务商](#模型服务商claudeopenai豆包grokgemini通义千问)）。只发送静帧，不发送视频文件。`--engine none` 什么都不发送，只按画面检查排序，看不出手部变形或乱码。
 - 先按卖点顺序为每个卖点选最好的镜头，再从剩下的里按分数补，同一个文件最多两段，总数不超过 `--max`（默认 6，最多 8）。每段只保留好的部分（最长 8 秒），并去掉首尾各 0.2 秒。
 - `<文件夹>/opm-footage/` 里有 `footage-report.md`（每个镜头的检查结果、模型意见、选或没选的原因）、`footage-report.json` 和 `footage-sheet.jpg`（每个镜头的中间帧）。
 - `--write` 用选中的镜头替换 product.json 里的 `"clips"`，每段带 `start` 和 `duration`；只有模型把镜头对应到某个卖点时才加字幕，用的是卖点原文。旧文件只备份一次，存为 `product.json.footage-backup`。`--layout lead` 还会把 `"shots"` 设为片头、素材、片尾（有片头片尾动画时一并保留）；默认的 `mix` 不改镜头顺序。
+- 没有产品时（活动、工厂参观等），用 `--theme "一句话"` 告诉模型视频讲什么：模型会按这个主体判断每个镜头拍得清不清楚，跑题的镜头会被排除。`--local` 等同于 `--engine none`，什么都不离开本机。
 - 发布前请看一遍选中的镜头：检查能找出常见问题，但不是全部。
+
+### 一句话出片：opm recap
+
+适合活动、展会、工厂参观的回顾视频：给一个素材文件夹和一句主题，输出 product.json。
+
+```sh
+opm recap footage/ --theme "机器人展会现场速递"
+opm make footage/product.json --format portrait
+```
+
+- 按 `opm footage` 的方式审片，把主题作为要找的主体，选出最好的镜头（最多 `--max` 个）作为素材片段。
+- 从最好的镜头中间截一帧作为片头画面（`opm-footage/hero.jpg`），视频结构为片头、素材、片尾，并使用 `"layout": "footage"`（全屏画面，没有产品卡片）。
+- 有模型时，会用主题的语言（或 `--lang`）起草标题、副标题、每个镜头的字幕（只描述画面里看到的东西）和片尾语，内容只来自主题和镜头画面，不会自己加数字、名称或宣传说法。命令会列出起草的文字，发布前请检查。不用模型（`--local`）时，主题直接作为标题，片段没有字幕。
+- 默认写到 `<文件夹>/product.json`（`--product` 指定其他文件；`--force` 覆盖已有文件，旧文件存为 `.recap-backup`）。之后可以像普通产品一样加 logo、品牌色和片尾链接。`--speech` 为片段打开原声字幕（见下）。MCP 工具：`recap_footage`。
+
+### 素材原声转字幕（可选插件）
+
+在片段上写 `"speech": true`，会在本机识别片段里的人声（不上传），作为逐字字幕显示在画面上，并写进 `.srt`/`.vtt` 字幕文件：
+
+```sh
+opm setup speech                 # SenseVoice（166 MB）：普通话、英语、日语、韩语、粤语
+opm setup speech whisper-base    # Whisper（208 MB；tiny 116 MB，small 639 MB）：99 种语言
+opm speech clip.mp4 --lang zh-CN # 试一下：生成 clip.speech.srt 并打印识别结果
+```
+
+```json
+"clips": [{ "src": "footage/interview.mp4", "sound": true, "speech": true }]
+```
+
+- 先用语音活动检测（Silero VAD）找出有人说话的部分，再用 SenseVoice 或 Whisper（sherpa-onnx，和本地配音同一个运行时）按产品语言识别。会自动选用第一个已安装且支持该语言的模型。
+- 会去掉声音标签（"(笑)"、"[Music]"）、识别器在噪音上编出来的结束语，以及不到 0.6 秒的碎片。被片段结尾截断的一句，只有大部分还听得到时才保留。
+- 原声字幕出现时，片段自己的字幕移到画面上方（16:9、1:1、4:5）。识别结果有缓存，再次生成不会重新识别。
+- 发布前请看一遍字幕：展会现场的嘈杂人声可能被误识别成文字。没有真正讲话的片段不要打开 `"speech"`。
+
+**`"layout": "footage"`**（`opm recap` 和 `--layout lead` 会自动设置，也可以手写）用于以素材为主的视频，比如活动回顾。片头和片尾改为 `images.hero` 全屏铺底、压暗渐变、上面放大标题，不再用带圆形光圈的产品卡片；每段素材按自身长度播放（最长 8 秒），不再固定 4.5 秒。`images.hero` 请用素材截帧或完整照片：它会被裁切铺满画面，抠图的产品照不适合。
 
 ### 评价、认证、型号对比、前后对比
 
@@ -732,9 +768,35 @@ npx hyperframes@0.10.33 render -o ../landscape.mp4
 node dist/cli.js render opm-out/tidewren-bottle/landscape
 ```
 
-## 在 Claude Code 或 Codex 里使用
+## 模型服务商（Claude、OpenAI、豆包、Grok、Gemini、通义千问）
 
-Agent 可以读取你的产品资料，填写 `product.json`，挑选镜头并运行 CLI。仓库里带了一个 Claude Code skill（`.claude/skills/product-video/SKILL.md`，在本目录运行 Claude Code 时自动加载），以及给 Codex 等 Agent 用的 `AGENTS.md`。给 Agent 的规则和可直接粘贴的提示词见 [docs/agents.md](docs/agents.md)。简短示例：
+只有 `opm translate` 以及 `opm footage`、`opm recap` 的模型审片会调用大模型，其他功能都在本机运行。用 `--engine` 选择模型（MCP 工具里是 `engine` 参数）。密钥只从环境变量读取，不要写进 `product.json`：
+
+| `--engine` | 服务商 | 密钥 | 默认模型 |
+|---|---|---|---|
+| `anthropic`（默认） | Claude | `ant auth login` 或 `ANTHROPIC_API_KEY` | `claude-opus-5-5` |
+| `openai` | OpenAI，或用 `--url` 指定任何 OpenAI 兼容接口 | `OPM_LLM_API_KEY` 或 `OPENAI_API_KEY` | 无，需要 `--model` |
+| `doubao` | 豆包（火山方舟） | `ARK_API_KEY` | `doubao-seed-2-2-turbo-261215` |
+| `grok` | Grok（xAI） | `XAI_API_KEY` | `grok-4.7` |
+| `gemini` | Gemini（Google） | `GEMINI_API_KEY` | `gemini-3.8-flash` |
+| `qwen` | 通义千问（阿里云百炼） | `DASHSCOPE_API_KEY` | `qwen-vl-max` |
+
+```sh
+ARK_API_KEY=... opm footage footage/ --product product.json --engine doubao --write
+XAI_API_KEY=... opm translate product.json --to es --engine grok
+DASHSCOPE_API_KEY=... opm footage footage/ --engine qwen --model qwen-vl-plus
+```
+
+默认模型是各家文档在 2026 年 12 月使用的模型。服务商经常更名，有的账号还需要先开通模型，所以请用 `--model` 指定你账号里可用的模型；`opm footage` 需要支持图片输入的模型。`--url` 可以换成其他地域或代理地址。其他 OpenAI 兼容服务（DeepSeek、Kimi、智谱，或本机 Ollama、LM Studio 上的模型）用 `--engine openai --url ... --model ...`。`OPM_LLM_ENGINE`、`OPM_LLM_MODEL`、`OPM_LLM_URL` 可以设置每次运行的默认值。
+
+## 在 AI Agent 里使用（Claude Code、Codex 等）
+
+Agent 可以读取你的产品资料，填写 `product.json`，挑选镜头并运行 CLI。所有 Agent 拿到的是同一套说明：
+
+- **Claude Code** 加载 skill `.claude/skills/product-video/SKILL.md`，并读取 `CLAUDE.md`。
+- **Codex** 读取 `AGENTS.md`，并从 `.agents/skills/product-video/SKILL.md` 加载同一个 skill（Codex 扫描的目录；这是一份副本，有单元测试保证两份一致）。
+- **其他能运行命令的 Agent**（Cursor、Gemini CLI、Trae、Windsurf、Aider 等）读取 `AGENTS.md`（Gemini CLI 读 `GEMINI.md`），都会指向同样的步骤。如果某个工具两个都不读，就告诉它“先读 AGENTS.md”。
+- **豆包、Grok 等模型** 通过运行在它们之上的 Agent 或下面的 MCP 来使用本工具；需要直接调用模型的步骤见[模型服务商](#模型服务商claudeopenai豆包grokgemini通义千问)。给 Agent 的规则和可直接粘贴的提示词见 [docs/agents.md](docs/agents.md)。简短示例：
 
 ```text
 claude "Read docs/agents.md. Make input/product.json from the photos and spec sheet in input/,
@@ -767,7 +829,15 @@ node dist/cli.js make input/product.json --format portrait --out out/product"
 }
 ```
 
-在 Windows 上，如果应用无法直接启动 `npx`，改用 `"command": "cmd"` 和 `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]`。在 Claude Code 里：`claude mcp add product-video -- npx -y product-video-skill mcp`。
+在 Windows 上，如果应用无法直接启动 `npx`，改用 `"command": "cmd"` 和 `"args": ["/c", "npx", "-y", "product-video-skill", "mcp"]`。在 Claude Code 里：`claude mcp add product-video -- npx -y product-video-skill mcp`。在 Codex 里：`codex mcp add product-video -- npx -y product-video-skill mcp`，或写进 `~/.codex/config.toml`：
+
+```toml
+[mcp_servers.product-video]
+command = "npx"
+args = ["-y", "product-video-skill", "mcp"]
+```
+
+其他 MCP 客户端（Cursor、Gemini CLI、Trae、Cherry Studio 等）在各自的 MCP 设置里填同样的命令和参数即可：命令 `npx`，参数 `-y product-video-skill mcp`，传输方式 stdio。
 
 如果用克隆下来的仓库而不是 npm，写 `dist/cli.js` 的绝对路径：
 
