@@ -775,7 +775,7 @@ export function writeVoiceTrack(placed: Placed[], duration: number, projectDir: 
 }
 
 /** Times when the voice speaks, merged where the pauses are short, for turning the music down. */
-export function duckWindows(placed: Placed[], merge = 0.8): [number, number][] {
+export function duckWindows(placed: { start: number; end: number }[], merge = 0.8): [number, number][] {
   const out: [number, number][] = [];
   for (const p of placed) {
     const last = out[out.length - 1];
@@ -800,7 +800,7 @@ export function duckExpression(windows: [number, number][], level: number, ramp 
  * Turn the project's music down under the voice: writes assets/music-ducked.m4a from the music as
  * prepared (start offset applied). Undefined when FFmpeg fails (the music is then left as it was).
  */
-export function duckMusic(projectDir: string, src: string, start: number, duration: number, placed: Placed[], level: number): string | undefined {
+export function duckMusic(projectDir: string, src: string, start: number, duration: number, placed: { start: number; end: number }[], level: number): string | undefined {
   const expr = duckExpression(duckWindows(placed), level);
   const out = path.join(projectDir, "assets", "music-ducked.m4a");
   const r = spawnSync(

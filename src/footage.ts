@@ -58,6 +58,10 @@ export interface AiReview {
   keepTo: number;
   /** With a theme: the model's draft caption for the shot. */
   caption?: string;
+  /** How close the camera is: a wide view of the place, a medium shot, or a close-up of a detail. */
+  scale?: "wide" | "medium" | "close";
+  /** 0-1: how much the shot grabs attention in the first seconds of a feed. */
+  hook?: number;
 }
 
 export interface Shot {
@@ -347,6 +351,8 @@ export interface ProductContext {
   theme?: string;
   /** With a theme: the language of the caption the model drafts for each shot. */
   language?: string;
+  /** What the AI video generator was asked for, for the shot being reviewed (prompts.csv). */
+  prompt?: string;
 }
 
 function reviewInstructions(p: ProductContext): string {
@@ -364,8 +370,13 @@ function reviewInstructions(p: ProductContext): string {
     `- "quality": 1 to 10, how usable the shot is in a professional ${p.theme ? "B2B social media video" : "B2B product ad"} (sharpness, framing, lighting, no flaws).`,
     '- "defects": list of short phrases for every visible flaw; empty when there are none.',
     '- "keepFrom" and "keepTo": the part of the shot worth keeping, as shares of its length from 0 to 1 (for example 0 and 0.6 when the end goes wrong).',
+    '- "scale": "wide" (the whole place or scene), "medium" (a person or a machine in full) or "close" (a detail, hands, a part).',
+    '- "hook": 0 to 1, how strongly the shot would stop someone scrolling a social feed in its first second (motion, something surprising, a clear subject).',
     ...(p.theme
       ? [`- "caption": an on-screen caption for this shot in ${p.language ?? "English"}, at most 16 characters in Chinese or Japanese, 6 words otherwise: a plain label of what is seen (like "Robot arm demo"), no claims, numbers or brand names unless they are readable in the picture.`]
+      : []),
+    ...(p.prompt
+      ? [`This clip was made by an AI video generator from this prompt: "${p.prompt}". If the picture does not show what the prompt asked for, add "does not match the prompt: <what differs>" to "defects".`]
       : []),
     "Describe only what you see. Do not invent product facts.",
   ].join("\n");
@@ -379,6 +390,8 @@ const REVIEW_PROPS = {
   defects: { type: "array", items: { type: "string" } },
   keepFrom: { type: "number" },
   keepTo: { type: "number" },
+  scale: { enum: ["wide", "medium", "close"] },
+  hook: { type: "number" },
 };
 
 function reviewSchema(p: ProductContext) {
@@ -405,6 +418,8 @@ export function cleanReview(v: unknown, featureCount: number): AiReview {
     defects: Array.isArray(o.defects) ? o.defects.filter((d): d is string => typeof d === "string" && d.trim() !== "").map((d) => d.trim().slice(0, 80)).slice(0, 8) : [],
     keepFrom,
     keepTo,
+    ...(o.scale === "wide" || o.scale === "medium" || o.scale === "close" ? { scale: o.scale } : {}),
+    ...(typeof o.hook === "number" && Number.isFinite(o.hook) ? { hook: num(o.hook, 0, 1, 0) } : {}),
     ...(typeof o.caption === "string" && o.caption.trim() ? { caption: o.caption.trim().replace(/\s+/g, " ").slice(0, LIMITS.clipCaption) } : {}),
   };
 }
@@ -482,7 +497,7 @@ export async function askJson(system: string, prompt: string, frames: string[], 
 // --- choosing ------------------------------------------------------------------------------------
 
 /** Flaws that rule a shot out (generation errors on the product or on people). */
-const SEVERE = /(hand|finger|fingers|face|warp|melt|morph|deform|distort|extra|garbl|fake text|gibberish|changes? (shape|color|colour)|logo)/i;
+const SEVERE = /(does not match the prompt|hand|finger|fingers|face|warp|melt|morph|deform|distort|extra|garbl|fake text|gibberish|changes? (shape|color|colour)|logo)/i;
 
 /** Score and the part to keep, from the picture checks and (when there is one) the model's look. */
 export function rankShot(s: Pick<Shot, "start" | "end" | "tech" | "ai">): { score: number; keep: Shot["keep"]; rejected?: string } {
@@ -545,6 +560,66 @@ export function chooseShots(shots: Shot[], o: { max: number; perSource?: number 
   return picked.sort((a, b) => fi(a) - fi(b) || b.score - a.score);
 }
 
+/**
+ * The order to show the chosen shots in a video carried by footage (no selling points to follow):
+ * the shot that grabs attention most first, so the feed's first second counts, then from wide to
+ * close (where we are, who is there, the details), each group in score order. Without the model's
+ * look, the best-scored shot first and the rest in the order they were filmed.
+ */
+export function storyOrder(shots: Shot[]): Shot[] {
+  if (shots.length < 3) return [...shots].sort((a, b) => b.score - a.score);
+  const hook = (s: Shot) => (s.ai?.hook ?? 0) * 0.6 + s.score * 0.4;
+  const first = [...shots].sort((a, b) => hook(b) - hook(a))[0]!;
+  const rest = shots.filter((s) => s !== first);
+  if (!shots.some((s) => s.ai?.scale)) {
+    const filmed = (s: Shot) => `${s.source}\u0000${String(Math.round(s.start * 100)).padStart(8, "0")}`;
+    return [first, ...rest.sort((a, b) => filmed(a).localeCompare(filmed(b)))];
+  }
+  const rank = { wide: 0, medium: 1, close: 2 } as const;
+  const r = (s: Shot) => (s.ai?.scale ? rank[s.ai.scale] : 1);
+  return [first, ...rest.sort((a, b) => r(a) - r(b) || b.score - a.score)];
+}
+
+// --- prompts of AI-generated footage ---
+
+/** The file in a footage folder that says which prompt made which clip. */
+export const PROMPTS_FILES = ["prompts.csv", "prompts.tsv", "prompts.txt"];
+
+/**
+ * Prompts per file name from a prompts file: one clip a line, its file name, then a comma or a tab,
+ * then the prompt (a header line "file,prompt" and quotes as Excel saves them are fine). A name may
+ * leave out the extension.
+ */
+export function parsePrompts(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const raw of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = line.match(/^"((?:[^"]|"")*)"\s*[,\t]\s*(.*)$/) ?? line.match(/^([^,\t]+?)\s*[,\t]\s*(.*)$/);
+    if (!m) continue;
+    const name = m[1]!.replace(/""/g, '"').trim();
+    let prompt = m[2]!.trim();
+    if (/^".*"$/s.test(prompt)) prompt = prompt.slice(1, -1).replace(/""/g, '"');
+    if (!prompt || /^(file|filename|name|文件|文件名)$/i.test(name)) continue;
+    out.set(name, prompt.slice(0, 1000));
+  }
+  return out;
+}
+
+/** Prompts for the files of a footage folder (by full name), from its prompts file or `file`. */
+export function footagePrompts(dir: string, files: string[], file?: string): Map<string, string> {
+  const src = file ? path.resolve(file) : PROMPTS_FILES.map((n) => path.join(dir, n)).find((f) => existsSync(f));
+  if (!src) return new Map();
+  if (!existsSync(src)) throw new FootageError(`${file} not found`);
+  const raw = parsePrompts(readFileSync(src, "utf8"));
+  const out = new Map<string, string>();
+  for (const f of files) {
+    const p = raw.get(f) ?? raw.get(path.basename(f, path.extname(f)));
+    if (p) out.set(f, p);
+  }
+  return out;
+}
+
 // --- the whole run -------------------------------------------------------------------------------
 
 export function listFootage(folder: string): string[] {
@@ -586,6 +661,8 @@ export interface FootageOptions {
   theme?: string;
   /** Language of the drafted captions (default: the product's, else English). */
   language?: string;
+  /** Prompts file (default: prompts.csv, .tsv or .txt in the folder) for AI-generated footage. */
+  prompts?: string;
   /** Shots reviewed by the model at the same time. */
   jobs?: number;
   log?: (s: string) => void;
@@ -629,6 +706,8 @@ export async function reviewFootage(folder: string, o: FootageOptions = {}): Pro
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
   const notes: string[] = [];
+  const prompts = footagePrompts(dir, files, o.prompts);
+  if (prompts.size) notes.push(`prompts: ${prompts.size} of ${files.length} file(s) have their generator prompt; the model checks each shot shows what was asked`);
   const report: FootageReport = { folder: dir, engine: engine ? engine.model : "none", files: [], shots: [], chosen: [], notes };
 
   for (const name of files) {
@@ -675,7 +754,8 @@ export async function reviewFootage(folder: string, o: FootageOptions = {}): Pro
     await pool(report.shots, o.jobs ?? 3, async (s) => {
       if (!s.frames.length) return;
       try {
-        s.ai = cleanReview(await ask(s.frames, ctx, engine), ctx.features.length);
+        const prompt = prompts.get(s.source);
+        s.ai = cleanReview(await ask(s.frames, prompt ? { ...ctx, prompt } : ctx, engine), ctx.features.length);
       } catch (e) {
         if (e instanceof FootageError && /credentials|refused|rate limit|could not reach|HTTP 4|no key/.test(e.message)) throw e;
         failed++;
@@ -686,7 +766,9 @@ export async function reviewFootage(folder: string, o: FootageOptions = {}): Pro
   } else notes.push("no model review (--engine none): shots are ranked on the picture checks only, which cannot see warped hands, garbled text or a changing product. Watch the chosen shots before posting");
 
   for (const s of report.shots) Object.assign(s, rankShot(s));
-  const chosen = chooseShots(report.shots, { max });
+  let chosen = chooseShots(report.shots, { max });
+  // Footage that carries the video, with no selling points to follow: hook first, then wide to close.
+  if ((ctx.theme || o.layout === "lead") && !chosen.some((s) => typeof s.ai?.feature === "number")) chosen = storyOrder(chosen);
   report.chosen = chosen.map((s) => s.id);
   if (!chosen.length) notes.push("no shot passed the checks; nothing was chosen");
 

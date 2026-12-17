@@ -64,7 +64,7 @@ test("recap: the model checks the theme's subject, drafts captions and the title
       const system = j.messages[0].content as string;
       const answer = /review one shot/.test(system)
         ? { description: "a robot arm sorts parts", product: 0.9, feature: null, quality: 8, defects: [], keepFrom: 0, keepTo: 1, caption: "机械臂分拣演示" }
-        : { title: "机器人展会速递", tagline: "现场直击最新机器人", closing: "关注我们看更多" };
+        : { title: "机器人展会速递", tagline: "现场直击最新机器人", closing: "关注我们看更多", hashtags: ["#机器人", "robotics expo"] };
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] }));
     });
@@ -85,8 +85,10 @@ test("recap: the model checks the theme's subject, drafts captions and the title
     assert.equal(raw.tagline, "现场直击最新机器人");
     assert.deepEqual(raw.cta, { headline: "关注我们看更多" });
     assert.equal(raw.clips[0].caption, "机械臂分拣演示");
-    assert.equal(raw.clips[0].speech, true);
+    assert.equal(raw.clips[0].speech, "zh-CN", "the spoken language, so translated versions read it right");
+    assert.equal(raw.clips[0].sound, true);
     assert.ok(r.drafted.includes("title: 机器人展会速递"));
+    assert.deepEqual(raw.hashtags, ["机器人", "roboticsexpo"]);
   } finally {
     server.close();
   }

@@ -326,7 +326,21 @@ opm make footage/product.json --format portrait
 - The footage is reviewed as `opm footage` does, with the theme as the subject to look for, and the best shots (up to `--max`) become the clips.
 - A still from the middle of the best shot is the opener's picture (`opm-footage/hero.jpg`), and the video is opener, footage, closer with `"layout": "footage"` (full frame, no product card).
 - With a model, it drafts the title, the line under it, a caption for each shot (a plain label of what is seen) and the closing line, in the theme's language (or `--lang`), from the theme and what the shots show only: no numbers, names or claims of its own. The command prints what was drafted; check it before you post. Without a model (`--local`) the theme is the title and the clips have no captions.
+- Order: the shot that grabs attention most comes first (the feed's first second), then from wide to close; the scene cuts still land on the music's beat. Without a model: the best-rated shot first, the rest as filmed.
+- The cover: the opener's picture is the sharpest of five stills of the best shot, with the title on it. With a model, 3 to 5 hashtags are drafted too, for `opm pack` (now also for LinkedIn).
+- `--to en,es` translates the drafted text as well (`"translations"`, marked machine translated), so `opm make product.json --lang all` makes one video per language. Speech subtitles stay in the language spoken.
 - It writes `<folder>/product.json` (`--product` for another file; `--force` to replace one, kept as `.recap-backup`). Add a logo, colors and a closing link to it as for any product. `--speech` turns on subtitles of what is said in the clips (below). MCP tool `recap_footage`.
+
+### Shots to generate or film: opm shotlist
+
+Before you make footage with an AI video tool (Jimeng, Kling, Runway, Sora...) or a camera, get a shot list:
+
+```sh
+opm shotlist --theme "Highlights from our booth at the robotics expo" --out footage/
+opm shotlist --product product.json --count 8 --out footage/
+```
+
+It writes `shotlist.md` (shot, length, purpose and prompt for each) and `prompts.csv` (file name and prompt). The plan starts with a hook, goes from wide to close, and ends on a calm shot; prompts ask for a steady camera and avoid text, logos and close-ups of hands, which generators often get wrong. With a model it is written for your theme and selling points; with `--local` it is a template to edit. Save each clip under its file name next to `prompts.csv`: `opm footage` and `opm recap` read the prompts (or `--prompts FILE`; a line is `file name,prompt`, as Excel saves a CSV) and set aside a clip the model says does not show what its prompt asked for.
 
 ### Subtitles of speech in the clips (optional add-on)
 
@@ -345,7 +359,11 @@ opm speech clip.mp4 --lang zh-CN # try it: writes clip.speech.srt and prints the
 - Voice activity detection (Silero VAD) finds where someone speaks; SenseVoice or Whisper (sherpa-onnx, the runtime the local voices use) writes it down in the product's language. The first installed model that knows the language is used.
 - Sound tags ("(laughs)", "[Music]"), sign-off lines recognizers make up over noise and blips under 0.6 s are dropped. A line cut by the end of the clip is kept only when most of it is still heard.
 - The clip's own caption moves to the top while the speech subtitles show (16:9, 1:1, 4:5). Results are cached, so a second build reads nothing again.
+- `"speech": "zh-CN"` (a language code) names the language spoken; `true` means the product's language. Use a code when the product has translations, so an English version still reads Chinese speech as Chinese. `opm recap --speech` writes the code and turns the clip's sound on.
+- The music is turned down (to the voiceover's `duck` level, 35% by default) while speech is heard, and for the whole of any clip that plays its own sound without `"speech"`.
 - Read the subtitles before posting: crowd noise at a show can be misheard as words. Leave `"speech"` off for clips without real speech.
+
+Clips are cropped to the video's shape following the subject: the product when it stands out from a plain background, otherwise (a trade show floor, a factory) what moves in the picture, such as people and machines at work.
 
 **`"layout": "footage"`** (set by `opm recap` and `--layout lead`, or by hand) is for videos built on footage, such as an event recap. The opener and closer show `images.hero` full frame under a dark gradient with a large title, instead of the product card with its circle, and each clip scene runs as long as its footage (up to 8 s) instead of 4.5 s. Use a frame of the footage or a full photo as `images.hero`: it is cropped to fill the frame, so a cut-out product photo does not suit it.
 

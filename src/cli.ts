@@ -58,8 +58,9 @@ Usage:
   opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-tiny|whisper-base|whisper-small] [--out DIR]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
   opm cutout <photo>... [--out DIR] [--model NAME]
-  opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--theme "..."] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--local] [--model NAME] [--url URL] [--out DIR]
-  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
+  opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--theme "..."] [--prompts FILE] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--local] [--model NAME] [--url URL] [--out DIR]
+  opm shotlist --theme "one sentence" | --product product.json [--count 6] [--lang zh-CN] [--out DIR] [--engine ...] [--local]
+  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
@@ -115,7 +116,12 @@ Commands:
              with the theme, the best shots as clips, a still of the best one as the opener's picture,
              full-frame opener and closer, and (with a model) a drafted title, line, captions and
              closing line, from the theme and what the shots show. --speech adds subtitles of what is
-             said in the clips. Then: opm make product.json.
+             said in the clips; --to en,es also translates the text (one video per language with
+             opm make --lang all). Then: opm make product.json.
+  shotlist   The shots to film or generate with an AI video tool (Jimeng, Kling, Runway...) for a
+             theme or product: shotlist.md and prompts.csv (file name and prompt per clip). Name the
+             clips as listed and keep prompts.csv with them; footage and recap then check each clip
+             shows what its prompt asked for (--prompts FILE for another prompts file).
   speech     Write what is said in videos as subtitles (<name>.speech.srt), read on this computer.
   translate  Translate the product's text with a language model into product.json "translations",
              marked "machineTranslated" until a person has checked it. Claude by default
@@ -715,6 +721,8 @@ async function main(argv: string[]) {
       cutout: { type: "boolean" },
       model: { type: "string" },
       theme: { type: "string" },
+      prompts: { type: "string" },
+      count: { type: "string" },
       speech: { type: "boolean" },
       local: { type: "boolean" },
       list: { type: "boolean" },
@@ -963,6 +971,34 @@ async function main(argv: string[]) {
       }
       return;
     }
+    case "shotlist": {
+      if (!values.theme && !values.product) fail('--theme is required: one sentence on what the video is about (or --product product.json)');
+      if (values.lang && !(LANGUAGES as readonly string[]).includes(values.lang as string)) fail(`--lang: unknown language "${values.lang}". Use ${LANGUAGES.join(", ")}`);
+      const count = values.count !== undefined ? Number(values.count) : undefined;
+      if (count !== undefined && (!Number.isInteger(count) || count < 3 || count > 12)) fail(`--count must be 3 to 12 shots, got "${values.count}"`);
+      const { shotlist } = await import("./shotlist.ts");
+      const { FootageError } = await import("./footage.ts");
+      const { TranslateError } = await import("./translate.ts");
+      try {
+        const r = await shotlist({
+          theme: values.theme as string | undefined,
+          product: values.product as string | undefined,
+          ...(count !== undefined ? { count } : {}),
+          ...(values.lang ? { language: values.lang as Language } : {}),
+          out: (values.out as string | undefined) ?? arg,
+          engine: values.local ? "none" : (values.engine as string | undefined),
+          model: values.model as string | undefined,
+          url: values.url as string | undefined,
+        });
+        console.log(`✓ ${r.shots.length} shot(s)${r.drafted ? " planned by the model (read the prompts before you generate)" : ""}: ${r.files.join(", ")}`);
+        r.shots.forEach((s, i) => console.log(`  ${i + 1}. ${s.file}.mp4 ${s.scale}, ${s.seconds} s: ${s.purpose}`));
+        for (const n of r.notes) console.log(`  note: ${n}`);
+      } catch (e) {
+        if (e instanceof FootageError || e instanceof TranslateError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
     case "recap": {
       if (!arg) fail("missing <folder> argument: the folder with the footage");
       if (!values.theme) fail('--theme is required: one sentence on what the video is about, e.g. --theme "Highlights from our booth at the robotics expo"');
@@ -980,6 +1016,8 @@ async function main(argv: string[]) {
           product: values.product as string | undefined,
           force: Boolean(values.force),
           speech: Boolean(values.speech),
+          ...(values.prompts ? { prompts: values.prompts as string } : {}),
+          ...(values.to ? { to: String(values.to).split(",").map((x) => x.trim()).filter(Boolean) as Language[] } : {}),
           engine: values.local ? "none" : (values.engine as string | undefined),
           model: values.model as string | undefined,
           url: values.url as string | undefined,
@@ -992,9 +1030,10 @@ async function main(argv: string[]) {
           console.log("  drafted by the model (check before posting):");
           for (const d of r.drafted) console.log(`    ${d}`);
         }
+        if (r.translated.length) console.log(`  translated (machine, check before posting): ${r.translated.join(", ")}`);
         for (const n of [...r.report.notes, ...r.notes]) console.log(`  note: ${n}`);
         const rel = path.relative(process.cwd(), r.product);
-        console.log(`Make the video with: opm make ${rel.startsWith("..") ? r.product : rel} --format portrait`);
+        console.log(`Make the video with: opm make ${rel.startsWith("..") ? r.product : rel} --format portrait${r.translated.length ? " --lang all" : ""}`);
       } catch (e) {
         if (e instanceof FootageError || e instanceof TranslateError) fail(e.message);
         throw e;
@@ -1016,6 +1055,7 @@ async function main(argv: string[]) {
           product: values.product as string | undefined,
           engine: values.local ? "none" : (values.engine as string | undefined),
           ...(values.theme ? { theme: values.theme as string } : {}),
+          ...(values.prompts ? { prompts: values.prompts as string } : {}),
           model: values.model as string | undefined,
           url: values.url as string | undefined,
           out: values.out as string | undefined,

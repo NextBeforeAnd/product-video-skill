@@ -200,7 +200,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
             else {
               out.path = trackSubject(path.join(dir, src), c.width, c.height);
               notes.push(out.path
-                ? `clips[${i}].framing: followed the product when cropping to ${F.label}. "framing": "center" to turn this off`
+                ? `clips[${i}].framing: followed the subject when cropping to ${F.label} (the product, or in a busy scene what moves). "framing": "center" to turn this off`
                 : `clips[${i}].framing: could not tell the product from the background; cropped to the middle. Set "framing": {"x": 0.5, "y": 0.5} to choose the point`);
             }
           }
@@ -296,11 +296,6 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     if (narration) {
       placed = placeClips(plan.scenes, narration.clipsByScene);
       voice = { src: writeVoiceTrack(placed, plan.duration, dir), volume: product.voiceover!.volume };
-      if (music && placed.length) {
-        const src = duckMusic(dir, music.src, music.start, plan.duration, placed, product.voiceover!.duck);
-        if (src) music = { ...music, src, start: 0 };
-        else notes.push("voiceover: ffmpeg could not turn the music down under the voice; lower music.volume if the voice is hard to hear");
-      }
       notes.push(`voiceover: ${placed.length} sentence(s), ${narration.voice.label}`);
     }
     // Speech in the user's own clips: read on this machine, shown as captions and put in the subtitles.
@@ -312,23 +307,50 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         const t = at;
         at += sc.duration;
         const c = sc.shot === "clips" ? product.clips[sc.index ?? 0] : undefined;
-        return c?.speech ? [{ at: t, used: sc.duration, job: { file: c.absPath, start: c.start, length: c.length } }] : [];
+        return c?.speech ? [{ at: t, used: sc.duration, lang: c.speech, job: { file: c.absPath, start: c.start, length: c.length } }] : [];
       });
-      if (heard.length) {
+      const langs = [...new Set(heard.map((h) => h.lang))];
+      for (const lang of langs) {
+        const group = heard.filter((h) => h.lang === lang);
         try {
-          const { model, results } = transcribe(heard.map((h) => h.job), product.language);
+          const { model, results } = transcribe(group.map((h) => h.job), lang);
+          let lines = 0;
           results.forEach((segs, n) => {
-            const t = heard[n]!.at;
-            for (const s of within(segs, heard[n]!.used)) {
+            const t = group[n]!.at;
+            for (const s of within(segs, group[n]!.used)) {
+              lines++;
               speechCues.push({ start: +(t + s.start).toFixed(3), end: +(t + s.end).toFixed(3), text: s.text });
-              speechWords.push(...spreadWords(s.text, t + s.start, t + s.end, product.language));
+              speechWords.push(...spreadWords(s.text, t + s.start, t + s.end, lang));
             }
           });
-          notes.push(`speech: ${speechCues.length} line(s) heard in ${heard.length} clip(s) (${model}); check them in captions.srt, recognition can mishear crowd noise`);
+          notes.push(`speech: ${lines} line(s) heard in ${group.length} clip(s) (${model}, ${lang}); check them in captions.srt, recognition can mishear crowd noise`);
         } catch (e) {
           if (!(e instanceof SpeechError)) throw e;
           notes.push(`speech: ${e.message}; the clips play without speech subtitles`);
         }
+      }
+      speechCues.sort((a, b) => a.start - b.start);
+      speechWords.sort((a, b) => a.start - b.start);
+    }
+    // The music goes down under the voiceover, under speech heard in the clips, and under clips
+    // played with their own sound (all of a clip's time when its speech was not read).
+    if (music) {
+      const under: { start: number; end: number }[] = [...placed];
+      let at = 0;
+      for (const sc of plan.scenes) {
+        const c = sc.shot === "clips" ? product.clips[sc.index ?? 0] : undefined;
+        if (c?.sound && !c.speech) under.push({ start: at, end: at + sc.duration });
+        at += sc.duration;
+      }
+      under.push(...speechCues);
+      under.sort((a, b) => a.start - b.start);
+      if (under.length) {
+        const level = product.voiceover?.duck ?? 0.35;
+        const src = duckMusic(dir, music.src, music.start, plan.duration, under, level);
+        if (src) {
+          music = { ...music, src, start: 0 };
+          if (under.length > placed.length) notes.push(`music: turned down to ${Math.round(level * 100)}% under the clips' own sound`);
+        } else notes.push("music: ffmpeg could not turn the music down under the voice; lower music.volume if the voice is hard to hear");
       }
     }
     let captions: { html: string; css: string } | undefined;
