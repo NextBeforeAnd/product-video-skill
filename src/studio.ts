@@ -417,6 +417,12 @@ export function studioHtml(token: string): string {
   .footage-bar { border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; gap: 6px; }
   .footage-bar input[type=text], .footage-bar input:not([type]) { padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }
   .chk { font-size: 13px; color: #374151; white-space: nowrap; }
+  .clip { border: 1px solid #e2e5e9; border-radius: 8px; padding: 8px; margin: 6px 0; background: #fafbfc; }
+  .clip.off { opacity: .55; }
+  .clip video { width: 100%; max-height: 180px; background: #000; border-radius: 6px; display: block; }
+  .clip .nums { display: flex; gap: 6px; align-items: end; flex-wrap: wrap; }
+  .clip .nums label { margin: 4px 0 2px; }
+  .clip input[type=number] { width: 84px; font: inherit; padding: 4px 6px; border: 1px solid #cfd4da; border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -456,6 +462,7 @@ const T = ZH ? {
   renderFailed: "渲染失败，见日志", noPlayer: "预览播放器没有启动；改动仍会检查和保存。", saveFirst: "渲染用的是已保存的 product.json，先保存吗？",
   badJson: "JSON 有语法错误：", start: "点“预览”生成视频",
   ffolder: "素材文件夹", ftheme: "一句话主题，例如：机器人展会现场速递", fspeech: "原声字幕", flocal: "不用模型", shotlist: "镜头清单", recap: "用素材出片",
+  clips: "素材片段", clipStart: "起点（秒）", clipLen: "时长（秒）", setIn: "起点设为当前", setOut: "终点设为当前", sound: "原声", use: "使用", parked: "没用上的片段（勾上可放回）", speaker: "说话人", whole: "播放到这段素材结束",
   recapping: "正在看素材、挑镜头…（几分钟）", recapDone: "已用素材写好 product.json，模型起草的文字请检查：", recapConfirm: "会用素材重写当前的 product.json（旧文件会备份），继续吗？", shotsDone: "镜头清单：", up: "上移", down: "下移", remove: "删除",
 } : {
   text: "Text", name: "Product name", tagline: "Tagline", sku: "SKU", brand: "Brand name", ctaHead: "Call to action", ctaDetail: "Call to action detail (site, email…)",
@@ -465,10 +472,11 @@ const T = ZH ? {
   building: "Making the preview…", ready: (d) => "Preview updated, " + d + " s", invalid: "Fix the errors to update the preview", rendering: "Rendering…", rendered: "Rendered: ",
   renderFailed: "Render failed, see the log", noPlayer: "The preview player did not start; edits are still checked and saved.", saveFirst: "Rendering uses the saved product.json. Save first?",
   badJson: "The JSON has a syntax error: ", start: "Press Preview to make the video", up: "Up", down: "Down", remove: "Remove",
+  clips: "Footage clips", clipStart: "Start (s)", clipLen: "Length (s)", setIn: "Start here", setOut: "End here", sound: "Sound", use: "Use", parked: "Clips left out (tick to put back)", speaker: "Speaker", whole: "plays to the end of this footage",
 };
 document.documentElement.lang = ZH ? "zh-CN" : "en";
 const $ = (id) => document.getElementById(id);
-let state, raw, dirty = false, planned = [], timer, busy = false, again = false, playerLoaded = false;
+let state, raw, dirty = false, planned = [], timer, busy = false, again = false, playerLoaded = false, parked = [];
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -568,6 +576,48 @@ function list(key, makeItem, blank) {
 }
 function move(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
 
+// Footage: play each clip, set where it starts and ends from the player, sound on or off, order,
+// and leave clips out (kept on the page, so they can come back before saving).
+function clipsBox() {
+  const box = h("div");
+  const arr = (raw.clips = Array.isArray(raw.clips) ? raw.clips : []);
+  const obj = (i) => (typeof arr[i] === "string" ? (arr[i] = { src: arr[i] }) : arr[i]);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const card = (c, i, on) => {
+    const v = h("video", { src: fileUrl(c.src) + "#t=" + (c.start || 0), controls: true, preload: "metadata", muted: !c.sound });
+    v.addEventListener("loadedmetadata", () => { v.currentTime = c.start || 0; });
+    const num = (label, key, val) => {
+      const e = h("input", { type: "number", min: "0", step: "0.1", oninput: (ev) => { const x = ev.target.value; if (x === "") delete obj(i)[key]; else obj(i)[key] = r2(Number(x)); changed(); } });
+      e.value = val === undefined ? "" : String(val);
+      return h("div", {}, h("label", {}, label), e);
+    };
+    const nums = on ? h("div", { class: "nums" },
+      num(T.clipStart, "start", c.start), num(T.clipLen, "duration", c.duration),
+      h("button", { onclick: () => { const o = obj(i); const end = o.duration !== undefined ? (o.start || 0) + o.duration : undefined; o.start = r2(v.currentTime); if (end !== undefined) o.duration = r2(Math.max(1.5, end - o.start)); changed(); draw(); } }, T.setIn),
+      h("button", { onclick: () => { const o = obj(i); o.duration = r2(Math.max(1.5, v.currentTime - (o.start || 0))); changed(); draw(); } }, T.setOut)) : null;
+    const cap = on ? h("input", { type: "text", placeholder: T.caption, oninput: (e) => { if (e.target.value) obj(i).caption = e.target.value; else delete obj(i).caption; changed(); } }) : null;
+    if (cap) cap.value = c.caption || "";
+    const snd = on ? h("label", { class: "chk" }, h("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) obj(i).sound = true; else delete obj(i).sound; changed(); draw(); } }), " " + T.sound) : null;
+    if (snd && c.sound) snd.firstChild.checked = true;
+    const use = h("label", { class: "chk" }, h("input", { type: "checkbox", onchange: () => {
+      if (on) { parked.push(arr.splice(i, 1)[0]); } else { arr.push(parked.splice(i, 1)[0]); }
+      changed(); draw();
+    } }), " " + T.use);
+    if (on) use.firstChild.checked = true;
+    const who = c.speaker ? h("small", {}, " · " + T.speaker + ": " + (typeof c.speaker === "string" ? c.speaker : c.speaker.name)) : null;
+    const tools = h("div", { class: "row" }, use, snd, h("span", { class: "path" }, (i + 1) + ". " + c.src), who,
+      on && h("button", { class: "icon", title: T.up, onclick: () => { move(arr, i, -1); changed(); draw(); } }, "↑"),
+      on && h("button", { class: "icon", title: T.down, onclick: () => { move(arr, i, 1); changed(); draw(); } }, "↓"));
+    return h("div", { class: "clip" + (on ? "" : " off") }, tools, v, nums, cap, on && c.duration === undefined ? h("small", { class: "note" }, T.whole) : null);
+  };
+  arr.forEach((c, i) => box.append(card(typeof c === "string" ? { src: c } : c, i, true)));
+  if (parked.length) {
+    box.append(h("label", {}, T.parked));
+    parked.forEach((c, i) => box.append(card(typeof c === "string" ? { src: c } : c, i, false)));
+  }
+  return box;
+}
+
 function draw() {
   const ed = $("editor");
   const open = new Set([...ed.querySelectorAll("details[open]")].map((d) => d.dataset.k));
@@ -607,6 +657,8 @@ function draw() {
   };
   sec("images", T.images, h("label", {}, T.hero), imageRow(() => im.hero, (v) => { im.hero = v; }, false),
     h("label", {}, T.details), many("details", true), h("label", {}, T.gallery), many("gallery", false));
+
+  if ((Array.isArray(raw.clips) && raw.clips.length) || parked.length) sec("clips", T.clips, clipsBox());
 
   const shots = Array.isArray(raw.shots) ? raw.shots : null;
   const order = shots || planned;

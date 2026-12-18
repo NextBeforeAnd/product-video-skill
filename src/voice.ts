@@ -163,7 +163,8 @@ export function sceneNarration(p: Product, sc: Scene, all: Scene[]): Line[] {
       say(p.tagline);
       break;
     case "clips":
-      say(p.clips[i]?.caption);
+      // a clip that plays its own sound (someone speaking) is heard, not talked over
+      if (!p.clips[i]?.sound) say(p.clips[i]?.caption);
       break;
     case "detail":
       for (const d of p.details) say(d.caption);

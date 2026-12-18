@@ -49,6 +49,9 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      For a long talk, panel or live stream, `opm quotes <video> --theme "..." --product product.json`
      adds the best passages as clips; ask the user to listen to them before posting (no model: `--local`). recap
      writes a 15 s `teaser` version next to the full one; leave it unless the user wants one video.
+     Everything that needs a model or the user's own files is optional: use a key, music folder,
+     people.csv or logo only when the user gives one, and otherwise go on without it. A music folder
+     the user gives goes in `"music": "<folder>/"`; `--voiceover on` on recap only when asked.
    - Only real material: `"reviews"` (quotes the user gives and may use, word for word; never write
      one), `"certs"` (marks the product holds), `"compare"` (values per model from the material),
      `"beforeAfter"` (two real photos), `"bumpers"` (the user's own logo animation or end card).

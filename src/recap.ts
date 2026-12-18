@@ -12,6 +12,8 @@ import { SpeechError, writeTranscripts } from "./speech.ts";
 
 export interface RecapOptions {
   theme: string;
+  /** A voiceover: with a model, lines drafted from the theme and what the shots show, read by a voice on this machine. */
+  voiceover?: boolean;
   /** Also a 15 s teaser version (default on with 3 or more clips; false: only the full video). */
   teaser?: boolean;
   /** Language of the title and captions; by default Chinese when the theme is written in Chinese, else English. */
@@ -76,6 +78,29 @@ function copyInstructions(theme: string, lang: Language, shots: string[]): strin
     '- "tagline": one line under the title (at most 20 characters in Chinese or Japanese, 9 words otherwise).',
     '- "closing": the line on the closer, an invitation to follow or get in touch (at most 16 characters in Chinese or Japanese, 7 words otherwise).',
     '- "hashtags": 3 to 5 hashtags for posting it (without #), in the language most people would search for the topic; general topic words, no brand or company names unless the theme gives them.',
+    "Use only facts from the theme and the shot descriptions: no made-up numbers, dates, places, booth numbers, company or product names, prices or claims.",
+  ].join("\n");
+}
+
+const NARRATION_SCHEMA = {
+  type: "object",
+  properties: { intro: { type: "string" }, clips: { type: "array", items: { type: "string" } }, outro: { type: "string" } },
+  required: ["intro", "clips", "outro"],
+  additionalProperties: false,
+};
+
+/** How much fits in a scene: about 2.3 words a second, or 4 characters in Chinese and Japanese. */
+const room = (lang: Language, seconds: number) => (["zh-CN", "zh-TW", "ja"].includes(lang) ? `${Math.max(6, Math.floor(seconds * 4 - 3))} characters` : ["ko"].includes(lang) ? `${Math.max(5, Math.floor(seconds * 3 - 2))} syllables` : `${Math.max(3, Math.floor(seconds * 2.3 - 1))} words`);
+
+function narrationInstructions(theme: string, lang: Language, shots: { what: string; seconds: number; own: boolean }[]): string {
+  return [
+    "You write the voiceover of a short B2B social media video made from real footage, read by a text-to-speech voice.",
+    `The video's theme, from the user: ${theme}`,
+    `The shots, in order, with how long each plays:\n${shots.map((s, i) => `${i + 1}. ${s.seconds.toFixed(1)} s: ${s.what || "(not described)"}${s.own ? " (plays its own sound: write an empty string)" : ""}`).join("\n")}`,
+    `Write in ${NAMES[lang]}, spoken and plain, one sentence per part. Answer with JSON only:`,
+    `- "intro": over the opener (at most ${room(lang, 3.2)}).`,
+    `- "clips": one line per shot, in order, each at most what its time allows: ${shots.map((s, i) => `${i + 1}: ${s.own ? "empty" : room(lang, s.seconds)}`).join("; ")}. Lines follow on from each other.`,
+    `- "outro": over the closer, an invitation to follow or get in touch (at most ${room(lang, 3)}).`,
     "Use only facts from the theme and the shot descriptions: no made-up numbers, dates, places, booth numbers, company or product names, prices or claims.",
   ].join("\n");
 }
@@ -234,6 +259,31 @@ export async function recapFootage(folder: string, o: RecapOptions): Promise<Rec
     }
   }
   leadShots(raw);
+  // Narration: a line for the opener, for each clip that does not play its own sound, and the closer.
+  if (o.voiceover) {
+    const script: Record<string, string | false> = {};
+    if (engine) {
+      try {
+        const v = (await askJson(narrationInstructions(theme, lang, chosen.map((s, i) => ({ what: s.ai?.description ?? "", seconds: s.keep.length, own: clips[i]!.sound === true }))), "Write the narration.", [], NARRATION_SCHEMA, engine)) as { intro?: unknown; clips?: unknown; outro?: unknown };
+        const say = (x: unknown) => cut(x, 160);
+        if (say(v.intro)) script.intro = say(v.intro);
+        (Array.isArray(v.clips) ? v.clips : []).forEach((x, i) => {
+          if (i < clips.length && clips[i]!.sound !== true && say(x)) script[`clip-${i + 1}`] = say(x);
+        });
+        if (say(v.outro)) script.outro = say(v.outro);
+        drafted.push(...Object.entries(script).map(([k, x]) => `voiceover ${k}: ${x}`));
+      } catch (e) {
+        if (!(e instanceof FootageError)) throw e;
+        notes.push(`voiceover: the model could not write the narration (${e.message}); the title and captions are read instead`);
+      }
+    } else notes.push("voiceover: no model, so the narration reads the title, the line under it and the captions; write voiceover.script for more");
+    // clips with their own sound are heard, not talked over
+    clips.forEach((c, i) => {
+      if (c.sound === true) script[`clip-${i + 1}`] = false;
+    });
+    raw.voiceover = { script };
+    notes.push('voiceover: read on this computer when the video is made (opm setup voice for a natural voice); the music goes down under it');
+  }
   // A 15 s teaser next to the full video: the strongest shots, in the video's order (opm make builds both).
   if (o.teaser !== false && clips.length >= 3) {
     const best = chosen.map((s, i) => ({ i, score: s.score })).sort((a, b) => b.score - a.score).slice(0, 3).map((x) => x.i + 1).sort((a, b) => a - b);

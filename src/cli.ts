@@ -64,7 +64,7 @@ Usage:
   opm fetch <link|links.txt>... --out footage/
   opm quotes <video>... --theme "one sentence" [--count 3] [--lang zh-CN] [--product product.json] [--engine ...] [--local] [--model NAME] [--url URL]
   opm shotlist --theme "one sentence" | --product product.json [--count 6] [--lang zh-CN] [--out DIR] [--engine ...] [--local]
-  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--brand brand.json] [--each] [--no-teaser] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
+  opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--brand brand.json] [--each] [--no-teaser] [--voiceover on] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
   opm shots [product.json]
   opm init [product.json]
@@ -1105,6 +1105,7 @@ async function main(argv: string[]) {
             force: Boolean(values.force),
             speech: Boolean(values.speech),
             ...(values["no-teaser"] ? { teaser: false } : {}),
+            ...(values.voiceover === "on" ? { voiceover: true } : {}),
             ...(values.brand ? { brand: values.brand as string } : {}),
             ...(values.to ? { to: String(values.to).split(",").map((x) => x.trim()).filter(Boolean) as Language[] } : {}),
             engine: values.local ? "none" : (values.engine as string | undefined),
@@ -1127,6 +1128,7 @@ async function main(argv: string[]) {
           force: Boolean(values.force),
           speech: Boolean(values.speech),
           ...(values["no-teaser"] ? { teaser: false } : {}),
+          ...(values.voiceover === "on" ? { voiceover: true } : {}),
           ...(values.brand ? { brand: values.brand as string } : {}),
           ...(values.prompts ? { prompts: values.prompts as string } : {}),
           ...(values.to ? { to: String(values.to).split(",").map((x) => x.trim()).filter(Boolean) as Language[] } : {}),

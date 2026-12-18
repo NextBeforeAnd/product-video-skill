@@ -102,6 +102,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     notes.push(...narration.notes);
     plan.duration = Math.round(plan.scenes.reduce((a, s) => a + s.duration, 0) * 1000) / 1000;
   }
+  if (product.music?.library) notes.push(`music: "${product.music.input}" from the ${product.music.library.tracks} track(s) in ${product.music.library.dir}: ${product.music.library.why}. "music": {"src": "${product.music.library.dir}", "mood": "calm"} asks for another mood`);
   if (product.music?.beatSync) {
     const grid = detectBeats(product.music.absPath, product.music.start, plan.duration + 1);
     if (!grid) notes.push("music.beatSync: could not read the music with ffmpeg; cuts were left as planned");
