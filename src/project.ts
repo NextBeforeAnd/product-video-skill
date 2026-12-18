@@ -7,10 +7,11 @@ import { buildComposition, FORMATS, type AssetMap, type Format } from "./templat
 import { prepareFonts, screenText } from "./fonts.ts";
 import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
 import { detectBeats } from "./beats.ts";
-import { prepareClip, ClipError } from "./clips.ts";
+import { prepareClip, ClipError, PUNCH_IN } from "./clips.ts";
 import { matchFixes, measureLook, measureLoudness } from "./match.ts";
 import { spanTime } from "./tighten.ts";
 import { trackSubject } from "./framing.ts";
+import { faceReady, trackFace } from "./face.ts";
 import { qrSvg } from "./qr.ts";
 import { analyzePhoto } from "./photos.ts";
 import { MusicError, prepareMusic } from "./music.ts";
@@ -200,6 +201,8 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         if (fixed.length) notes.push(`matchClips: brought the clips together (${fixed.join("; ")}). "matchClips": false to use them as they are`);
         const tight = product.clips.map((c, i) => (c.cutPauses ? `clip ${i + 1} ${c.cutPauses}s` : "")).filter(Boolean);
         if (tight.length) notes.push(`tighten: cut the pauses out of what is said (${tight.join("; ")}). "tighten": false on a clip to keep them`);
+        const punched = product.clips.map((c, i) => (c.spans && c.spans.length > 1 && c.punchIn !== false ? `clip ${i + 1}` : "")).filter(Boolean);
+        if (punched.length) notes.push(`punchIn: every other part after a cut is ${Math.round((PUNCH_IN - 1) * 100)}% closer, so the cuts read as a second camera (${punched.join(", ")}). "punchIn": false on a clip to keep them as shot`);
         assets.clips = product.clips.map((c, i) => {
           const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`, fixes[i]);
           const out: NonNullable<AssetMap["clips"]>[number] = { src, sound: c.sound };
@@ -210,8 +213,11 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
             if (c.framing === "center" || sameShape) { /* the middle, as before */ }
             else if (c.framing) out.path = [{ t: 0, ...c.framing }];
             else {
-              out.path = trackSubject(path.join(dir, src), c.width, c.height);
-              notes.push(out.path
+              // Someone speaking to camera: follow the face when the face add-on is installed.
+              const face = c.sound && faceReady() ? trackFace(path.join(dir, src), c.width, c.height) : undefined;
+              out.path = face ?? trackSubject(path.join(dir, src), c.width, c.height);
+              if (face) notes.push(`clips[${i}].framing: followed the face of whoever speaks when cropping to ${F.label}. "framing": "center" to turn this off`);
+              else notes.push(out.path
                 ? `clips[${i}].framing: followed the subject when cropping to ${F.label} (the product, or in a busy scene what moves). "framing": "center" to turn this off`
                 : `clips[${i}].framing: could not tell the product from the background; cropped to the middle. Set "framing": {"x": 0.5, "y": 0.5} to choose the point`);
             }

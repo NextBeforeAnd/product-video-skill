@@ -15,14 +15,15 @@ export function prepareClip(c: Clip, destDir: string, base: string, fix?: { vf: 
   const vf = [...(fix?.vf ?? []), "scale='if(gt(iw,ih),min(1920,iw),-2)':'if(gt(iw,ih),-2,min(1920,ih))',fps=30,format=yuv420p"].join(",");
   const enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-movflags", "+faststart"];
   if (c.spans?.length && c.sound) {
-    // Tightened: the spoken parts one after another, each with a 20 ms fade so the cuts do not click.
+    // Tightened: the spoken parts one after another, each with a 20 ms fade so the cuts do not click,
+    // and every other part a little closer, so a cut reads as a second camera, not a jump.
     const t0 = c.spans[0]!.start;
     const t1 = c.spans[c.spans.length - 1]!.end;
     const r3 = (x: number) => Math.round(x * 1000) / 1000;
     const parts = c.spans.map((x, k) => {
       const a = r3(x.start - t0);
       const b = r3(x.end - t0);
-      return `[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${k}];[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${r3(Math.max(0, b - a - 0.02))}:d=0.02[a${k}]`;
+      return `[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS,${punchIn(c, k)}[v${k}];[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${r3(Math.max(0, b - a - 0.02))}:d=0.02[a${k}]`;
     });
     const join = `${c.spans.map((_, k) => `[v${k}][a${k}]`).join("")}concat=n=${c.spans.length}:v=1:a=1[vc][ac]`;
     const graph = [...parts, join, `[vc]${vf}[vo]`, `[ac]${fix?.af.length ? fix.af.join(",") : "anull"}[ao]`].join(";");
@@ -41,4 +42,21 @@ export function prepareClip(c: Clip, destDir: string, base: string, fix?: { vf: 
   const r = spawnSync("ffmpeg", args, { encoding: "utf8" });
   if (r.status !== 0) throw new ClipError(`could not convert "${c.input}" with ffmpeg: ${(r.stderr || r.error?.message || "").trim().slice(-600)}`);
   return `assets/${name}`;
+}
+
+/** How much closer every other part of a tightened clip is: enough to read as a new shot, not enough to lose sharpness. */
+export const PUNCH_IN = 1.08;
+
+/**
+ * The picture of one tightened part: even sizes (concat needs every part the same), and on every
+ * other part a punch-in of PUNCH_IN toward the clip's framing point (a little above the middle by
+ * default, where a face usually is). `"punchIn": false` on the clip keeps every part as shot.
+ */
+export function punchIn(c: Pick<Clip, "punchIn" | "framing">, k: number): string {
+  const even = "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1";
+  if (c.punchIn === false || k % 2 === 0) return even;
+  const p = typeof c.framing === "object" ? c.framing : { x: 0.5, y: 0.4 };
+  const z = PUNCH_IN;
+  // Scale up, then crop back to the size before: 2*round(iw/(2z)) lands on the even size it came from.
+  return `${even},scale=iw*${z}:ih*${z},crop=2*round(iw/${2 * z}):2*round(ih/${2 * z}):(iw-ow)*${p.x}:(ih-oh)*${p.y},setsar=1`;
 }

@@ -218,6 +218,8 @@ export interface Clip extends ResolvedImage {
   spans?: { start: number; end: number }[];
   /** Seconds of pauses cut out by tightening. */
   cutPauses?: number;
+  /** false: no punch-in at the cuts tightening makes (by default every other part is 8% closer). */
+  punchIn?: false;
   /** Who speaks in the clip, shown as a name bar. Given by the user (people.csv), never guessed. */
   speaker?: { name: string; title?: string };
   /** Pixel size of the source video, when ffprobe could read it. */
@@ -1336,7 +1338,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker", "tighten"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker", "tighten", "punchIn"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1388,6 +1390,8 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     }
     if (framing) clip.framing = framing;
     if (o.tighten !== undefined && typeof o.tighten !== "boolean") ctx.err(`${p}.tighten`, "must be true or false");
+    if (o.punchIn !== undefined && typeof o.punchIn !== "boolean") ctx.err(`${p}.punchIn`, "must be true or false");
+    if (o.punchIn === false) clip.punchIn = false;
     // Someone speaking, written down: the pauses between what is said are cut down to a breath.
     if (clip.sound && clip.transcript && o.tighten !== false) {
       const spans = tightSpans(clip.transcript, clip.start, clip.length);

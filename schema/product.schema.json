@@ -500,6 +500,11 @@
                 "default": true,
                 "description": "A clip that plays its sound and has a transcript: pauses longer than 0.6 s between what is said are cut down to a breath. false keeps them."
               },
+              "punchIn": {
+                "type": "boolean",
+                "default": true,
+                "description": "A tightened clip: every other part after a cut is 8% closer (toward \"framing\" when it is a point), so the cuts read as a second camera. false keeps every part as shot."
+              },
               "speaker": {
                 "description": "Who speaks in the clip, shown as a name bar: a name, or {name, title}. Only people the material names (opm recap reads people.csv: file, name, title).",
                 "oneOf": [
@@ -527,7 +532,7 @@
                 ]
               },
               "framing": {
-                "description": "How the clip is cropped when its shape differs from the video's: \"auto\" follows the product, \"center\" keeps the middle, {x, y} keeps that point (0-1 of the frame) in view.",
+                "description": "How the clip is cropped when its shape differs from the video's: \"auto\" follows the product (or, on a clip with sound and with opm setup face installed, the face of whoever speaks), \"center\" keeps the middle, {x, y} keeps that point (0-1 of the frame) in view.",
                 "default": "auto",
                 "oneOf": [
                   {

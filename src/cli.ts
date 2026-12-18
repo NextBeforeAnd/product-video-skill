@@ -54,7 +54,7 @@ Usage:
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
   opm doctor [--fix]
-  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | speech [sensevoice|whisper-base|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE]
+  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | speech [sensevoice|whisper-base|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE] | face [--from FILE]
   opm speech --write product.json [--force]   (what the clips with "speech" say, into their "transcript")
   opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-tiny|whisper-base|whisper-small] [--out DIR]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
@@ -63,6 +63,7 @@ Usage:
   opm models [--engine NAME] [--model NAME] [--url URL]
   opm fetch <link|links.txt>... --out footage/
   opm quotes <video>... --theme "one sentence" [--count 3] [--lang zh-CN] [--product product.json] [--engine ...] [--local] [--model NAME] [--url URL]
+  opm reactions <video>... [--count 3] [--lead 6] [--product product.json]
   opm shotlist --theme "one sentence" | --product product.json [--count 6] [--lang zh-CN] [--out DIR] [--engine ...] [--local]
   opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--brand brand.json] [--each] [--no-teaser] [--voiceover on] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
@@ -133,7 +134,11 @@ Commands:
   quotes     The best things said in long footage (a talk, panel, interview or live stream): written
              down on this computer (opm setup speech), cut into passages of whole sentences, and the
              ones that say most about --theme picked by the model (--local: by length and whole
-             sentences). --product adds them to product.json as clips with their transcript.
+             sentences). Passages the audience answered with applause, cheering or laughter count
+             for more. --product adds them to product.json as clips with their transcript.
+  reactions  Applause, cheering and laughter in long footage, found by sound alone (no model, no key):
+             the strongest moments, each with the --lead seconds before it (default 6, the line that
+             got the reaction). --product adds them to product.json as clips with their sound.
   shotlist   The shots to film or generate with an AI video tool (Jimeng, Kling, Runway...) for a
              theme or product: shotlist.md and prompts.csv (file name and prompt per clip). Name the
              clips as listed and keep prompts.csv with them; footage and recap then check each clip
@@ -172,6 +177,8 @@ Voiceover: "voiceover": true in product.json, or --voiceover on|off and --voice 
 Speech subtitles: "speech": true on a clip; what is said in it is read on this computer (opm setup speech),
            shown as captions and put in the .srt/.vtt. Check the text: crowd noise can be misheard.
 Cut-outs: "cutout": true (photos without a plain background) or "all", or --cutout (opm setup cutout).
+Face framing: with opm setup face, clips with sound cropped to another shape follow the speaker's face.
+Punch-in: tightened clips are 8% closer on every other part after a cut; "punchIn": false on a clip keeps them as shot.
 --lang: languages from product.json "translations" (all = every one); one project per language.
 --versions: versions from product.json "versions" (default all: the product as written, "main", plus each).
 batch --changed-only: skip products whose product.json, files and options did not change since the last run.
@@ -739,6 +746,7 @@ async function main(argv: string[]) {
       theme: { type: "string" },
       prompts: { type: "string" },
       count: { type: "string" },
+      lead: { type: "string" },
       speech: { type: "boolean" },
       each: { type: "boolean" },
       local: { type: "boolean" },
@@ -1054,6 +1062,27 @@ async function main(argv: string[]) {
         for (const n of r.notes) console.log(`  note: ${n}`);
       } catch (e) {
         if (e instanceof FootageError || e instanceof SpeechError) fail(e.message);
+        throw e;
+      }
+      return;
+    }
+    case "reactions": {
+      const files = positionals.slice(1);
+      if (!files.length) fail("opm reactions <video>... [--count 3] [--lead 6] [--product product.json]");
+      const count = values.count !== undefined ? Number(values.count) : undefined;
+      if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 8)) fail(`--count must be 1 to 8 moments, got "${values.count}"`);
+      const lead = values.lead !== undefined ? Number(values.lead) : undefined;
+      if (lead !== undefined && !(lead >= 0 && lead <= 20)) fail(`--lead must be 0 to 20 seconds before the reaction, got "${values.lead}"`);
+      await ensureFfmpeg();
+      const { pickReactions } = await import("./reactions.ts");
+      const { FootageError } = await import("./footage.ts");
+      try {
+        const r = pickReactions(files, { ...(count !== undefined ? { count } : {}), ...(lead !== undefined ? { lead } : {}), ...(values.product ? { write: values.product as string } : {}) });
+        console.log(`✓ ${r.moments.length} crowd reaction(s):`);
+        r.moments.forEach((m, i) => console.log(`  ${i + 1}. ${m.src} ${m.start.toFixed(1)}-${m.end.toFixed(1)} s (reaction at ${m.reaction.start.toFixed(1)} s, ${(m.reaction.end - m.reaction.start).toFixed(1)} s long, +${m.reaction.lift} dB)`));
+        for (const n of r.notes) console.log(`  note: ${n}`);
+      } catch (e) {
+        if (e instanceof FootageError) fail(e.message);
         throw e;
       }
       return;

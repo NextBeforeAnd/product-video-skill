@@ -1,0 +1,158 @@
+// Applause, cheering and laughter in long footage (a keynote, a launch, a booth demo): found by
+// sound alone on this machine, no model and no key. They mark the moments the room liked, for
+// `opm reactions` and to favour quotes the audience answered (opm quotes).
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { FootageError } from "./footage.ts";
+import { LIMITS } from "./schema.ts";
+
+/** A stretch of crowd noise: seconds in the file, and how much louder than the file's usual level it is (dB). */
+export interface Reaction {
+  start: number;
+  end: number;
+  lift: number;
+}
+
+export const RATE = 16000;
+const HOP = 0.1;
+/** Louder than the file's usual level by this much, noisy (many zero crossings) and steady (speech rises and falls with each syllable). */
+const MIN_LIFT = 6;
+const MIN_ZCR = 0.12;
+const MAX_WOBBLE = 4.5;
+const MIN_SECONDS = 1.5;
+
+/**
+ * Crowd reactions in mono samples at `rate`: runs of at least 1.5 s that are well above the median
+ * level, noise-like (applause and cheering have energy across the whole spectrum, so the wave
+ * crosses zero often) and steady from one tenth of a second to the next. Gaps under 0.4 s join two
+ * runs. Loudest and longest first.
+ */
+export function findReactions(samples: Float32Array, rate = RATE): Reaction[] {
+  const hop = Math.round(rate * HOP);
+  const n = Math.floor(samples.length / hop);
+  if (n < 10) return [];
+  const db = new Float32Array(n);
+  const zcr = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let e = 0, z = 0;
+    for (let k = i * hop; k < (i + 1) * hop; k++) {
+      const v = samples[k]!;
+      e += v * v;
+      if (k > i * hop && (v >= 0) !== (samples[k - 1]! >= 0)) z++;
+    }
+    db[i] = 10 * Math.log10(e / hop + 1e-10);
+    zcr[i] = z / hop;
+  }
+  const heard = Array.from(db).filter((d) => d > -60).sort((a, b) => a - b);
+  if (!heard.length) return [];
+  const base = heard[heard.length >> 1]!;
+  const win = (a: Float32Array, i: number, r: number) => Array.from(a.subarray(Math.max(0, i - r), Math.min(n, i + r + 1)));
+  const flag = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const w = win(db, i, 5);
+    const mean = w.reduce((s, x) => s + x, 0) / w.length;
+    const wobble = Math.sqrt(w.reduce((s, x) => s + (x - mean) ** 2, 0) / w.length);
+    const z = win(zcr, i, 5).sort((a, b) => a - b)[5] ?? zcr[i]!;
+    if (mean - base >= MIN_LIFT && z >= MIN_ZCR && wobble <= MAX_WOBBLE) flag[i] = 1;
+  }
+  const out: Reaction[] = [];
+  for (let i = 0; i < n; ) {
+    if (!flag[i]) { i++; continue; }
+    let j = i;
+    for (;;) {
+      while (j < n && flag[j]) j++;
+      let g = j;
+      while (g < n && !flag[g] && g - j < 4) g++;
+      if (g < n && flag[g] && g - j < 4) j = g;
+      else break;
+    }
+    // The averaging blurs the edges: widen to where the raw level is still lifted (up to a second each way).
+    let a = i, b = j;
+    while (a > 0 && i - a < 10 && db[a - 1]! - base >= MIN_LIFT) a--;
+    while (b < n && b - j < 10 && db[b]! - base >= MIN_LIFT) b++;
+    if ((b - a) * HOP >= MIN_SECONDS) {
+      const lift = Array.from(db.subarray(a, b)).reduce((s, x) => s + x, 0) / (b - a) - base;
+      out.push({ start: Math.round(a * HOP * 10) / 10, end: Math.round(b * HOP * 10) / 10, lift: Math.round(lift * 10) / 10 });
+    }
+    i = j;
+  }
+  const score = (r: Reaction) => r.lift * Math.min(8, r.end - r.start);
+  return out.sort((a, b) => score(b) - score(a));
+}
+
+/** The sound of a file, mono at 16 kHz; undefined when ffmpeg can't read it or it has none. */
+export function readMono(file: string): Float32Array | undefined {
+  const r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"], { maxBuffer: 2 * 1024 * 1024 * 1024 });
+  if (r.status !== 0 || !r.stdout?.length) return undefined;
+  const b = r.stdout;
+  return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length - (b.length % 4))));
+}
+
+export function reactionsIn(file: string): Reaction[] {
+  const s = readMono(file);
+  return s ? findReactions(s) : [];
+}
+
+/**
+ * The clip for a reaction: what led up to it (`lead` seconds, the line that got the applause) and
+ * the first seconds of the reaction itself, with its sound.
+ */
+export function reactionClip(r: Reaction, length: number, lead = 6): { start: number; end: number } {
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  return { start: r1(Math.max(0, r.start - lead)), end: r1(Math.min(length, r.start + Math.min(3, r.end - r.start))) };
+}
+
+export interface ReactionsResult {
+  moments: { src: string; file: number; reaction: Reaction; start: number; end: number }[];
+  notes: string[];
+}
+
+function duration(file: string): number {
+  const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" });
+  return Number(String(r.stdout ?? "").trim());
+}
+
+/** The `count` strongest reactions across the files; with `write`, added to that product.json as clips with sound. */
+export function pickReactions(files: string[], o: { count?: number; lead?: number; write?: string; log?: (s: string) => void } = {}): ReactionsResult {
+  const log = o.log ?? console.log;
+  const count = Math.max(1, Math.min(LIMITS.clips, Math.floor(o.count ?? 3)));
+  const abs = files.map((f) => path.resolve(f));
+  for (const f of abs) if (!existsSync(f)) throw new FootageError(`${f} not found`);
+  const notes: string[] = [];
+  const found: { file: number; reaction: Reaction; length: number }[] = [];
+  abs.forEach((file, i) => {
+    const length = duration(file);
+    if (!(length > 0)) throw new FootageError(`could not read ${file} as a video (ffprobe)`);
+    log(`listening for applause, cheering and laughter in ${path.basename(file)} (${Math.round(length / 60)} min)...`);
+    const rs = reactionsIn(file);
+    if (!rs.length) notes.push(`${files[i]}: no crowd reaction heard`);
+    for (const reaction of rs) found.push({ file: i, reaction, length });
+  });
+  const score = (r: Reaction) => r.lift * Math.min(8, r.end - r.start);
+  found.sort((a, b) => score(b.reaction) - score(a.reaction));
+  const base = o.write ? path.dirname(path.resolve(o.write)) : undefined;
+  const moments: ReactionsResult["moments"] = [];
+  for (const f of found) {
+    if (moments.length >= count) break;
+    const c = reactionClip(f.reaction, f.length, o.lead);
+    if (moments.some((m) => m.file === f.file && c.start < m.end && c.end > m.start)) continue;
+    moments.push({ src: base ? path.relative(base, abs[f.file]!).split(path.sep).join("/") : files[f.file]!, file: f.file, reaction: f.reaction, ...c });
+  }
+  moments.sort((a, b) => a.file - b.file || a.start - b.start);
+  if (o.write && moments.length) {
+    const file = path.resolve(o.write);
+    if (!existsSync(file)) throw new FootageError(`${o.write} not found: make one first (opm recap, opm init), then add the moments to it`);
+    const raw = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+    const clips = Array.isArray(raw.clips) ? [...raw.clips] : [];
+    const room = LIMITS.clips - clips.length;
+    if (room <= 0) throw new FootageError(`${o.write} already has ${clips.length} clips, the most a video takes; remove some first`);
+    const add = moments.slice(0, room);
+    if (add.length < moments.length) notes.push(`only ${add.length} of ${moments.length} moment(s) added: a video takes ${LIMITS.clips} clips`);
+    for (const m of add) clips.push({ src: m.src, start: m.start, duration: Math.round((m.end - m.start) * 10) / 10, sound: true });
+    raw.clips = clips;
+    writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+    notes.push(`added ${add.length} moment(s) as clips with their sound to ${path.basename(file)}; add "speech": true to a clip for subtitles of what is said`);
+  }
+  return { moments, notes };
+}

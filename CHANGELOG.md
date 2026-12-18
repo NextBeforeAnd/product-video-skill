@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.0
+
+Cuts that read as a second camera, vertical crops that follow the speaker, and the moments the room liked.
+
+- Punch-in: a clip whose pauses are cut plays every other part 8% closer, toward its `"framing"`
+  point or a little above the middle, so the cuts read as a camera switch. `"punchIn": false` keeps
+  every part as shot.
+- `opm setup face` (optional, 1.3 MB, MIT): clips with their sound cropped to another shape follow
+  the face of whoever speaks, found on this computer; the person on screen keeps the frame, crowds
+  count as no face. Without it, crops follow the product or what moves, as before.
+- `opm reactions <video>...`: applause, cheering and laughter found by sound alone (no model, no
+  key), the strongest moments with the `--lead` seconds before them; `--product` adds them as clips
+  with their sound. `opm quotes` favours passages the audience answered.
+
 ## 1.6.0
 
 Your own music library, a voiceover on recaps, and clips trimmed in the browser.

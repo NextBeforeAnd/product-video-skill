@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { askJson, footageEngine, FootageError } from "./footage.ts";
 import { LIMITS, type Language } from "./schema.ts";
+import { reactionsIn, type Reaction } from "./reactions.ts";
 import { transcribe, type Speech } from "./speech.ts";
 
 /**
@@ -19,6 +20,8 @@ export interface Quote {
   end: number;
   text: string;
   lines: Speech[];
+  /** The audience answered it: applause, cheering or laughter starts within 2.5 s of the end. */
+  reaction?: boolean;
 }
 
 const END = /[.!?。！？…]["'”’)）]?$/u;
@@ -68,6 +71,7 @@ export function scoreQuote(q: Quote, all: Speech[], terms: string[] = []): numbe
   s += 0.4 * Math.min(1, spoken / len);
   const text = q.text.toLowerCase();
   s += Math.min(1.5, 0.5 * terms.filter((t) => text.includes(t)).length);
+  if (q.reaction) s += 1;
   return s;
 }
 
@@ -81,6 +85,11 @@ export function pickLocal(cands: Quote[], all: Speech[][], n: number, terms: str
     out.push(q);
   }
   return out.sort((a, b) => a.file - b.file || a.start - b.start);
+}
+
+/** Mark the passages that a crowd reaction follows (within 2.5 s of the last word). */
+export function markReactions(cands: Quote[], reactions: Reaction[][]): void {
+  for (const q of cands) if ((reactions[q.file] ?? []).some((r) => r.start >= q.end - 0.5 && r.start <= q.end + 2.5)) q.reaction = true;
 }
 
 const PICK_SCHEMA = {
@@ -136,6 +145,11 @@ export async function pickQuotes(files: string[], o: QuotesOptions): Promise<Quo
   const all = heard.results;
   const cands = all.flatMap((lines, i) => quoteCandidates(lines, i));
   const notes: string[] = [];
+  // What the room answered with applause, cheering or laughter (by sound, no model).
+  const heardReactions = abs.map((f) => reactionsIn(f));
+  markReactions(cands, heardReactions);
+  const answered = cands.filter((q) => q.reaction).length;
+  if (answered) notes.push(`${heardReactions.flat().length} crowd reaction(s) heard; passages the audience answered count for more`);
   const terms = themeTerms(o.theme);
   if (!cands.length) throw new FootageError("no passage of whole sentences, 4 to 15 seconds long, was heard; is there speech in the footage, in this language (--lang)?");
   let picked: Quote[] | undefined;
@@ -147,10 +161,11 @@ export async function pickQuotes(files: string[], o: QuotesOptions): Promise<Quo
         [
           "You pick quotes for a short social media video from what people said on camera (a talk, an interview, a live stream).",
           `The video's theme, from the user: ${o.theme}`,
+          "Passages marked as answered by the audience landed with the room: prefer them when they fit the theme.",
           `Pick the ${count} passages that say most about the theme, each a complete thought that makes sense on its own, worth hearing; no small talk, greetings or filler. Passages must not overlap in time.`,
           'Answer with JSON only: {"picks": [ids, best first]}.',
         ].join("\n"),
-        list.map((q, i) => `${i}. [${q.start.toFixed(1)}-${q.end.toFixed(1)} s] ${q.text}`).join("\n"),
+        list.map((q, i) => `${i}. [${q.start.toFixed(1)}-${q.end.toFixed(1)} s] ${q.text}${q.reaction ? " (the audience applauded, cheered or laughed right after)" : ""}`).join("\n"),
         [],
         PICK_SCHEMA,
         engine,
