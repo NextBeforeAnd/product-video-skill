@@ -228,6 +228,8 @@ Bring your own music file (`.mp3`, `.m4a`, `.aac`, `.wav` or `.ogg`) that you ha
 
 With `"beatSync": true` the tempo and beats of the music are detected with FFmpeg, and each scene cut moves to the nearest beat (at most 0.45 s away) when both scenes stay within their length limits; the total length does not change. `generate` reports the tempo and how many cuts landed on a beat. Music without a steady pulse is left as planned, with a note. The detection works best on music with clear drums or note attacks.
 
+**A music library.** Point `"music"` at a folder of your own tracks (`"music": "music/"`, or in a [brand kit](#brand-kit) so every product shares it) and each video takes the track that fits its mood: the soundtrack mood if set, else its style's (`upbeat`, `calm`, `bold`, `elegant`), or `"music": {"src": "music/", "mood": "calm"}`. A track's mood comes from `tracks.csv` in the folder (`file,mood` a line), else from words in its name (`calm-piano.mp3`, `epic-drive.mp3`, `欢快.mp3`), else from its tempo. Tracks long enough for the video come first, and products of the same mood take different tracks, so a batch does not all sound the same. Cuts follow the picked track's beat (`"beatSync": false` to turn that off), and the build notes name the track and why. Use only music you have the right to use.
+
 ### Voiceover
 
 `"voiceover": true` (or `--voiceover on`) adds a narration in the video's language, read from the product's own copy: the name and tagline in the opener, the close-up captions, the first three specs, each selling point, and the call to action. Nothing is added, and web and e-mail addresses are not read out. Each sentence is spoken separately and placed in its scene, so:
@@ -361,6 +363,7 @@ opm quotes talk.mp4 --theme "Our new robot arm at the automation expo" --count 3
 - **`opm quotes <video>...`** finds the best things said in long footage: a talk, a panel, an interview at the booth, a live stream. The video is written down on this computer (needs `opm setup speech`), cut into passages of whole sentences 4 to 15 s long, and a model picks the ones that say most about `--theme` (`--local`: by length, whole sentences and the theme's words). It prints them; `--product product.json` adds them as clips, each with its sound on and its `"transcript"`, so they get subtitles and translate with the rest. Listen to them before posting.
 - **Pauses cut.** A clip that plays its own sound and has a `"transcript"` plays only what is said: pauses longer than 0.6 s, and lines of nothing but "um", "嗯" or "那个", are cut down to a breath, with a short fade so the cuts do not click. The subtitles move with it, and the notes say how many seconds went. `"tighten": false` on a clip keeps its pauses.
 - **A teaser next to the full video.** With 3 or more clips, `opm recap` also writes a 15 s version called `teaser` with the three strongest shots (`"versions"` and `"keepClips"` in product.json); `opm make` builds both. `--no-teaser` leaves it out. Any short `"duration"` now leaves out the last clips before it leaves out the footage.
+- **A voiceover.** `opm recap --voiceover on` adds narration read by a voice on this computer. With a model, it drafts one line for the opener, one per clip sized to the clip's length, and one for the closer, from the theme and what the shots show (printed with the other drafts to check); without one, the title, the line under it and the captions are read. Clips that play their own sound are never talked over, and the music goes down under the voice.
 
 ### Is the model set up? opm models
 
@@ -802,6 +805,8 @@ node dist/cli.js studio examples/tidewren-bottle/product.json --format portrait
 ```
 
 opens `http://127.0.0.1:4180/` with `product.json` on the left (text, selling points, specs, photos, scene order, and every other field as JSON) and the video on the right, in the HyperFrames player. Changes are checked and previewed as you type, from memory; **Save** writes `product.json` (the first save of a session keeps the old one as `product.json.studio-backup`), and **Render MP4** runs `make` for the chosen format into `opm-out/`. **Replace** copies the photo you pick into the product's `assets/` folder. The page is served on this computer only and answers only to its own address; editing needs the token in the page, so other web sites can't change your files. Close it with Ctrl+C.
+
+**Footage clips** on the left plays each clip: **Start here** and **End here** set where it starts and ends from the player, or type the seconds; tick **Sound** to hear it, move clips up and down, and untick **Use** to leave one out (it stays at the bottom of the panel until you save, so you can tick it back).
 
 ## Editing a generated project
 

@@ -6,7 +6,8 @@ import path from "node:path";
 import { isTemplateRef, resolveTemplateRef } from "./templates.ts";
 import { SHOT_IDS, type ShotId } from "./shots.ts";
 import { contrast } from "./color.ts";
-import { MOODS, type Mood } from "./soundtrack.ts";
+import { MOODS, seedOf, STYLE_MOOD, type Mood } from "./soundtrack.ts";
+import { listTracks, pickTrack } from "./library.ts";
 import { STYLES, STYLE_IDS, type StyleId } from "./styles.ts";
 
 /** Limits that keep every text field inside its layout box at the minimum font size. */
@@ -100,6 +101,8 @@ export interface Music extends ResolvedImage {
   start: number;
   fadeIn: number;
   fadeOut: number;
+  /** Picked from a music library folder: the folder and why this track. */
+  library?: { dir: string; why: string; tracks: number };
 }
 
 /** Music made on the spot (see soundtrack.ts), used when the product has no music file. */
@@ -836,7 +839,21 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     const k = raw.keepClips;
     if (!Array.isArray(k) || !k.length || k.some((x) => !Number.isInteger(x) || (x as number) < 1 || (x as number) > n) || new Set(k).size !== k.length) {
       ctx.err("keepClips", `must list clip numbers from 1 to ${n}, each once, like [1, 3]`);
-    } else raw = { ...raw, clips: (k as number[]).map((x) => (raw.clips as unknown[])[x - 1]) };
+    } else {
+      const keep = k as number[];
+      raw = { ...raw, clips: keep.map((x) => (raw.clips as unknown[])[x - 1]) };
+      // the voiceover's lines for clips follow their clips to their new numbers
+      const vo = raw.voiceover;
+      if (isObject(vo) && isObject(vo.script)) {
+        const script: Record<string, unknown> = {};
+        for (const [key, val] of Object.entries(vo.script)) {
+          const m = key.match(/^clip-(\d+)$/);
+          if (!m) script[key] = val;
+          else if (keep.includes(Number(m[1]))) script[`clip-${keep.indexOf(Number(m[1])) + 1}`] = val;
+        }
+        raw = { ...raw, voiceover: { ...vo, script } };
+      }
+    }
   }
   const theme = parseTheme(ctx, raw.theme);
 
@@ -1103,7 +1120,25 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
     if (!isObject(m)) {
       ctx.err("music", "must be a file path or an object {\"src\": \"assets/music.mp3\", \"volume\": 0.8}");
     } else {
-      const file = resolveFile(ctx, m.src, "music.src", AUDIO_EXTENSIONS, "audio");
+      // A folder is a music library: the track that fits the video's mood is picked from it.
+      const dirAbs = typeof m.src === "string" && m.src.trim() ? path.resolve(ctx.baseDir, m.src.trim()) : undefined;
+      const isDir = !!dirAbs && existsSync(dirAbs) && statSync(dirAbs).isDirectory();
+      let library: Music["library"];
+      let file: ResolvedImage | undefined;
+      if (isDir) {
+        const want = typeof m.mood === "string" && (MOODS as readonly string[]).includes(m.mood) ? (m.mood as Mood)
+          : isObject(raw.soundtrack) && typeof raw.soundtrack.mood === "string" && (MOODS as readonly string[]).includes(raw.soundtrack.mood) ? (raw.soundtrack.mood as Mood)
+          : typeof raw.soundtrack === "string" && (MOODS as readonly string[]).includes(raw.soundtrack) ? (raw.soundtrack as Mood)
+          : STYLE_MOOD[style] ?? "upbeat";
+        if (m.mood !== undefined && m.mood !== null && !(MOODS as readonly unknown[]).includes(m.mood)) ctx.err("music.mood", `must be one of ${MOODS.join(", ")}, got ${JSON.stringify(m.mood)}`);
+        const tracks = listTracks(dirAbs!);
+        const pick = pickTrack(tracks, want, seedOf(`${isObject(raw.brand) ? raw.brand.name ?? "" : ""}|${raw.name ?? ""}`), typeof raw.duration === "number" ? raw.duration : 30);
+        if (!pick) ctx.err("music.src", `no music in "${m.src}": put .mp3, .m4a, .wav or .ogg tracks (at least 5 s) in the folder`);
+        else {
+          file = { input: path.relative(ctx.baseDir, pick.track.file).split(path.sep).join("/"), absPath: pick.track.file };
+          library = { dir: String(m.src), why: pick.why, tracks: tracks.length };
+        }
+      } else file = resolveFile(ctx, m.src, "music.src", AUDIO_EXTENSIONS, "audio");
       if (m.src === undefined || m.src === null || m.src === "") ctx.err("music.src", "is required");
       const num = (key: string, def: number, lo: number, hi: number): number => {
         const v = m[key];
@@ -1115,18 +1150,19 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
         return v;
       };
       for (const key of Object.keys(m)) {
-        if (!["src", "volume", "start", "fadeIn", "fadeOut", "beatSync"].includes(key)) ctx.warn(`music.${key}`, "unknown field, ignored");
+        if (!["src", "volume", "start", "fadeIn", "fadeOut", "beatSync", "mood"].includes(key)) ctx.warn(`music.${key}`, "unknown field, ignored");
       }
       const volume = num("volume", 0.8, 0, 2);
       const start = num("start", 0, 0, 3600);
       const fadeIn = num("fadeIn", 1, 0, 10);
       const fadeOut = num("fadeOut", 2, 0, 10);
-      let beatSync = false;
+      // a library track: its beat is not known in advance, so cuts follow it unless asked not to
+      let beatSync = isDir;
       if (m.beatSync !== undefined && m.beatSync !== null) {
         if (typeof m.beatSync !== "boolean") ctx.err("music.beatSync", `must be true or false, got ${JSON.stringify(m.beatSync)}`);
         else beatSync = m.beatSync;
       }
-      if (file) music = { ...file, beatSync, volume, start, fadeIn, fadeOut };
+      if (file) music = { ...file, beatSync, volume, start, fadeIn, fadeOut, ...(library ? { library } : {}) };
     }
   }
 

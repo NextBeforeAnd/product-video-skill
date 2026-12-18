@@ -352,11 +352,11 @@
       "description": "Target length in seconds, e.g. 15, 30 or 60. Shots are dropped (short) or one spotlight scene per feature is added (long), then every scene is stretched or shortened to match. Omit for the default length of each shot."
     },
     "music": {
-      "description": "Background music you supply (local file). Fades in and out, and is looped with ffmpeg if shorter than the video.",
+      "description": "Background music you supply: a local file, or a folder of tracks (a music library) to pick one from by the video's mood. Fades in and out, and is looped with ffmpeg if shorter than the video.",
       "oneOf": [
         {
           "type": "string",
-          "description": "Path to .mp3, .m4a, .aac, .wav or .ogg"
+          "description": "Path to .mp3, .m4a, .aac, .wav or .ogg, or to a folder of them (a music library)"
         },
         {
           "type": "object",
@@ -367,7 +367,7 @@
           "properties": {
             "src": {
               "type": "string",
-              "description": "Path to .mp3, .m4a, .aac, .wav or .ogg"
+              "description": "Path to .mp3, .m4a, .aac, .wav or .ogg, or to a folder of them (a music library)"
             },
             "volume": {
               "type": "number",
@@ -396,7 +396,11 @@
             "beatSync": {
               "type": "boolean",
               "default": false,
-              "description": "Move scene cuts onto the beat of the music."
+              "description": "Move scene cuts onto the beat of the music (default on for a track picked from a folder)."
+            },
+            "mood": {
+              "enum": ["upbeat", "calm", "bold", "elegant"],
+              "description": "With a folder: the mood of the track to pick (default: the soundtrack's mood, else the style's)."
             }
           }
         }
@@ -1148,11 +1152,11 @@
             "description": "Only offers you actually make."
           },
           "music": {
-            "description": "Background music you supply (local file). Fades in and out, and is looped with ffmpeg if shorter than the video.",
+            "description": "Background music you supply: a local file, or a folder of tracks (a music library) to pick one from by the video's mood. Fades in and out, and is looped with ffmpeg if shorter than the video.",
             "oneOf": [
               {
                 "type": "string",
-                "description": "Path to .mp3, .m4a, .aac, .wav or .ogg"
+                "description": "Path to .mp3, .m4a, .aac, .wav or .ogg, or to a folder of them (a music library)"
               },
               {
                 "type": "object",
@@ -1163,7 +1167,7 @@
                 "properties": {
                   "src": {
                     "type": "string",
-                    "description": "Path to .mp3, .m4a, .aac, .wav or .ogg"
+                    "description": "Path to .mp3, .m4a, .aac, .wav or .ogg, or to a folder of them (a music library)"
                   },
                   "volume": {
                     "type": "number",
@@ -1192,7 +1196,11 @@
                   "beatSync": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Move scene cuts onto the beat of the music."
+                    "description": "Move scene cuts onto the beat of the music (default on for a track picked from a folder)."
+                  },
+                  "mood": {
+                    "enum": ["upbeat", "calm", "bold", "elegant"],
+                    "description": "With a folder: the mood of the track to pick (default: the soundtrack's mood, else the style's)."
                   }
                 }
               }

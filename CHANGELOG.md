@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0
+
+Your own music library, a voiceover on recaps, and clips trimmed in the browser.
+
+- Music library: `"music": "music/"` (a folder) picks the track for each video by mood (the
+  soundtrack's or the style's, or `"mood"`), from `tracks.csv`, the file name or the tempo; long
+  enough tracks first, a different one per product; cuts follow its beat.
+- `opm recap --voiceover on`: narration read on this computer. With a model, a line for the opener,
+  each clip (sized to its length) and the closer, from the theme and what the shots show; without
+  one, the title, tagline and captions. Clips with their own sound are not talked over (also in
+  product videos), and a version's `keepClips` keeps each clip's line with it.
+- `opm studio`: a footage panel to play each clip, set its start and end from the player, turn its
+  sound on, reorder clips and leave some out.
+
 ## 1.5.0
 
 The best things said in long footage, without the pauses, and a teaser next to every recap.
