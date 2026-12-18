@@ -146,6 +146,16 @@ export const CUTOUT_MODELS: Record<string, CutoutModel> = {
 
 export const DEFAULT_CUTOUT_MODEL = "isnet";
 
+/** Face detector for `opm setup face`: vertical crops of someone speaking follow the face. Runs on the cut-out runtime. */
+export const FACE_MODEL = {
+  id: "ultraface",
+  file: "ultraface-rfb-320.onnx",
+  url: "https://raw.githubusercontent.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/master/models/onnx/version-RFB-320.onnx",
+  bytes: "1.3 MB",
+  license: "MIT (Ultra-Light-Fast-Generic-Face-Detector-1MB)",
+  note: "UltraFace RFB-320: finds faces so vertical crops follow whoever speaks",
+};
+
 const ASR = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
 
 export interface SpeechModel {
@@ -239,6 +249,12 @@ export function cutoutModelFile(id: string): string | undefined {
   const m = CUTOUT_MODELS[id];
   if (!m) return undefined;
   const f = path.join(modelsDir(), "cutout", m.file);
+  return existsSync(f) ? f : undefined;
+}
+
+/** The face model's file, when it and the runtime that runs it are both installed. */
+export function faceModelFile(): string | undefined {
+  const f = path.join(modelsDir(), "face", FACE_MODEL.file);
   return existsSync(f) ? f : undefined;
 }
 
@@ -376,6 +392,23 @@ export async function installCutoutModel(id: string, log: (s: string) => void, f
   return dest;
 }
 
+export async function installFaceModel(log: (s: string) => void, from?: string): Promise<string> {
+  const have = faceModelFile();
+  if (have) {
+    log(`✓ face model already installed (${have})`);
+    return have;
+  }
+  const dest = path.join(modelsDir(), "face", FACE_MODEL.file);
+  mkdirSync(path.dirname(dest), { recursive: true });
+  if (from) cpSync(from, dest);
+  else {
+    log(`downloading ${FACE_MODEL.id} (${FACE_MODEL.bytes}) from ${FACE_MODEL.url}`);
+    await download(FACE_MODEL.url, dest, log);
+  }
+  log(`✓ face model installed in ${dest}`);
+  return dest;
+}
+
 /** What is installed, for `opm setup --list` and `opm doctor`. */
 export function addonStatus(): string[] {
   const lines: string[] = [];
@@ -392,5 +425,6 @@ export function addonStatus(): string[] {
   for (const [id, m] of Object.entries(CUTOUT_MODELS)) {
     lines.push(`${cutoutModelFile(id) ? "✓" : "–"} cutout ${id.padEnd(8)} ${m.bytes.padStart(7)}  ${m.note}`);
   }
+  lines.push(`${faceModelFile() ? "✓" : "–"} face   ${FACE_MODEL.id.padEnd(8)} ${FACE_MODEL.bytes.padStart(7)}  ${FACE_MODEL.note}`);
   return lines;
 }

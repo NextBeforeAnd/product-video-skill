@@ -354,6 +354,17 @@ Direct file links and Google Drive or Dropbox share links ("anyone with the link
 - **Name bars.** A `people.csv` in the footage folder (`file,name,title` a line, the title optional) gives `opm recap` who speaks in which file; the clip gets `"speaker": {"name": ..., "title": ...}` and the video shows a name bar. Write `"speaker"` by hand on any clip too. Names come only from you: nothing guesses who is on screen. Titles are translated with the rest; names are not.
 - **Logo in the corner.** The brand logo sits small in the top-right corner of every footage scene; without a logo, the brand name does. `"brand": {"watermark": "bottom-left"}` (or `top-left`, `bottom-right`) moves it; `false` turns it off. In 9:16 it stays at the top of the platforms' safe area, on its side, because their buttons cover the corners.
 
+### Speakers framed, cuts that read, and the moments the room liked
+
+```bash
+opm setup face                                    # once, optional: a 1.3 MB face model (MIT) on the cut-out runtime
+opm reactions keynote.mp4 --count 3 --product product.json
+```
+
+- **Cuts that read as a second camera.** When pauses are cut out of what someone says, every other part is 8% closer, so each cut looks like a switch to another camera rather than a jump. It zooms toward the clip's `"framing"` point when it is one, otherwise a little above the middle where a face usually is. `"punchIn": false` on a clip keeps every part as shot.
+- **Vertical crops follow the face.** With `opm setup face` installed, a clip with its sound cropped to another shape (16:9 footage in a 9:16 video) follows the face of whoever speaks, on this computer; the person on screen keeps the frame while someone else passes, and a crowd counts as no face. Without the add-on, or when there is no clear face, crops follow the product or what moves, as before. `"framing": "center"` turns it off.
+- **Applause, cheering and laughter as highlights.** `opm reactions <video>...` listens for crowd reactions (loud, noisy and steady, unlike speech) with no model and no key, and prints the strongest moments, each with the `--lead` seconds before it (default 6: the line that got the reaction). `--product product.json` adds them as clips with their sound. `opm quotes` also favours passages the audience answered. Listen to them before posting: a loud machine or music can sound like a crowd.
+
 ### The best quotes, no pauses, and a teaser
 
 ```bash
