@@ -401,6 +401,21 @@ opm fetch links.txt --out footage/      # 每行一个链接
 - **人名条。** 在素材文件夹里放一个 `people.csv`（每行 `文件名,姓名,职务`，职务可不写），`opm recap` 就知道哪个文件里是谁在说话，片段会写上 `"speaker": {"name": ..., "title": ...}`，视频里显示人名条。也可以在任意片段上手写 `"speaker"`。姓名只来自你提供的资料，不会自动猜画面里是谁。职务会随其他文字一起翻译，姓名不翻译。
 - **Logo 角标。** 品牌 logo 会以小尺寸常驻在每段素材画面的右上角；没有 logo 时显示品牌名。`"brand": {"watermark": "bottom-left"}`（或 `top-left`、`bottom-right`）可以换位置，写 `false` 关闭。竖版 9:16 里 logo 始终放在平台安全区的顶部（左或右），因为四角会被平台按钮挡住。
 
+### 短视频直接能发：开头抓人、各自的文案、干净的人声、谁在说话
+
+```bash
+opm quotes keynote.mp4 --theme "我们的新款机械臂" --count 4 --product product.json --shorts
+opm make product.json --format 9:16 --versions shorts --pack tiktok,reels,shorts
+opm setup speakers                                # 只需一次，可选（35 MB）：识别谁在什么时候说话
+```
+
+- **前几秒先抓人。** `--shorts` 出的每条短视频，会先放这段里最有力的一句（观众有反应的那句，或者带主题词的那句，最长 4.5 秒），再接片头；`opm reactions` 出的短视频先放掌声。也可以自己在版本里写 `"hook"`，作为单独的一个片段：最先播放，后面不再重复。
+- **每条短视频有自己的文案。** 每条短视频有自己的标题、简介和话题标签（版本里的 `"post"`、`"tagline"`、`"hashtags"`），由模型只根据这段话起草，不会加进没说过的内容；没有模型时用最有力的那句。post.txt 和 `opm pack` 会用这些，而不是产品的卖点列表。可以随意修改或删掉。
+- **人声更干净。** 有人讲话的片段（有 transcript 或开了原声字幕）会先去掉低频轰鸣和持续的背景噪声（在一段嘈杂的测试素材上约降 10 dB），再做响度匹配。在片段上写 `"denoise": false` 就保留原声。
+- **每条短视频按平台打包。** `--versions shorts` 会渲染所有短视频；`--pack` 把每条按平台放进各自的文件夹，配上它自己的文案。在默认输出目录里，主视频以外的版本现在各有一个文件夹（用 `--out` 时命名和以前一样）。
+- **谁在说话。** 装了 `opm setup speakers`（pyannote 分段模型，MIT；3D-Speaker 声纹模型，Apache-2.0，都在本机运行）后，在片段上写 `"speakers": [{"name": ...}, ...]`，或在 people.csv 里给同一个文件写多行，按第一次开口的顺序对应每个人：人名条随说话人切换；如果也装了 `opm setup face`，竖屏裁剪会跟着正在说话（嘴在动）的那张脸。名字只来自你提供的信息。没装插件或没写名单，一切照旧。
+- 一个产品现在最多可以有 12 个版本（放得下 8 条短视频加一个预告版）。
+
 ### 一个长视频出几条短视频、字幕跟着说话节奏亮、说话时插入产品画面
 
 ```bash
@@ -631,7 +646,7 @@ node dist/cli.js cover <工程目录> [-o FILE.png] [--at 秒数]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
 node dist/cli.js doctor [--fix]
-node dist/cli.js setup [list] | ffmpeg [--from 文件夹] | chrome | voice [模型...] | cutout [--model 名字] [--from 文件]
+node dist/cli.js setup [list] | ffmpeg [--from 文件夹] | chrome | voice [模型...] | cutout [--model 名字] [--from 文件] | speech [模型] | face [--from 文件] | speakers
 node dist/cli.js voice list [--lang 语言] | test "文字" [--lang 语言] [--voice 名字] [--engine 引擎] [-o 文件.wav]
 node dist/cli.js cutout <照片>... [--out 目录] [--model 名字]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
@@ -1057,6 +1072,6 @@ CI 渲染出的 MP4 作为工作流附件保留 90 天。
 - [fflate](https://github.com/101arrowz/fflate)（MIT）在 `import` 时解压 `.xlsx` 文件，解压模板 `.zip`，并生成分发包的 `.zip`。
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，作者 Kazuhiko Arase（MIT），用于生成二维码。QR Code 是 DENSO WAVE INCORPORATED 的注册商标。
 - [Playfair Display](https://github.com/clauseggers/Playfair)，作者 Claus Eggers Sørensen（SIL Open Font License 1.1），只作为示例品牌字体放在 `examples/tidewren-bottle-plus/fonts/`。
-- 可选插件只在执行 `opm setup` 时下载到 `~/.opm`，不包含在安装包里：[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8（Apache-2.0；其构建包含 [espeak-ng](https://github.com/espeak-ng/espeak-ng)，GPL-3.0），配合 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)（Apache-2.0）和 [Piper](https://github.com/rhasspy/piper) 语音（每个语音的许可见其 `MODEL_CARD`）；[ONNX Runtime](https://github.com/microsoft/onnxruntime)（MIT），配合 rembg 导出的 IS-Net（Apache-2.0）、BiRefNet（MIT）或 U-2-Net（Apache-2.0）模型。
+- 可选插件只在执行 `opm setup` 时下载到 `~/.opm`，不包含在安装包里：[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8（Apache-2.0；其构建包含 [espeak-ng](https://github.com/espeak-ng/espeak-ng)，GPL-3.0），配合 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)（Apache-2.0）和 [Piper](https://github.com/rhasspy/piper) 语音（每个语音的许可见其 `MODEL_CARD`）；[ONNX Runtime](https://github.com/microsoft/onnxruntime)（MIT），配合 rembg 导出的 IS-Net（Apache-2.0）、BiRefNet（MIT）或 U-2-Net（Apache-2.0）模型；UltraFace 人脸模型（MIT）；sherpa-onnx 发布页上的 pyannote 分段模型（MIT）和 3D-Speaker CAM++ 声纹模型（Apache-2.0）。
 - [jsQR](https://github.com/cozmo/jsQR)（Apache-2.0）只在测试里用于解码二维码，不包含在安装包中。
 - [Puppeteer](https://github.com/puppeteer/puppeteer)（Apache-2.0）在 `check` 时用 Chrome 测量文字。

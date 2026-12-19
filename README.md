@@ -400,6 +400,21 @@ Direct file links and Google Drive or Dropbox share links ("anyone with the link
 - **Name bars.** A `people.csv` in the footage folder (`file,name,title` a line, the title optional) gives `opm recap` who speaks in which file; the clip gets `"speaker": {"name": ..., "title": ...}` and the video shows a name bar. Write `"speaker"` by hand on any clip too. Names come only from you: nothing guesses who is on screen. Titles are translated with the rest; names are not.
 - **Logo in the corner.** The brand logo sits small in the top-right corner of every footage scene; without a logo, the brand name does. `"brand": {"watermark": "bottom-left"}` (or `top-left`, `bottom-right`) moves it; `false` turns it off. In 9:16 it stays at the top of the platforms' safe area, on its side, because their buttons cover the corners.
 
+### Shorts ready to post: a hook, their own words, clean sound, and who is talking
+
+```bash
+opm quotes keynote.mp4 --theme "Our new robot arm" --count 4 --product product.json --shorts
+opm make product.json --format 9:16 --versions shorts --pack tiktok,reels,shorts
+opm setup speakers                                # once, optional (35 MB): who talks when
+```
+
+- **A hook in the first seconds.** Each short from `--shorts` opens on its strongest line (the one the audience answered, or the one with the theme's words), up to 4.5 s, before the opener; a short from `opm reactions` opens on the applause. Write `"hook"` in a version yourself as a clip of its own: it plays first and not again.
+- **Each short has its own words.** A short gets its own title, description and hashtags (`"post"`, `"tagline"`, `"hashtags"` in its version), drafted by the model from the quote alone, so nothing is added that was not said; without a model, from its strongest line. post.txt and `opm pack` use them instead of the product's feature list. Edit or delete them freely.
+- **Cleaner voices.** Clips of someone talking (with a transcript or speech subtitles) get rumble and steady background noise taken down, about 10 dB on a noisy test, before the loudness match. `"denoise": false` on a clip keeps the sound as recorded.
+- **Every short packed per platform.** `--versions shorts` renders all the shorts; `--pack` puts each into a folder per platform with its own caption. In the default output folder a version other than the main video now gets its own folder (with `--out` it is named as before).
+- **Who is talking.** With `opm setup speakers` (pyannote segmentation, MIT, and a 3D-Speaker embedding model, Apache-2.0, on this computer), `"speakers": [{"name": ...}, ...]` on a clip, or several rows for one file in people.csv, names the people in the order they first speak: the name bar changes with the speaker, and with `opm setup face` a vertical crop follows the face whose mouth moves while each one talks. Names come only from you. Without the add-on or the list, nothing changes.
+- A product can now have up to 12 versions (8 shorts and a teaser fit).
+
 ### One talk, several shorts; captions on the beat of the voice; the product while they talk
 
 ```bash
@@ -630,7 +645,7 @@ node dist/cli.js cover <project-dir> [-o FILE.png] [--at SECONDS]
 node dist/cli.js shots [product.json]
 node dist/cli.js init [product.json]
 node dist/cli.js doctor [--fix]
-node dist/cli.js setup [list] | ffmpeg [--from FOLDER] | chrome | voice [MODEL...] | cutout [--model NAME] [--from FILE]
+node dist/cli.js setup [list] | ffmpeg [--from FOLDER] | chrome | voice [MODEL...] | cutout [--model NAME] [--from FILE] | speech [MODEL] | face [--from FILE] | speakers
 node dist/cli.js voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
 node dist/cli.js cutout <photo>... [--out DIR] [--model NAME]
 node dist/cli.js view [folder] [--port 4173] [--no-serve]
@@ -1056,6 +1071,6 @@ Source code and example assets: [Apache License 2.0](LICENSE). Third-party softw
 - [fflate](https://github.com/101arrowz/fflate) (MIT) unzips `.xlsx` files for `import` and template `.zip` files, and writes the distribution pack's `.zip` files.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT) makes the QR codes. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 - [Playfair Display](https://github.com/clauseggers/Playfair) by Claus Eggers Sørensen (SIL Open Font License 1.1), only in `examples/tidewren-bottle-plus/fonts/` as an example brand font.
-- Optional add-ons, downloaded only by `opm setup` into `~/.opm`, not part of the package: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8 (Apache-2.0; its builds include [espeak-ng](https://github.com/espeak-ng/espeak-ng), GPL-3.0) with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache-2.0) and [Piper](https://github.com/rhasspy/piper) voices (each voice's license is in its `MODEL_CARD`); [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) with the IS-Net (Apache-2.0), BiRefNet (MIT) or U-2-Net (Apache-2.0) model as exported by rembg.
+- Optional add-ons, downloaded only by `opm setup` into `~/.opm`, not part of the package: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8 (Apache-2.0; its builds include [espeak-ng](https://github.com/espeak-ng/espeak-ng), GPL-3.0) with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache-2.0) and [Piper](https://github.com/rhasspy/piper) voices (each voice's license is in its `MODEL_CARD`); [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) with the IS-Net (Apache-2.0), BiRefNet (MIT) or U-2-Net (Apache-2.0) model as exported by rembg; the UltraFace face model (MIT); the pyannote segmentation (MIT) and 3D-Speaker CAM++ (Apache-2.0) speaker models from the sherpa-onnx releases.
 - [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0) decodes QR codes in the tests only; it is not part of the installed package.
 - [Puppeteer](https://github.com/puppeteer/puppeteer) (Apache-2.0) measures text in Chrome for `check`.
