@@ -36,14 +36,14 @@ const model =
     : { whisper: { encoder: d(`${p}-encoder.int8.onnx`), decoder: d(`${p}-decoder.int8.onnx`), language: job.language, task: "transcribe" }, tokens: d(`${p}-tokens.txt`) };
 const rec = new sherpa.OfflineRecognizer({ featConfig: { sampleRate: RATE, featureDim: 80 }, modelConfig: { ...model, numThreads: job.threads, provider: "cpu", debug: 0 } });
 
-const out: { start: number; end: number; text: string }[][] = [];
+const out: { start: number; end: number; text: string; tokens?: string[]; ts?: number[] }[][] = [];
 for (const file of job.wavs) {
   const vad = new sherpa.Vad(
     { sileroVad: { model: job.vad, threshold: 0.5, minSpeechDuration: 0.25, minSilenceDuration: 0.4, maxSpeechDuration: 12, windowSize: 512 }, sampleRate: RATE, numThreads: 1, debug: false },
     120,
   );
   const wave = sherpa.readWave(file);
-  const segs: { start: number; end: number; text: string }[] = [];
+  const segs: { start: number; end: number; text: string; tokens?: string[]; ts?: number[] }[] = [];
   const drain = () => {
     while (!vad.isEmpty()) {
       const seg = vad.front();
@@ -51,8 +51,12 @@ for (const file of job.wavs) {
       const s = rec.createStream();
       s.acceptWaveform({ sampleRate: RATE, samples: seg.samples });
       rec.decode(s);
-      const text = String(rec.getResult(s).text ?? "").trim();
-      if (text) segs.push({ start: +(seg.start / RATE).toFixed(3), end: +((seg.start + seg.samples.length) / RATE).toFixed(3), text });
+      const res = rec.getResult(s);
+      const text = String(res.text ?? "").trim();
+      const start = +(seg.start / RATE).toFixed(3);
+      // When the model times its tokens (SenseVoice does), keep them: captions light up each word as it is said.
+      const timed = Array.isArray(res.tokens) && Array.isArray(res.timestamps) && res.tokens.length === res.timestamps.length && res.tokens.length > 0;
+      if (text) segs.push({ start, end: +((seg.start + seg.samples.length) / RATE).toFixed(3), text, ...(timed ? { tokens: res.tokens.map(String), ts: res.timestamps.map((t: number) => +(start + t).toFixed(3)) } : {}) });
     }
   };
   for (let i = 0; i + 512 <= wave.samples.length; i += 512) {

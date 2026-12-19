@@ -491,7 +491,7 @@
                 "items": {
                   "type": "object",
                   "required": ["start", "end", "text"],
-                  "properties": { "start": { "type": "number", "minimum": 0 }, "end": { "type": "number" }, "text": { "type": "string", "maxLength": 200 } },
+                  "properties": { "start": { "type": "number", "minimum": 0 }, "end": { "type": "number" }, "text": { "type": "string", "maxLength": 200 }, "at": { "type": "array", "items": { "type": "number" }, "description": "When each word starts, in seconds in the file (opm quotes writes it when the recognizer times words): captions light each word as it is said." } },
                   "additionalProperties": false
                 }
               },
@@ -499,6 +499,11 @@
                 "type": "boolean",
                 "default": true,
                 "description": "A clip that plays its sound and has a transcript: pauses longer than 0.6 s between what is said are cut down to a breath. false keeps them."
+              },
+              "cutaways": {
+                "type": "boolean",
+                "default": true,
+                "description": "A clip of someone talking (sound and a transcript or speech), 8 s or longer: product photos (gallery, details, hero) are shown for 2.2 s now and then while the speaker goes on. false stays on the speaker."
               },
               "punchIn": {
                 "type": "boolean",

@@ -211,7 +211,7 @@ export interface Clip extends ResolvedImage {
   /** Subtitles of what is said in the clip, read from its sound on this machine (speech.ts), in this language. */
   speech?: Language;
   /** What is said, written down (opm speech --write): seconds in the source file and the line. Translated with the product. */
-  transcript?: { start: number; end: number; text: string }[];
+  transcript?: { start: number; end: number; text: string; at?: number[] }[];
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
   /** Tightened: the parts of the file that are played, one after another (pauses cut). `length` is their total. */
@@ -220,6 +220,8 @@ export interface Clip extends ResolvedImage {
   cutPauses?: number;
   /** false: no punch-in at the cuts tightening makes (by default every other part is 8% closer). */
   punchIn?: false;
+  /** false: stay on the speaker (by default a long talking clip cuts to product photos now and then). */
+  cutaways?: false;
   /** Who speaks in the clip, shown as a name bar. Given by the user (people.csv), never guessed. */
   speaker?: { name: string; title?: string };
   /** Pixel size of the source video, when ffprobe could read it. */
@@ -1338,7 +1340,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker", "tighten", "punchIn"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker", "tighten", "punchIn", "cutaways"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1383,7 +1385,9 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
         o.transcript.forEach((l, k) => {
           const q = `${p}.transcript[${k}]`;
           if (!isObject(l) || typeof l.start !== "number" || typeof l.end !== "number" || !(l.end > l.start) || typeof l.text !== "string" || !l.text.trim()) return ctx.err(q, 'must be {"start": seconds, "end": seconds after start, "text": "what is said"}');
-          lines.push({ start: l.start, end: l.end, text: l.text.trim().slice(0, 200) });
+          // "at": when each word starts (written by opm quotes when the recognizer timed the words), for captions
+          const at = Array.isArray(l.at) && l.at.every((x) => typeof x === "number" && Number.isFinite(x)) ? (l.at as number[]) : undefined;
+          lines.push({ start: l.start, end: l.end, text: l.text.trim().slice(0, 200), ...(at ? { at } : {}) });
         });
         if (lines.length) clip.transcript = lines.sort((a, b) => a.start - b.start);
       }
@@ -1392,6 +1396,8 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     if (o.tighten !== undefined && typeof o.tighten !== "boolean") ctx.err(`${p}.tighten`, "must be true or false");
     if (o.punchIn !== undefined && typeof o.punchIn !== "boolean") ctx.err(`${p}.punchIn`, "must be true or false");
     if (o.punchIn === false) clip.punchIn = false;
+    if (o.cutaways !== undefined && typeof o.cutaways !== "boolean") ctx.err(`${p}.cutaways`, "must be true or false");
+    if (o.cutaways === false) clip.cutaways = false;
     // Someone speaking, written down: the pauses between what is said are cut down to a breath.
     if (clip.sound && clip.transcript && o.tighten !== false) {
       const spans = tightSpans(clip.transcript, clip.start, clip.length);

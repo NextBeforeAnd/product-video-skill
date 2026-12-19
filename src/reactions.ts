@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FootageError } from "./footage.ts";
 import { LIMITS } from "./schema.ts";
+import { addShortVersions, SHORTS_NOTE } from "./shorts.ts";
 
 /** A stretch of crowd noise: seconds in the file, and how much louder than the file's usual level it is (dB). */
 export interface Reaction {
@@ -16,15 +17,20 @@ export interface Reaction {
 
 export const RATE = 16000;
 const HOP = 0.1;
-/** Louder than the file's usual level by this much, noisy (many zero crossings) and steady (speech rises and falls with each syllable). */
-const MIN_LIFT = 6;
-const MIN_ZCR = 0.12;
-const MAX_WOBBLE = 4.5;
+/**
+ * Noisy (many zero crossings), steady (speech rises and falls with each syllable, applause holds its
+ * level) and not much quieter than the file's usual level (quiet room tone is steady and noisy too).
+ * Applause need not be louder than the talk: a broadcast or a phone recording evens levels out, so
+ * steadiness and noise tell it apart, not loudness. Tuned on a recorded stage show with applause.
+ */
+const MIN_LIFT = -3;
+const MIN_ZCR = 0.13;
+const MAX_WOBBLE = 2.5;
 const MIN_SECONDS = 1.5;
 
 /**
- * Crowd reactions in mono samples at `rate`: runs of at least 1.5 s that are well above the median
- * level, noise-like (applause and cheering have energy across the whole spectrum, so the wave
+ * Crowd reactions in mono samples at `rate`: runs of at least 1.5 s at about the usual level or
+ * louder, noise-like (applause and cheering have energy across the whole spectrum, so the wave
  * crosses zero often) and steady from one tenth of a second to the next. Gaps under 0.4 s join two
  * runs. Loudest and longest first.
  */
@@ -67,18 +73,23 @@ export function findReactions(samples: Float32Array, rate = RATE): Reaction[] {
       if (g < n && flag[g] && g - j < 4) j = g;
       else break;
     }
-    // The averaging blurs the edges: widen to where the raw level is still lifted (up to a second each way).
+    // The averaging blurs the edges: widen to where the sound is still noisy and not quiet (up to half a second each way).
     let a = i, b = j;
-    while (a > 0 && i - a < 10 && db[a - 1]! - base >= MIN_LIFT) a--;
-    while (b < n && b - j < 10 && db[b]! - base >= MIN_LIFT) b++;
+    const crowd = (k: number) => zcr[k]! >= MIN_ZCR && db[k]! - base >= MIN_LIFT;
+    while (a > 0 && i - a < 5 && crowd(a - 1)) a--;
+    while (b < n && b - j < 5 && crowd(b)) b++;
     if ((b - a) * HOP >= MIN_SECONDS) {
       const lift = Array.from(db.subarray(a, b)).reduce((s, x) => s + x, 0) / (b - a) - base;
       out.push({ start: Math.round(a * HOP * 10) / 10, end: Math.round(b * HOP * 10) / 10, lift: Math.round(lift * 10) / 10 });
     }
     i = j;
   }
-  const score = (r: Reaction) => r.lift * Math.min(8, r.end - r.start);
-  return out.sort((a, b) => score(b) - score(a));
+  return out.sort((a, b) => reactionScore(b) - reactionScore(a));
+}
+
+/** Longer and louder reactions first: seconds (up to 8), counting a little more for each dB above the usual level. */
+export function reactionScore(r: Reaction): number {
+  return Math.min(8, r.end - r.start) * (1 + Math.max(0, r.lift) / 6);
 }
 
 /** The sound of a file, mono at 16 kHz; undefined when ffmpeg can't read it or it has none. */
@@ -114,7 +125,7 @@ function duration(file: string): number {
 }
 
 /** The `count` strongest reactions across the files; with `write`, added to that product.json as clips with sound. */
-export function pickReactions(files: string[], o: { count?: number; lead?: number; write?: string; log?: (s: string) => void } = {}): ReactionsResult {
+export function pickReactions(files: string[], o: { count?: number; lead?: number; write?: string; shorts?: boolean; log?: (s: string) => void } = {}): ReactionsResult {
   const log = o.log ?? console.log;
   const count = Math.max(1, Math.min(LIMITS.clips, Math.floor(o.count ?? 3)));
   const abs = files.map((f) => path.resolve(f));
@@ -129,8 +140,7 @@ export function pickReactions(files: string[], o: { count?: number; lead?: numbe
     if (!rs.length) notes.push(`${files[i]}: no crowd reaction heard`);
     for (const reaction of rs) found.push({ file: i, reaction, length });
   });
-  const score = (r: Reaction) => r.lift * Math.min(8, r.end - r.start);
-  found.sort((a, b) => score(b.reaction) - score(a.reaction));
+  found.sort((a, b) => reactionScore(b.reaction) - reactionScore(a.reaction));
   const base = o.write ? path.dirname(path.resolve(o.write)) : undefined;
   const moments: ReactionsResult["moments"] = [];
   for (const f of found) {
@@ -145,14 +155,23 @@ export function pickReactions(files: string[], o: { count?: number; lead?: numbe
     if (!existsSync(file)) throw new FootageError(`${o.write} not found: make one first (opm recap, opm init), then add the moments to it`);
     const raw = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
     const clips = Array.isArray(raw.clips) ? [...raw.clips] : [];
-    const room = LIMITS.clips - clips.length;
-    if (room <= 0) throw new FootageError(`${o.write} already has ${clips.length} clips, the most a video takes; remove some first`);
-    const add = moments.slice(0, room);
-    if (add.length < moments.length) notes.push(`only ${add.length} of ${moments.length} moment(s) added: a video takes ${LIMITS.clips} clips`);
-    for (const m of add) clips.push({ src: m.src, start: m.start, duration: Math.round((m.end - m.start) * 10) / 10, sound: true });
+    // Running it again does not add the same passage twice: a moment already there keeps its clip.
+    const at = (src: string, start: number) => clips.findIndex((c) => c && typeof c === "object" && (c as { src?: unknown }).src === src && Math.abs(Number((c as { start?: unknown }).start) - start) < 0.5);
+    const numbers: number[] = [];
+    let added = 0, full = 0;
+    for (const m of moments) {
+      const had = at(m.src, m.start);
+      if (had >= 0) { numbers.push(had + 1); continue; }
+      if (clips.length >= LIMITS.clips) { full++; continue; }
+      clips.push({ src: m.src, start: m.start, duration: Math.round((m.end - m.start) * 10) / 10, sound: true });
+      numbers.push(clips.length);
+      added++;
+    }
+    if (full) notes.push(`${full} moment(s) not added: a video takes ${LIMITS.clips} clips; remove some first`);
     raw.clips = clips;
+    if (o.shorts && numbers.length) notes.push(SHORTS_NOTE(addShortVersions(raw, numbers)));
     writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
-    notes.push(`added ${add.length} moment(s) as clips with their sound to ${path.basename(file)}; add "speech": true to a clip for subtitles of what is said`);
+    notes.push(`added ${added} moment(s) as clips with their sound to ${path.basename(file)}; add "speech": true to a clip for subtitles of what is said`);
   }
   return { moments, notes };
 }

@@ -7,7 +7,7 @@ import { buildComposition, FORMATS, type AssetMap, type Format } from "./templat
 import { prepareFonts, screenText } from "./fonts.ts";
 import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
 import { detectBeats } from "./beats.ts";
-import { prepareClip, ClipError, PUNCH_IN } from "./clips.ts";
+import { prepareClip, ClipError, PUNCH_IN, planCutaways, CUTAWAY_SECONDS } from "./clips.ts";
 import { matchFixes, measureLook, measureLoudness } from "./match.ts";
 import { spanTime } from "./tighten.ts";
 import { trackSubject } from "./framing.ts";
@@ -20,7 +20,7 @@ import { prepareCustomScene } from "./custom.ts";
 import { buildCues, postData, postText, toSrt, toVtt } from "./publish.ts";
 import { duckMusic, narrate, placeClips, voiceCues, VoiceError, writeVoiceTrack, type Placed } from "./voice.ts";
 import { cutoutMissing, cutoutModel, cutoutPhotos, CutoutError, wantsCutout } from "./cutout.ts";
-import { captionComposition, captionWidth, chunkWords, spreadWords, wordTimes, type Word } from "./captions.ts";
+import { captionComposition, captionWidth, chunkWords, timedWords, wordTimes, type Word } from "./captions.ts";
 import { SpeechError, transcribe, within } from "./speech.ts";
 import type { Cue } from "./publish.ts";
 import { cachedMusic, planMusic, seedOf, STYLE_MOOD, synthSfx, writeAudio, type MusicPlan } from "./soundtrack.ts";
@@ -206,6 +206,14 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         assets.clips = product.clips.map((c, i) => {
           const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`, fixes[i]);
           const out: NonNullable<AssetMap["clips"]>[number] = { src, sound: c.sound };
+          // Someone talking at length: cut to the product now and then while they go on (B-roll).
+          if (c.sound && (c.transcript || c.speech) && c.cutaways !== false) {
+            const cuts = planCutaways(c.length, [...assets.gallery, ...assets.details, assets.hero].filter(Boolean));
+            if (cuts.length) {
+              out.cutaways = cuts;
+              notes.push(`clips[${i}].cutaways: ${cuts.length} product photo(s) shown for ${CUTAWAY_SECONDS} s while the speaker goes on (at ${cuts.map((x) => `${x.at}s`).join(", ")}). "cutaways": false on the clip to stay on the speaker`);
+            }
+          }
           if (c.width && c.height) {
             out.size = { width: c.width, height: c.height };
             const F = FORMATS[opts.format];
@@ -330,12 +338,12 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
           // seconds in the file to seconds in the clip (a tightened clip has its pauses cut out)
           const segs = c.transcript
             .filter((l) => !c.spans || c.spans.some((x) => l.end > x.start && l.start < x.end))
-            .map((l) => ({ start: spanTime(l.start, c.start, c.spans)!, end: spanTime(l.end, c.start, c.spans)!, text: l.text }))
+            .map((l) => ({ start: spanTime(l.start, c.start, c.spans)!, end: spanTime(l.end, c.start, c.spans)!, text: l.text, ...wordStarts(l.at && (!c.speech || c.speech === product.language) ? l.at.map((x) => spanTime(x, c.start, c.spans)) : undefined) }))
             .filter((l) => l.end > 0 && l.end > l.start);
           for (const l of within(segs, sc.duration)) {
             const a = t + Math.max(0, l.start);
             speechCues.push({ start: +a.toFixed(3), end: +(t + l.end).toFixed(3), text: l.text });
-            speechWords.push(...spreadWords(l.text, a, t + l.end, product.language));
+            speechWords.push(...timedWords(l.text, l.at?.map((x) => t + x), a, t + l.end, product.language));
           }
           return [];
         }
@@ -352,7 +360,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
             for (const s of within(segs, group[n]!.used)) {
               lines++;
               speechCues.push({ start: +(t + s.start).toFixed(3), end: +(t + s.end).toFixed(3), text: s.text });
-              speechWords.push(...spreadWords(s.text, t + s.start, t + s.end, lang));
+              speechWords.push(...timedWords(s.text, s.at?.map((x) => t + x), t + s.start, t + s.end, lang));
             }
           });
           notes.push(`speech: ${lines} line(s) heard in ${group.length} clip(s) (${model}, ${lang}); check them in captions.srt, recognition can mishear crowd noise`);
@@ -484,4 +492,9 @@ Render:  \`npx hyperframes@${HYPERFRAMES_VERSION} render -o video.mp4\`
     else writeManifest(dir, OPM_VERSION, started);
     throw e;
   }
+}
+
+/** Word starts that all fall in played time (a word in a cut pause has none): otherwise none, and captions spread the words. */
+function wordStarts(at: (number | undefined)[] | undefined): { at: number[] } | Record<string, never> {
+  return at && at.every((x) => x !== undefined) ? { at: at as number[] } : {};
 }

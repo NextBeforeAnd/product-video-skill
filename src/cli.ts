@@ -62,8 +62,8 @@ Usage:
   opm footage <folder> [--product product.json] [--write] [--layout mix|lead] [--theme "..."] [--prompts FILE] [--max 6] [--engine anthropic|openai|doubao|grok|gemini|qwen|none] [--local] [--model NAME] [--url URL] [--out DIR]
   opm models [--engine NAME] [--model NAME] [--url URL]
   opm fetch <link|links.txt>... --out footage/
-  opm quotes <video>... --theme "one sentence" [--count 3] [--lang zh-CN] [--product product.json] [--engine ...] [--local] [--model NAME] [--url URL]
-  opm reactions <video>... [--count 3] [--lead 6] [--product product.json]
+  opm quotes <video>... --theme "one sentence" [--count 3] [--lang zh-CN] [--product product.json [--shorts]] [--engine ...] [--local] [--model NAME] [--url URL]
+  opm reactions <video>... [--count 3] [--lead 6] [--product product.json [--shorts]]
   opm shotlist --theme "one sentence" | --product product.json [--count 6] [--lang zh-CN] [--out DIR] [--engine ...] [--local]
   opm recap <folder> --theme "one sentence" [--lang zh-CN] [--product FILE] [--force] [--speech] [--to en,es] [--brand brand.json] [--each] [--no-teaser] [--voiceover on] [--max 6] [--engine ...] [--local] [--model NAME] [--url URL]
   opm translate <product.json> --to zh-CN,ja [--model NAME] [--engine anthropic|openai|doubao|grok|gemini|qwen] [--url URL] [--force] [--dry-run]
@@ -135,10 +135,12 @@ Commands:
              down on this computer (opm setup speech), cut into passages of whole sentences, and the
              ones that say most about --theme picked by the model (--local: by length and whole
              sentences). Passages the audience answered with applause, cheering or laughter count
-             for more. --product adds them to product.json as clips with their transcript.
+             for more. --product adds them to product.json as clips with their transcript;
+             --shorts also makes each one a short video of its own (versions short-1, short-2...).
   reactions  Applause, cheering and laughter in long footage, found by sound alone (no model, no key):
              the strongest moments, each with the --lead seconds before it (default 6, the line that
-             got the reaction). --product adds them to product.json as clips with their sound.
+             got the reaction). --product adds them to product.json as clips with their sound
+             (--shorts: and a short video of each).
   shotlist   The shots to film or generate with an AI video tool (Jimeng, Kling, Runway...) for a
              theme or product: shotlist.md and prompts.csv (file name and prompt per clip). Name the
              clips as listed and keep prompts.csv with them; footage and recap then check each clip
@@ -747,6 +749,7 @@ async function main(argv: string[]) {
       prompts: { type: "string" },
       count: { type: "string" },
       lead: { type: "string" },
+      shorts: { type: "boolean" },
       speech: { type: "boolean" },
       each: { type: "boolean" },
       local: { type: "boolean" },
@@ -1039,6 +1042,7 @@ async function main(argv: string[]) {
     case "quotes": {
       const files = positionals.slice(1);
       if (!files.length || !values.theme) fail('opm quotes <video>... --theme "one sentence" [--count 3] [--product product.json]');
+      if (values.shorts && !values.product) fail("--shorts needs --product product.json: the shorts are versions of that product");
       if (values.lang && !(LANGUAGES as readonly string[]).includes(values.lang as string)) fail(`--lang: unknown language "${values.lang}". Use ${LANGUAGES.join(", ")}`);
       const count = values.count !== undefined ? Number(values.count) : undefined;
       if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 8)) fail(`--count must be 1 to 8 quotes, got "${values.count}"`);
@@ -1053,6 +1057,7 @@ async function main(argv: string[]) {
           ...(count !== undefined ? { count } : {}),
           language: (values.lang as Language | undefined) ?? themeLanguage(values.theme as string),
           ...(values.product ? { write: values.product as string } : {}),
+          ...(values.shorts ? { shorts: true } : {}),
           engine: values.local ? "none" : (values.engine as string | undefined),
           model: values.model as string | undefined,
           url: values.url as string | undefined,
@@ -1069,6 +1074,7 @@ async function main(argv: string[]) {
     case "reactions": {
       const files = positionals.slice(1);
       if (!files.length) fail("opm reactions <video>... [--count 3] [--lead 6] [--product product.json]");
+      if (values.shorts && !values.product) fail("--shorts needs --product product.json: the shorts are versions of that product");
       const count = values.count !== undefined ? Number(values.count) : undefined;
       if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 8)) fail(`--count must be 1 to 8 moments, got "${values.count}"`);
       const lead = values.lead !== undefined ? Number(values.lead) : undefined;
@@ -1077,9 +1083,9 @@ async function main(argv: string[]) {
       const { pickReactions } = await import("./reactions.ts");
       const { FootageError } = await import("./footage.ts");
       try {
-        const r = pickReactions(files, { ...(count !== undefined ? { count } : {}), ...(lead !== undefined ? { lead } : {}), ...(values.product ? { write: values.product as string } : {}) });
+        const r = pickReactions(files, { ...(count !== undefined ? { count } : {}), ...(lead !== undefined ? { lead } : {}), ...(values.product ? { write: values.product as string } : {}), ...(values.shorts ? { shorts: true } : {}) });
         console.log(`✓ ${r.moments.length} crowd reaction(s):`);
-        r.moments.forEach((m, i) => console.log(`  ${i + 1}. ${m.src} ${m.start.toFixed(1)}-${m.end.toFixed(1)} s (reaction at ${m.reaction.start.toFixed(1)} s, ${(m.reaction.end - m.reaction.start).toFixed(1)} s long, +${m.reaction.lift} dB)`));
+        r.moments.forEach((m, i) => console.log(`  ${i + 1}. ${m.src} ${m.start.toFixed(1)}-${m.end.toFixed(1)} s (reaction at ${m.reaction.start.toFixed(1)} s, ${(m.reaction.end - m.reaction.start).toFixed(1)} s long, ${m.reaction.lift >= 0 ? "+" : ""}${m.reaction.lift} dB against the usual level)`));
         for (const n of r.notes) console.log(`  note: ${n}`);
       } catch (e) {
         if (e instanceof FootageError) fail(e.message);
