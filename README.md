@@ -1,99 +1,53 @@
-<p align="center">
-  <img src="docs/images/hero.jpg" alt="Open Product Motion: product photos in, product videos out. One product rendered in 16:9, 9:16, 1:1 and 4:5." width="100%">
-</p>
+# Open Product Motion
 
-<p align="center">
-  <b>Turn the product photos, specs and logo you already have into short product videos for every platform.<br>Rendered on your own computer. No account, no subscription, no video team.</b>
-</p>
+[中文说明](README.zh-CN.md)
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/product-video-skill"><img src="https://img.shields.io/npm/v/product-video-skill?color=0F4C5C&label=npm" alt="npm version"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-E36414" alt="Apache-2.0 license"></a>
-  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.19-13212B" alt="Node.js 22.19 or newer">
-  <img src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-tested%20in%20CI-5d7680" alt="Linux, macOS and Windows tested in CI">
-</p>
+Open Product Motion turns the product material you already have (photos, a logo, brand colors, specs and selling points) into a short product video. It writes an editable video project and renders it to MP4 on your own computer. It is made for exporters, manufacturers and independent sellers who need clean product videos for listings, catalogs and social posts without a video team.
 
-<p align="center">
-  <a href="#try-it-in-one-minute">Try it</a> ·
-  <a href="#what-you-can-make">What you can make</a> ·
-  <a href="#highlights">Highlights</a> ·
-  <a href="#quick-start">Docs</a> ·
-  <a href="#limits">Limits</a> ·
-  <a href="README.zh-CN.md">中文说明</a>
-</p>
+- **Input:** one `product.json` plus a folder of images.
+- **Output:** an editable [HyperFrames](https://github.com/heygen-com/hyperframes) project (plain HTML, CSS and GSAP) and a 1080p MP4, in 16:9, 9:16, 1:1 and 4:5, plus a cover image.
+- **Languages:** English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, French, German, Portuguese, Russian and Arabic (laid out right to left).
+- **Length and look:** the default length of each shot, or a target such as 15, 30 or 60 seconds. Four style presets (`classic`, `minimal`, `industrial`, `premium`), each with its own palette and motion.
+- **Music:** every video has sound: original music made on the spot in the mood of its style (nothing to license), with soft whooshes at the scene changes; or your own music file, faded in and out and fitted to the video length.
+- **Batch:** import a product spreadsheet (CSV or Excel), share one brand kit, and render the whole catalog with one command.
+- **Any product photo:** cut-out PNGs float on the background; photos shot on a plain white or grey backdrop are cropped to the product and shown on a matching card.
+- **Your own footage and more scenes:** short video clips you shot or generated (`opm footage` looks through a folder of them and chooses the best shots, setting shaky ones aside; `opm recap` makes an event recap from a folder and one sentence; speech in the clips can become subtitles), colors and models side by side, how-to steps, what's in the box, a size drawing, a promo badge and a QR code on the closing scene.
+- **One file, several languages:** put translations in `product.json` and get one video per language. Your own brand fonts, corner radius, shadows and motion pace.
+- **Shop exports:** a Shopify or WooCommerce product export becomes product folders directly, with the product photos downloaded.
+- **Export:** MP4 plus GIF and WebM, 60 fps, 1440p and 4K (4:5 too), cuts moved onto the beat of your music, and parallel batch rendering with retry of failed products.
+- **Your brand, your scenes:** a theme file (colors, motion, transitions, CSS) shared across products, scenes you write in HTML and CSS, and your own logo animation or end card at the start and end. Reviews, certification marks, a model comparison table and a before/after wipe.
+- **Ready to post:** every video is checked after rendering (black or frozen stretches, a blank first frame, loudness, platform length limits) and comes with SRT and WebVTT subtitles and a post text with title, description and hashtags. Several versions of one product (for example 15 s and 30 s, or two styles) in one run, side by side on the review page.
+- **Into your workflow (v0.7):** products straight from a Shopify or WooCommerce store, made again when they change in the store; a watch folder that makes videos for products as they are dropped in; a distribution pack per platform (video, cover at the platform's size, caption cut to its limits, subtitles, upload sheet); and team templates (themes, scenes, bumpers, music, brand kit) shared from one git repository.
+- **Voiceover and cut-outs (v0.8):** a narration read from your copy in the video's language, by a voice on your computer, with the subtitles timed to the voice and the music turned down under it; and photos taken on a desk or a shelf cut out by a local AI model (an optional add-on), so they look like studio shots.
+- **Ready out of the box (v0.9):** FFmpeg and Chrome are installed for you on first use, a failed render leaves nothing in the way, music and scene-change sounds by default, and big word-by-word captions for the voiceover.
+- **Edit by hand, translate, reframe (v0.9):** `opm studio` opens a page on your computer to change the text, swap photos and reorder scenes with the video playing beside it; `opm translate` drafts the other languages with Claude or any OpenAI-compatible model, marked until someone checks them; footage cropped to another shape follows the product instead of the middle.
+- **Runs locally.** No account or subscription, and no AI API key except for the optional `opm translate` and the model review of `opm footage` and `opm recap` (which also run without one, on picture checks alone). Voices, speech recognition and the background removal model run on your computer. Your product photos are never redrawn.
 
-<p align="center">
-  <img src="docs/images/demo.gif" alt="A 24-second product video made from the example bottle: opener, gallery, close-ups, spec table, selling points and closer" width="800">
-  <br><sub>The <code>examples/tidewren-bottle</code> video, made from one <code>product.json</code> and six images. Sound is on in the MP4.</sub>
-</p>
+| 16:9 | 9:16 |
+| --- | --- |
+| ![16:9 frames](docs/images/tidewren-landscape.jpg) | ![9:16 frames](docs/images/tidewren-portrait.jpg) |
 
-## How it works
+1:1, Chinese (`examples/tidewren-bottle-zh`):
 
-![Your photos, logo and product.json go in; opm make renders MP4s in four shapes with a cover, subtitles and post text](docs/images/how-it-works.jpg)
+![1:1 Chinese frames](docs/images/tidewren-zh-square.jpg)
 
-1. **Describe the product** in one `product.json`: name, photos, logo, brand colors, selling points, specs, call to action. Only the name and one photo are required.
-2. **Run `opm make`.** It checks your input, writes an editable video project (plain HTML, CSS and GSAP on [HyperFrames](https://github.com/heygen-com/hyperframes)), checks that every line of text fits, and renders the MP4s.
-3. **Post it.** Each video comes with a cover image, SRT and WebVTT subtitles and a post text with title, description and hashtags, or a ready-made pack per platform.
+Style presets (`minimal`, `industrial`, `premium`; same product and photos, no brand colors set):
 
-Your product photos are used as they are. They are never redrawn, and anything you leave out of `product.json` (sizes, materials, MOQ, certifications, contact details) is left out of the video, not made up.
+![Three style presets](docs/images/styles.jpg)
 
-## Try it in one minute
+The v0.5 scenes (`examples/tidewren-bottle-plus`): your footage, colors side by side, size drawing, how-to steps, in the box, and a QR code on the closer:
 
-You need Node.js 22.19 or newer. FFmpeg and Chrome are installed for you on first use.
+![v0.5 scenes, 16:9](docs/images/plus-landscape.jpg)
 
-```bash
-npx -y product-video-skill init my-product/product.json     # a starter file to fill in
-npx -y product-video-skill make my-product/product.json --out out/my-product
-```
+The v0.6 scenes (`examples/tidewren-bottle-pro`, `Harbor` theme, sample reviews and marks): before/after, model comparison, reviews, certification marks, a scene written in HTML, and the closing logo animation:
 
-Or render the example bottle from this repository:
+![v0.6 scenes, 4:5](docs/images/pro-feed.jpg)
 
-```bash
-git clone https://github.com/NextBeforeAnd/product-video-skill.git && cd product-video-skill
-npm install
-node dist/cli.js make examples/tidewren-bottle/product.json   # 16:9 and 9:16 MP4s in opm-out/
-```
+Arabic, right to left (`examples/brightquill-lamp-ar`):
 
-## What you can make
+![Arabic 16:9 frames](docs/images/lamp-ar-landscape.jpg)
 
-| | You bring | You get |
-| --- | --- | --- |
-| **Product videos** | Product photos, specs, a logo, brand colors | A short video for listings, catalogs and social posts (15, 30, 60 seconds or the length you set), in 16:9, 9:16, 1:1 and 4:5 |
-| **A whole catalog** | A product spreadsheet, a Shopify or WooCommerce store, or a folder you drop products into | One video per product, made again when the product changes |
-| **Event and trade show recaps** | A folder of clips and one sentence about the event | The best shots chosen (shaky and off-topic ones left out), with an opener, captions and a closer ([`opm recap`](#one-sentence-to-a-video-opm-recap)) |
-| **Shorts from a long talk** | A recorded talk, panel or live stream | The strongest passages as short vertical videos, pauses cut, captions timed to the voice ([`opm quotes`](#the-best-quotes-no-pauses-and-a-teaser)) |
-
-**Sixteen scene types**, used only when your data has something to show in them:
-
-![Twelve of the scene types: opener with promo badge, colors side by side, close-ups, size drawing, before/after, model comparison, spec table, how-to steps, in the box, reviews, certification marks, closer with QR code](docs/images/scenes.jpg)
-
-## Highlights
-
-**Made for every feed.** 16:9, 9:16, 1:1 and 4:5 each have their own layout instead of a crop. Text stays inside the area that short-video apps keep clear of their buttons, and long product names shrink to fit instead of overflowing.
-
-**Four looks, one line of JSON.** `classic`, `minimal`, `industrial` and `premium` each bring their own palette and motion. Your brand colors, fonts, corner radius and logo animation go on top, or into a theme file shared by every product.
-
-![The same desk lamp in the classic, minimal, industrial and premium styles](docs/images/styles.jpg)
-
-**Eleven languages.** English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, French, German, Portuguese, Russian and Arabic, laid out right to left. Put translations in one `product.json` and get a video per language, or have `opm translate` draft them for you to check.
-
-![The same video in English, Simplified Chinese and Arabic](docs/images/languages.jpg)
-
-**Sound included.** Original music is made on the spot in the mood of the style (nothing to license), with the cuts on its beat. Add your own track or music folder, a narration read by a voice on your computer, and big word-by-word captions.
-
-**Ready to post.** Every render is checked for black or frozen stretches, a blank first frame, loudness and platform length limits. `opm pack` sorts the videos per platform with a cover at the right size, a caption cut to its limits and an upload sheet.
-
-**Works with your AI agent.** Claude Code, Codex, Gemini CLI and other agents can read your spec sheet, fill in `product.json` and run the CLI ([how](#using-it-from-ai-agents-claude-code-codex-and-others)). There is also a local MCP server. The core never needs a model or an API key.
-
-**Yours to edit.** The project is plain HTML and CSS. Change text, swap photos and reorder scenes in `opm studio` with the video playing beside it, or write your own scenes in HTML.
-
-## What it does not do
-
-It makes videos from your material; it does not invent it. It does not generate product images, write facts you did not give it, upload or schedule posts, or run as a hosted service. Reviews and certification marks are shown as you write them. See [Limits](#limits) and [Platform status](#platform-status) for what has and has not been tested.
-
----
-
-The rest of this page is the full reference.
+Demo videos of the example products are attached to the [releases](../../releases).
 
 ## Quick start
 
