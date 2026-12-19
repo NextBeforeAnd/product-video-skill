@@ -50,7 +50,10 @@ Work from the repository root. Build once with `npm install` (it also compiles `
      adds the best passages as clips; ask the user to listen to them before posting (no model: `--local`).
      For an event with an audience, `opm reactions <video> --product product.json` adds the moments of
      applause, cheering or laughter (sound only, no key). Add `--shorts` to either command when the user
-     wants one short video per passage (versions short-1, short-2...). `opm setup face` is optional: only install
+     wants one short video per passage (versions short-1, short-2...: each with a hook and its own
+     post text); `opm make product.json --format 9:16 --versions shorts --pack tiktok,reels,shorts`
+     renders and packs them. Several people in one clip: names in `"speakers"` (only names the user
+     gives); `opm setup speakers` only if the user wants the bar to follow who is talking. `opm setup face` is optional: only install
      it when the user wants vertical crops to follow the speaker. recap
      writes a 15 s `teaser` version next to the full one; leave it unless the user wants one video.
      Everything that needs a model or the user's own files is optional: use a key, music folder,

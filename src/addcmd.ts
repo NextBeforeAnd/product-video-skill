@@ -1,7 +1,7 @@
 // `opm setup`, `opm voice` and `opm cutout`: install and try the optional local AI add-ons.
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { addonStatus, AddonError, CUTOUT_MODELS, DEFAULT_CUTOUT_MODEL, installCutoutModel, installFaceModel, installRuntime, installSpeechModel, installVoiceModel, installedVoiceModels, SPEECH_MODELS, VOICE_MODELS } from "./addons.ts";
+import { addonStatus, AddonError, CUTOUT_MODELS, DEFAULT_CUTOUT_MODEL, installCutoutModel, installFaceModel, installSpeakerModels, installRuntime, installSpeechModel, installVoiceModel, installedVoiceModels, SPEECH_MODELS, VOICE_MODELS } from "./addons.ts";
 import { probeMedia } from "./schema.ts";
 import { toSrt } from "./publish.ts";
 import { SpeechError, transcribe, writeTranscripts } from "./speech.ts";
@@ -28,7 +28,7 @@ export async function setupCommand(what: string | undefined, rest: string[], val
     if (!what || what === "list" || values.list) {
       log(ffmpegStatus());
       for (const l of addonStatus()) log(l);
-      log(`\nInstall: opm setup ffmpeg   opm setup chrome   opm setup voice [${Object.keys(VOICE_MODELS).join("|")}]   opm setup speech [${Object.keys(SPEECH_MODELS).join("|")}]   opm setup cutout [--model ${Object.keys(CUTOUT_MODELS).join("|")}]   opm setup face`);
+      log(`\nInstall: opm setup ffmpeg   opm setup chrome   opm setup voice [${Object.keys(VOICE_MODELS).join("|")}]   opm setup speech [${Object.keys(SPEECH_MODELS).join("|")}]   opm setup cutout [--model ${Object.keys(CUTOUT_MODELS).join("|")}]   opm setup face   opm setup speakers`);
       return;
     }
     if (what === "ffmpeg") {
@@ -65,13 +65,19 @@ export async function setupCommand(what: string | undefined, rest: string[], val
       log(`Background removal ready. Add "cutout": true to product.json (or --cutout); "opm cutout photo.jpg" to try one photo.`);
       return;
     }
+    if (what === "speakers") {
+      installRuntime("voice", log);
+      await installSpeakerModels(log);
+      log(`Speaker turns ready. Clips with speech now know who speaks when; give the names as "speakers" on a clip (or several rows for one file in people.csv, in the order they first speak).`);
+      return;
+    }
     if (what === "face") {
       installRuntime("cutout", log);
       await installFaceModel(log, from);
       log(`Face framing ready. Vertical and square crops of people speaking now follow the face ("framing": "center" on a clip turns it off).`);
       return;
     }
-    throw new CommandError(`opm setup: unknown add-on "${what}". Use: opm setup [list|ffmpeg|chrome|voice|speech|cutout|face]`);
+    throw new CommandError(`opm setup: unknown add-on "${what}". Use: opm setup [list|ffmpeg|chrome|voice|speech|cutout|face|speakers]`);
   } catch (e) {
     if (e instanceof AddonError) throw new CommandError(e.message);
     throw e;

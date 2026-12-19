@@ -155,12 +155,20 @@ function cells(line: string): string[] {
 /** people.csv: file, name, title (title optional), one clip a line; a header line is skipped. */
 export function readPeople(text: string): Map<string, { name: string; title?: string }> {
   const out = new Map<string, { name: string; title?: string }>();
+  for (const [file, list] of readPeopleAll(text)) out.set(file, list[0]!);
+  return out;
+}
+
+/** Every person named for each file, in the order of the rows: several rows for one file are the people in it, in the order they first speak. */
+export function readPeopleAll(text: string): Map<string, { name: string; title?: string }[]> {
+  const out = new Map<string, { name: string; title?: string }[]>();
   for (const raw of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     if (!raw.trim() || raw.trim().startsWith("#")) continue;
     const [file, name, ...rest] = cells(raw);
     if (!file || !name || /^(file|filename|文件|文件名)$/i.test(file)) continue;
     const title = rest.join(", ").trim();
-    out.set(file, title ? { name: name.slice(0, LIMITS.speakerName), title: title.slice(0, LIMITS.speakerTitle) } : { name: name.slice(0, LIMITS.speakerName) });
+    const who = title ? { name: name.slice(0, LIMITS.speakerName), title: title.slice(0, LIMITS.speakerTitle) } : { name: name.slice(0, LIMITS.speakerName) };
+    out.set(file, [...(out.get(file) ?? []), who]);
   }
   return out;
 }
@@ -218,15 +226,17 @@ export async function recapFootage(folder: string, o: RecapOptions): Promise<Rec
   // Who speaks: people.csv in the footage folder (file, name, title). Names are only ever the user's.
   const peopleFile = PEOPLE_FILES.map((n) => path.join(dir, n)).find((f) => existsSync(f));
   if (peopleFile) {
-    const people = readPeople(readFileSync(peopleFile, "utf8"));
+    const people = readPeopleAll(readFileSync(peopleFile, "utf8"));
     let named = 0;
     for (const c of clips) {
       const f = path.basename(String(c.src));
-      const who = people.get(f) ?? people.get(path.basename(f, path.extname(f)));
-      if (who) {
-        c.speaker = who.title ? { name: who.name, title: who.title } : who.name;
-        named++;
-      }
+      const list = people.get(f) ?? people.get(path.basename(f, path.extname(f)));
+      if (!list) continue;
+      named++;
+      const one = (w: { name: string; title?: string }) => (w.title ? { name: w.name, title: w.title } : w.name);
+      // Several people in one file: the bar follows whoever talks (opm setup speakers tells them apart).
+      if (list.length > 1) c.speakers = list.map(one);
+      else c.speaker = one(list[0]!);
     }
     notes.push(`people: ${named} of ${clips.length} clip(s) got a name bar from ${path.basename(peopleFile)}`);
   }

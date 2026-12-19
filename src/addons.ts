@@ -252,6 +252,40 @@ export function cutoutModelFile(id: string): string | undefined {
   return existsSync(f) ? f : undefined;
 }
 
+/**
+ * Who speaks when (opm setup speakers): pyannote's segmentation model finds the turns, and a
+ * 3D-Speaker CAM++ model (Mandarin and English) tells the voices apart. Run by the speech runtime.
+ */
+const SPK = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
+export const SPEAKER_MODELS = {
+  segmentation: { id: "pyannote-segmentation-3.0", kind: "speaker turn", url: `${SPK}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`, folder: "sherpa-onnx-pyannote-segmentation-3-0", size: "7 MB", license: "MIT (pyannote.audio)" },
+  embedding: { id: "campplus-zh-en", file: "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx", url: `${SPK}/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`, size: "28 MB", license: "Apache-2.0 (3D-Speaker)" },
+  note: "tells the people in a clip apart, so name bars and vertical crops follow whoever is speaking",
+};
+
+/** The two speaker models, when both are installed. */
+export function speakerModels(): { segmentation: string; embedding: string } | undefined {
+  const seg = path.join(modelsDir(), "speakers", SPEAKER_MODELS.segmentation.folder, "model.int8.onnx");
+  const emb = path.join(modelsDir(), "speakers", SPEAKER_MODELS.embedding.file);
+  return existsSync(seg) && existsSync(emb) ? { segmentation: seg, embedding: emb } : undefined;
+}
+
+export async function installSpeakerModels(log: (s: string) => void): Promise<void> {
+  const root = path.join(modelsDir(), "speakers");
+  mkdirSync(root, { recursive: true });
+  const seg = SPEAKER_MODELS.segmentation;
+  if (existsSync(path.join(root, seg.folder, "model.int8.onnx"))) log(`✓ ${seg.id} already installed`);
+  else await installArchive(seg, root, log);
+  const emb = SPEAKER_MODELS.embedding;
+  const dest = path.join(root, emb.file);
+  if (existsSync(dest)) log(`✓ ${emb.id} already installed`);
+  else {
+    log(`downloading ${emb.id} (${emb.size}) from ${emb.url}`);
+    await download(emb.url, dest, log);
+    log(`✓ speaker model ${emb.id} installed in ${dest}`);
+  }
+}
+
 /** The face model's file, when it and the runtime that runs it are both installed. */
 export function faceModelFile(): string | undefined {
   const f = path.join(modelsDir(), "face", FACE_MODEL.file);
@@ -426,5 +460,6 @@ export function addonStatus(): string[] {
     lines.push(`${cutoutModelFile(id) ? "✓" : "–"} cutout ${id.padEnd(8)} ${m.bytes.padStart(7)}  ${m.note}`);
   }
   lines.push(`${faceModelFile() ? "✓" : "–"} face   ${FACE_MODEL.id.padEnd(8)} ${FACE_MODEL.bytes.padStart(7)}  ${FACE_MODEL.note}`);
+  lines.push(`${speakerModels() ? "✓" : "–"} speakers         35 MB  ${SPEAKER_MODELS.note}`);
   return lines;
 }

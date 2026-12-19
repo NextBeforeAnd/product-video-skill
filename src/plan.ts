@@ -61,6 +61,8 @@ interface PlanInput {
   clipsFull?: boolean;
   /** Clips whose sound is someone speaking (with a transcript): the scene plays all of it, so no sentence is cut. */
   clipsWhole?: boolean[];
+  /** Index of the hook clip: played before the opener, not again with the others. */
+  hook?: number;
   /** The user's own scenes, with fixed lengths; `after` places one right after that shot. */
   customScenes?: { id: string; duration: number; after?: ShotId }[];
   /** Lengths of the brand bumpers. */
@@ -71,6 +73,7 @@ interface Extras {
   clips: number[];
   clipsFull?: boolean;
   clipsWhole?: boolean[];
+  hook?: number;
   /** Clips left out to fit the target length. */
   skip?: Set<number>;
   custom: { id: string; duration: number; after?: ShotId }[];
@@ -111,6 +114,11 @@ function build(shots: ShotId[], spotlights: number, x: Extras): Scene[] {
       });
       continue;
     }
+    // The hook: a few seconds of the strongest line, before the opener.
+    if (s === "intro" && x.hook !== undefined && shots.includes("clips") && clips[x.hook] !== undefined) {
+      const timing = clipTiming(clips[x.hook]!, true, x.clipsWhole?.[x.hook]);
+      out.push({ id: `clip-${x.hook + 1}`, shot: "clips", duration: timing.base, index: x.hook, timing });
+    }
     if (s === "brand-in" || s === "brand-out") {
       const n = s === "brand-in" ? x.bumpers.open : x.bumpers.close;
       if (n) out.push({ id: s, shot: s, duration: n, timing: fixed(n) });
@@ -118,7 +126,7 @@ function build(shots: ShotId[], spotlights: number, x: Extras): Scene[] {
     }
     if (s === "clips") {
       clips.forEach((len, i) => {
-        if (x.skip?.has(i)) return;
+        if (x.skip?.has(i) || (i === x.hook && shots.includes("intro"))) return;
         const timing = clipTiming(len, x.clipsFull, x.clipsWhole?.[i]);
         out.push({ id: `clip-${i + 1}`, shot: "clips", duration: timing.base, index: i, timing });
       });
@@ -144,7 +152,7 @@ const sum = (xs: Scene[], k: "min" | "base" | "max") => xs.reduce((t, s) => t + 
  */
 export function planScenes(input: PlanInput): Plan {
   const notes: string[] = [];
-  const x: Extras = { clips: input.clipLengths ?? [], clipsFull: input.clipsFull, clipsWhole: input.clipsWhole, custom: input.customScenes ?? [], bumpers: input.bumpers ?? {} };
+  const x: Extras = { clips: input.clipLengths ?? [], clipsFull: input.clipsFull, clipsWhole: input.clipsWhole, ...(input.hook !== undefined ? { hook: input.hook } : {}), custom: input.customScenes ?? [], bumpers: input.bumpers ?? {} };
   if (input.target === undefined) {
     const scenes = build(input.shots, 0, x);
     return { scenes, duration: round(scenes.reduce((t, s) => t + s.duration, 0)), notes };
@@ -158,6 +166,7 @@ export function planScenes(input: PlanInput): Plan {
     if (!shots.includes("clips") || x.clips.length < 2 || x.skip) return;
     x.skip = new Set();
     for (let i = x.clips.length - 1; i > 0 && sum(scenes, "min") > target; i--) {
+      if (i === x.hook) continue;
       x.skip.add(i);
       scenes = build(shots, 0, x);
     }

@@ -62,7 +62,9 @@ test("opm reactions --shorts: a short per moment, and running it again adds noth
   for (let k = 0; k < 2; k++) pickReactions([path.join(dir, "talk.mp4")], { write: product, shorts: true, log: () => {} });
   const p = JSON.parse(readFileSync(product, "utf8"));
   assert.equal(p.clips.length, 2);
-  assert.deepEqual(p.versions, [{ name: "short-1", layout: "footage", shots: ["intro", "clips", "outro"], keepClips: [2] }]);
+  assert.equal(p.versions.length, 1);
+  assert.deepEqual({ ...p.versions[0], hook: undefined }, { name: "short-1", layout: "footage", shots: ["intro", "clips", "outro"], keepClips: [2], hook: undefined });
+  assert.equal(p.versions[0].hook.src, "talk.mp4", "a reaction's short opens on the applause");
 });
 
 test("word times: the recognizer's timed tokens line up with the caption words", () => {

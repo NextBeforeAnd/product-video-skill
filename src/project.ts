@@ -8,7 +8,7 @@ import { prepareFonts, screenText } from "./fonts.ts";
 import { cutsOnBeat, planScenes, snapToBeats } from "./plan.ts";
 import { detectBeats } from "./beats.ts";
 import { prepareClip, ClipError, PUNCH_IN, planCutaways, CUTAWAY_SECONDS } from "./clips.ts";
-import { matchFixes, measureLook, measureLoudness } from "./match.ts";
+import { DENOISE, matchFixes, measureLook, measureLoudness } from "./match.ts";
 import { spanTime } from "./tighten.ts";
 import { trackSubject } from "./framing.ts";
 import { faceReady, trackFace } from "./face.ts";
@@ -86,6 +86,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     fixed: Boolean(requested && requested.length),
     clipLengths: product.clips.map((c) => c.length),
     clipsFull: product.layout === "footage",
+    ...(product.hook !== undefined ? { hook: product.hook } : {}),
     clipsWhole: product.clips.map((c) => c.sound && (!!c.spans || !!c.transcript?.some((l) => l.end > c.start && l.start < c.start + c.length))),
     customScenes: product.customScenes.map((c) => ({ id: c.id, duration: c.duration, ...(c.after ? { after: c.after } : {}) })),
     bumpers: { open: product.bumpers.open?.duration, close: product.bumpers.close?.duration },
@@ -201,10 +202,15 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
         if (fixed.length) notes.push(`matchClips: brought the clips together (${fixed.join("; ")}). "matchClips": false to use them as they are`);
         const tight = product.clips.map((c, i) => (c.cutPauses ? `clip ${i + 1} ${c.cutPauses}s` : "")).filter(Boolean);
         if (tight.length) notes.push(`tighten: cut the pauses out of what is said (${tight.join("; ")}). "tighten": false on a clip to keep them`);
+        const cleaned = product.clips.map((c, i) => (c.sound && (c.transcript || c.speech) && c.denoise !== false ? `clip ${i + 1}` : "")).filter(Boolean);
+        if (cleaned.length) notes.push(`denoise: took the background noise down under the voice (${cleaned.join(", ")}). "denoise": false on a clip to keep its sound as recorded`);
         const punched = product.clips.map((c, i) => (c.spans && c.spans.length > 1 && c.punchIn !== false ? `clip ${i + 1}` : "")).filter(Boolean);
         if (punched.length) notes.push(`punchIn: every other part after a cut is ${Math.round((PUNCH_IN - 1) * 100)}% closer, so the cuts read as a second camera (${punched.join(", ")}). "punchIn": false on a clip to keep them as shot`);
         assets.clips = product.clips.map((c, i) => {
-          const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`, fixes[i]);
+          // Someone talking: clean the voice first (crowd-reaction clips keep their sound as it is).
+          const talk = c.sound && (c.transcript || c.speech) && c.denoise !== false;
+          const fix = talk ? { vf: fixes[i]?.vf ?? [], af: [...DENOISE, ...(fixes[i]?.af ?? [])] } : fixes[i];
+          const src = prepareClip(c, path.join(dir, "assets"), `clip-${i + 1}`, fix);
           const out: NonNullable<AssetMap["clips"]>[number] = { src, sound: c.sound };
           // Someone talking at length: cut to the product now and then while they go on (B-roll).
           if (c.sound && (c.transcript || c.speech) && c.cutaways !== false) {
@@ -222,7 +228,9 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
             else if (c.framing) out.path = [{ t: 0, ...c.framing }];
             else {
               // Someone speaking to camera: follow the face when the face add-on is installed.
-              const face = c.sound && faceReady() ? trackFace(path.join(dir, src), c.width, c.height) : undefined;
+              // Who talks when, in the converted clip's time, so the crop can follow whoever is talking.
+              const voices = (c.transcript ?? []).filter((l) => l.who).map((l) => ({ who: l.who!, start: spanTime(l.start, c.start, c.spans) ?? -1, end: spanTime(l.end, c.start, c.spans) ?? -1 })).filter((v) => v.end > v.start && v.start >= 0);
+              const face = c.sound && faceReady() ? trackFace(path.join(dir, src), c.width, c.height, voices) : undefined;
               out.path = face ?? trackSubject(path.join(dir, src), c.width, c.height);
               if (face) notes.push(`clips[${i}].framing: followed the face of whoever speaks when cropping to ${F.label}. "framing": "center" to turn this off`);
               else notes.push(out.path
@@ -327,6 +335,11 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
     // Speech in the user's own clips: read on this machine, shown as captions and put in the subtitles.
     const speechCues: Cue[] = [];
     const speechWords: Word[] = [];
+    // Who speaks when in each clip (opm setup speakers), for name bars that follow the speaker.
+    const voiceOf = (i: number, v: { who: number; start: number; end: number }) => {
+      const a = assets.clips?.[i];
+      if (a) (a.voices ??= []).push(v);
+    };
     {
       let at = 0;
       const heard = plan.scenes.flatMap((sc) => {
@@ -338,16 +351,17 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
           // seconds in the file to seconds in the clip (a tightened clip has its pauses cut out)
           const segs = c.transcript
             .filter((l) => !c.spans || c.spans.some((x) => l.end > x.start && l.start < x.end))
-            .map((l) => ({ start: spanTime(l.start, c.start, c.spans)!, end: spanTime(l.end, c.start, c.spans)!, text: l.text, ...wordStarts(l.at && (!c.speech || c.speech === product.language) ? l.at.map((x) => spanTime(x, c.start, c.spans)) : undefined) }))
+            .map((l) => ({ start: spanTime(l.start, c.start, c.spans)!, end: spanTime(l.end, c.start, c.spans)!, text: l.text, ...(l.who ? { who: l.who } : {}), ...wordStarts(l.at && (!c.speech || c.speech === product.language) ? l.at.map((x) => spanTime(x, c.start, c.spans)) : undefined) }))
             .filter((l) => l.end > 0 && l.end > l.start);
           for (const l of within(segs, sc.duration)) {
+            if (l.who) voiceOf(sc.index ?? 0, { who: l.who, start: Math.max(0, l.start), end: l.end });
             const a = t + Math.max(0, l.start);
             speechCues.push({ start: +a.toFixed(3), end: +(t + l.end).toFixed(3), text: l.text });
             speechWords.push(...timedWords(l.text, l.at?.map((x) => t + x), a, t + l.end, product.language));
           }
           return [];
         }
-        return c?.speech ? [{ at: t, used: sc.duration, lang: c.speech, job: { file: c.absPath, start: c.start, length: c.length } }] : [];
+        return c?.speech ? [{ at: t, used: sc.duration, lang: c.speech, index: sc.index ?? 0, job: { file: c.absPath, start: c.start, length: c.length } }] : [];
       });
       const langs = [...new Set(heard.map((h) => h.lang))];
       for (const lang of langs) {
@@ -359,6 +373,7 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
             const t = group[n]!.at;
             for (const s of within(segs, group[n]!.used)) {
               lines++;
+              if (s.who) voiceOf(group[n]!.index, { who: s.who, start: s.start, end: s.end });
               speechCues.push({ start: +(t + s.start).toFixed(3), end: +(t + s.end).toFixed(3), text: s.text });
               speechWords.push(...timedWords(s.text, s.at?.map((x) => t + x), t + s.start, t + s.end, lang));
             }
@@ -371,6 +386,11 @@ export function generateProject(product: Product, opts: GenerateOptions): Genera
       }
       speechCues.sort((a, b) => a.start - b.start);
       speechWords.sort((a, b) => a.start - b.start);
+      product.clips.forEach((c, i) => {
+        if (c.speakers?.length && !assets.clips?.[i]?.voices?.length && plan.scenes.some((sc) => sc.shot === "clips" && sc.index === i)) {
+          notes.push(`clips[${i}].speakers: no name bars, because who speaks when is not known; "opm setup speakers", then write the transcript again (opm quotes, or "speech": true)`);
+        }
+      });
     }
     // The music goes down under the voiceover, under speech heard in the clips, and under clips
     // played with their own sound (all of a clip's time when its speech was not read).

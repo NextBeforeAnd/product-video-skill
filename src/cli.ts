@@ -37,7 +37,7 @@ Usage:
   opm validate <product.json>
   opm generate <product.json> [--out DIR] [--format landscape|portrait|square|feed|both|all] [--preset NAME] [--shots a,b,c]
                [--duration 15|30|60] [--style classic|minimal|industrial|premium] [--force]
-               [--lang en,zh-CN|all] [--versions all|main|NAME,NAME] [--fps 30|60]
+               [--lang en,zh-CN|all] [--versions all|main|shorts|NAME,NAME] [--fps 30|60]
                [--voiceover on|off] [--voice NAME] [--cutout]
   opm render <project-dir> [-o FILE.mp4] [--quality draft|standard|high]
                [--fps 30|60] [--resolution 1080p|1440p|4k] [--export gif,webm] [--skip-qc]
@@ -54,7 +54,7 @@ Usage:
   opm preview <project-dir> [--out DIR]
   opm cover <project-dir> [-o FILE.png] [--at SECONDS]
   opm doctor [--fix]
-  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | speech [sensevoice|whisper-base|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE] | face [--from FILE]
+  opm setup [list] | ffmpeg [--from FOLDER] | chrome | voice [kokoro|piper-de|...] | speech [sensevoice|whisper-base|...] | cutout [--model isnet|birefnet|u2netp] [--from FILE] | face [--from FILE] | speakers
   opm speech --write product.json [--force]   (what the clips with "speech" say, into their "transcript")
   opm speech <video>... [--lang zh-CN] [--model sensevoice|whisper-tiny|whisper-base|whisper-small] [--out DIR]
   opm voice list [--lang L] | test "text" [--lang L] [--voice NAME] [--engine E] [-o FILE.wav]
@@ -181,8 +181,11 @@ Speech subtitles: "speech": true on a clip; what is said in it is read on this c
 Cut-outs: "cutout": true (photos without a plain background) or "all", or --cutout (opm setup cutout).
 Face framing: with opm setup face, clips with sound cropped to another shape follow the speaker's face.
 Punch-in: tightened clips are 8% closer on every other part after a cut; "punchIn": false on a clip keeps them as shot.
+Denoise: clips of someone talking get the background noise taken down; "denoise": false on a clip keeps the sound as recorded.
+Speakers: with opm setup speakers, clips with speech know who talks when; "speakers": ["Dana", "Li"] on a clip (or
+           several rows for one file in people.csv) makes the name bar, and a vertical crop, follow whoever is talking.
 --lang: languages from product.json "translations" (all = every one); one project per language.
---versions: versions from product.json "versions" (default all: the product as written, "main", plus each).
+--versions: versions from product.json "versions" (default all: the product as written, "main", plus each; shorts: every short-N).
 batch --changed-only: skip products whose product.json, files and options did not change since the last run.
 Pack platforms: ${PACK_PLATFORM_IDS.map((id) => `${id} (${PACK_PLATFORMS[id]!.label})`).join(", ")}
 Shop credentials: SHOPIFY_ACCESS_TOKEN (or SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET);
@@ -283,13 +286,17 @@ function loadLangs(file: string, values: Record<string, unknown>, kit?: string):
   return { items, warnings };
 }
 
-/** --versions: "all" (default: the product as written plus every version), "main", or a comma list. */
+/** --versions: "all" (default: the product as written plus every version), "main", "shorts" (every short-N), or a comma list. */
 function pickVersions(v: string | undefined, defined: string[]): string[] {
   if (v === undefined || v === "all") return ["main", ...defined];
   const out: string[] = [];
   for (const x of v.split(",").map((y) => y.trim()).filter(Boolean)) {
     if (x === "all") {
       for (const d of ["main", ...defined]) if (!out.includes(d)) out.push(d);
+    } else if (x === "shorts") {
+      const shorts = defined.filter((d) => /^short-\d+$/.test(d));
+      if (!shorts.length) fail('--versions shorts: this product has no short-N versions (opm quotes or opm reactions with --shorts makes them)');
+      for (const d of shorts) if (!out.includes(d)) out.push(d);
     } else if (x !== "main" && !defined.includes(x)) {
       fail(`--versions: no version "${x}" in this product (has: main${defined.length ? ", " + defined.join(", ") : ""})`);
     } else if (!out.includes(x)) out.push(x);
@@ -474,7 +481,9 @@ function generateAll(items: Loaded[], productFile: string, values: Record<string
   const shots = parseShots(values.shots as string | undefined);
   const fps = parseFps(values.fps);
   const projects: GeneratedProject[] = [];
-  const manyVersions = new Set(items.map((x) => x.version)).size > 1;
+  // In the default output folder a version other than the main video gets its own folder, so it does not
+  // overwrite the main one and --pack finds it next to its project. --out names the file as before.
+  const manyVersions = new Set(items.map((x) => x.version)).size > 1 || (!outDir && values.out === undefined && items.some((x) => x.version !== "main"));
   const manyLangs = new Set(items.map((x) => x.lang)).size > 1;
   for (const { lang, version, product } of items) {
     let base = manyVersions ? path.join(out, version) : out;

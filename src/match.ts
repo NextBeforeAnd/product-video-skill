@@ -121,3 +121,10 @@ export function matchFixes(m: ClipMeasure[]): ClipFix[] {
     return fix;
   });
 }
+
+/**
+ * Cleaner speech for a clip of someone talking on a noisy floor: rumble below 80 Hz goes, steady
+ * noise (fans, crowd hum, air conditioning) is taken down by the FFT denoiser that learns it as it
+ * goes, and the voice gets a little presence around 3 kHz. Runs before the loudness match.
+ */
+export const DENOISE = ["highpass=f=80", "afftdn=nr=12:nf=-30:tn=1", "equalizer=f=3000:t=q:w=1:g=2"];

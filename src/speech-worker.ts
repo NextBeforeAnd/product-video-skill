@@ -13,6 +13,8 @@ interface Job {
   language: string;
   threads: number;
   wavs: string[];
+  /** Who speaks when (opm setup speakers): the two models' files. */
+  speakers?: { segmentation: string; embedding: string };
 }
 
 function readStdin(): Promise<string> {
@@ -37,6 +39,16 @@ const model =
 const rec = new sherpa.OfflineRecognizer({ featConfig: { sampleRate: RATE, featureDim: 80 }, modelConfig: { ...model, numThreads: job.threads, provider: "cpu", debug: 0 } });
 
 const out: { start: number; end: number; text: string; tokens?: string[]; ts?: number[] }[][] = [];
+const turns: { start: number; end: number; speaker: number }[][] = [];
+const diarizer = job.speakers
+  ? new sherpa.OfflineSpeakerDiarization({
+      segmentation: { pyannote: { model: job.speakers.segmentation }, numThreads: job.threads },
+      embedding: { model: job.speakers.embedding, numThreads: job.threads },
+      clustering: { numClusters: -1, threshold: 0.6 },
+      minDurationOn: 0.3,
+      minDurationOff: 0.5,
+    })
+  : undefined;
 for (const file of job.wavs) {
   const vad = new sherpa.Vad(
     { sileroVad: { model: job.vad, threshold: 0.5, minSpeechDuration: 0.25, minSilenceDuration: 0.4, maxSpeechDuration: 12, windowSize: 512 }, sampleRate: RATE, numThreads: 1, debug: false },
@@ -66,5 +78,6 @@ for (const file of job.wavs) {
   vad.flush();
   drain();
   out.push(segs);
+  if (diarizer) turns.push((diarizer.process(wave.samples) as { start: number; end: number; speaker: number }[]).map((t) => ({ start: +t.start.toFixed(3), end: +t.end.toFixed(3), speaker: t.speaker })));
 }
-process.stdout.write(JSON.stringify({ ok: true, results: out }) + "\n");
+process.stdout.write(JSON.stringify({ ok: true, results: out, ...(diarizer ? { turns } : {}) }) + "\n");
