@@ -58,7 +58,7 @@ export const LIMITS = {
   customText: 120,
   hashtags: 8,
   hashtag: 30,
-  versions: 6,
+  versions: 12,
   versionName: 24,
 } as const;
 
@@ -211,7 +211,7 @@ export interface Clip extends ResolvedImage {
   /** Subtitles of what is said in the clip, read from its sound on this machine (speech.ts), in this language. */
   speech?: Language;
   /** What is said, written down (opm speech --write): seconds in the source file and the line. Translated with the product. */
-  transcript?: { start: number; end: number; text: string; at?: number[] }[];
+  transcript?: { start: number; end: number; text: string; at?: number[]; who?: number }[];
   /** How the clip is cropped to the format: undefined follows the product ("auto"). */
   framing?: "center" | { x: number; y: number };
   /** Tightened: the parts of the file that are played, one after another (pauses cut). `length` is their total. */
@@ -222,8 +222,12 @@ export interface Clip extends ResolvedImage {
   punchIn?: false;
   /** false: stay on the speaker (by default a long talking clip cuts to product photos now and then). */
   cutaways?: false;
+  /** false: keep the sound as recorded (by default the background noise under someone talking is taken down). */
+  denoise?: false;
   /** Who speaks in the clip, shown as a name bar. Given by the user (people.csv), never guessed. */
   speaker?: { name: string; title?: string };
+  /** Several people talking (opm setup speakers): their names in the order they first speak; the bar follows the transcript's "who". */
+  speakers?: { name: string; title?: string }[];
   /** Pixel size of the source video, when ffprobe could read it. */
   width?: number;
   height?: number;
@@ -342,6 +346,10 @@ export interface Product {
   specs: Spec[];
   cta?: { headline: string; detail?: string; url?: string; qrLogo?: boolean };
   clips: Clip[];
+  /** Index in `clips` of the hook: a few seconds of the strongest line, played before the opener (it is not played again with the other clips). */
+  hook?: number;
+  /** Title and description for post.txt when this video has its own (a short): instead of the product's tagline, features and specs. */
+  post?: { title?: string; description?: string };
   variants: Variant[];
   steps: Step[];
   box?: { items: string[]; image?: ResolvedImage };
@@ -410,6 +418,8 @@ const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 const KNOWN_TOP = new Set([
   "$schema",
+  "hook",
+  "post",
   "name",
   "sku",
   "tagline",
@@ -717,7 +727,7 @@ export function mergeTranslation(base: unknown, over: unknown): unknown {
 const TRANSLATABLE = ["name", "tagline", "features", "specs", "cta", "labels", "images", "variants", "steps", "box", "dimensions", "promo", "clips", "brand", "reviews", "certs", "compare", "beforeAfter", "customScenes", "hashtags", "voiceover"];
 
 /** Fields a version may change. */
-const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "layout", "labels", "hashtags", "voiceover", "cutout", "keepClips"];
+const VERSIONABLE = ["style", "theme", "duration", "shots", "tagline", "cta", "promo", "music", "soundtrack", "sfx", "captions", "layout", "labels", "hashtags", "voiceover", "cutout", "keepClips", "hook", "post"];
 
 export interface ValidateOptions {
   /** brand.json to use when the product names none (batch: the folder's brand.json). */
@@ -1187,6 +1197,18 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   }
 
   if (raw.matchClips !== undefined && raw.matchClips !== null && typeof raw.matchClips !== "boolean") ctx.err("matchClips", "must be true or false");
+  // "hook": a clip like the others (usually a few seconds of one), played first, before the opener.
+  let hookIndex: number | undefined;
+  if (raw.hook !== undefined && raw.hook !== null) {
+    const clipsIn = Array.isArray(raw.clips) ? raw.clips : [];
+    if (!isObject(raw.hook)) ctx.err("hook", 'must be a clip: {"src": "talk.mp4", "start": 61.2, "duration": 3, "sound": true}');
+    else if (!clipsIn.length) ctx.warn("hook", "a hook goes before the opener of a video with clips; this one has none, so it is left out");
+    else if (clipsIn.length >= LIMITS.clips) ctx.warn("hook", `the video already has ${LIMITS.clips} clips, the most it takes; the hook is left out`);
+    else {
+      hookIndex = clipsIn.length;
+      raw = { ...raw, clips: [...clipsIn, raw.hook] };
+    }
+  }
   const extra = parseExtras(ctx, raw);
   const more = parseMore(ctx, raw);
   if (more.customScenes.some((c) => c.after && shots && !shots.includes(c.after))) {
@@ -1224,6 +1246,16 @@ export function validateProduct(rawInput: unknown, baseDir: string, opts: Valida
   if (sfx !== undefined) product.sfx = sfx;
   if (captions) product.captions = captions;
   if (layout) product.layout = layout;
+  if (hookIndex !== undefined && extra.clips.length === hookIndex + 1) product.hook = hookIndex;
+  if (raw.post !== undefined && raw.post !== null) {
+    const po = raw.post;
+    if (!isObject(po) || Object.keys(po).some((k) => k !== "title" && k !== "description")) ctx.err("post", 'must be {"title": "...", "description": "..."}');
+    else {
+      const title = optString(ctx, po, "title", "post.title", 100);
+      const description = optString(ctx, po, "description", "post.description", 2000);
+      if (title || description) product.post = { ...(title ? { title } : {}), ...(description ? { description } : {}) };
+    }
+  }
   if (voiceover) product.voiceover = voiceover;
   if (cutout) product.cutout = cutout;
   if (raw.matchClips === false) product.matchClips = false;
@@ -1340,7 +1372,7 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     const p = `clips[${i}]`;
     const o = typeof item === "string" ? { src: item } : item;
     if (!isObject(o)) return ctx.err(p, 'must be a video path or {"src": ..., "start": 0, "duration": 4, "caption": ..., "sound": false, "speech": false}');
-    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker", "tighten", "punchIn", "cutaways"]);
+    only(ctx, o, p, ["src", "start", "duration", "caption", "sound", "speech", "transcript", "framing", "speaker", "tighten", "punchIn", "cutaways", "denoise", "speakers"]);
     const file = resolveFile(ctx, o.src, `${p}.src`, VIDEO_EXTENSIONS, "video");
     if (o.src === undefined || o.src === null || o.src === "") ctx.err(`${p}.src`, "is required");
     const caption = optString(ctx, o, "caption", `${p}.caption`, LIMITS.clipCaption);
@@ -1387,7 +1419,8 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
           if (!isObject(l) || typeof l.start !== "number" || typeof l.end !== "number" || !(l.end > l.start) || typeof l.text !== "string" || !l.text.trim()) return ctx.err(q, 'must be {"start": seconds, "end": seconds after start, "text": "what is said"}');
           // "at": when each word starts (written by opm quotes when the recognizer timed the words), for captions
           const at = Array.isArray(l.at) && l.at.every((x) => typeof x === "number" && Number.isFinite(x)) ? (l.at as number[]) : undefined;
-          lines.push({ start: l.start, end: l.end, text: l.text.trim().slice(0, 200), ...(at ? { at } : {}) });
+          const who = Number.isInteger(l.who) && (l.who as number) >= 1 ? (l.who as number) : undefined;
+          lines.push({ start: l.start, end: l.end, text: l.text.trim().slice(0, 200), ...(at ? { at } : {}), ...(who ? { who } : {}) });
         });
         if (lines.length) clip.transcript = lines.sort((a, b) => a.start - b.start);
       }
@@ -1398,6 +1431,8 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
     if (o.punchIn === false) clip.punchIn = false;
     if (o.cutaways !== undefined && typeof o.cutaways !== "boolean") ctx.err(`${p}.cutaways`, "must be true or false");
     if (o.cutaways === false) clip.cutaways = false;
+    if (o.denoise !== undefined && typeof o.denoise !== "boolean") ctx.err(`${p}.denoise`, "must be true or false");
+    if (o.denoise === false) clip.denoise = false;
     // Someone speaking, written down: the pauses between what is said are cut down to a breath.
     if (clip.sound && clip.transcript && o.tighten !== false) {
       const spans = tightSpans(clip.transcript, clip.start, clip.length);
@@ -1407,6 +1442,12 @@ function parseExtras(ctx: Ctx, raw: Record<string, unknown>): Extras {
         clip.spans = spans;
         clip.length = kept;
       }
+    }
+    if (o.speakers !== undefined && o.speakers !== null) {
+      const list = Array.isArray(o.speakers) ? o.speakers : [];
+      const people = list.map((sp) => (typeof sp === "string" ? { name: sp } : sp)).filter((sp): sp is { name: string; title?: string } => isObject(sp) && typeof sp.name === "string" && !!sp.name.trim() && (sp.title === undefined || typeof sp.title === "string"));
+      if (!Array.isArray(o.speakers) || people.length !== list.length || !people.length) ctx.err(`${p}.speakers`, 'must list the people in the order they first speak: ["Dana Lee", {"name": "Li Wei", "title": "CTO"}]');
+      else clip.speakers = people.slice(0, 6).map((sp) => ({ name: sp.name.trim().slice(0, LIMITS.speakerName), ...(sp.title?.trim() ? { title: sp.title.trim().slice(0, LIMITS.speakerTitle) } : {}) }));
     }
     if (o.speaker !== undefined && o.speaker !== null && o.speaker !== "") {
       const sp = typeof o.speaker === "string" ? { name: o.speaker } : o.speaker;

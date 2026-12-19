@@ -27,7 +27,7 @@ export interface AssetMap {
   /** Background color of photos shot on a plain background, by asset path; they are framed on a card. */
   photoBg?: Record<string, string>;
   /** Footage, already trimmed and converted to H.264. */
-  clips?: { src: string; sound: boolean; size?: { width: number; height: number }; path?: FramePoint[]; cutaways?: Cutaway[] }[];
+  clips?: { src: string; sound: boolean; size?: { width: number; height: number }; path?: FramePoint[]; cutaways?: Cutaway[]; voices?: Voice[] }[];
   variants?: string[];
   steps?: string[];
   box?: string;
@@ -44,6 +44,13 @@ export interface AssetMap {
   bumpers?: { open?: { src: string; kind: "video" | "image"; sound: boolean }; close?: { src: string; kind: "video" | "image"; sound: boolean } };
   /** The user's own scenes: processed HTML and motion lines, by custom scene id. */
   custom?: Record<string, { html: string; motion: string[] }>;
+}
+
+/** Who speaks when in a clip scene (seconds into the scene; who from 1), for name bars that follow the speaker. */
+export interface Voice {
+  who: number;
+  start: number;
+  end: number;
 }
 
 /** A product photo shown over a clip for a moment while its sound goes on (seconds into the scene). */
@@ -384,11 +391,29 @@ function spotlight(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
 }
 
 /** Who speaks in a clip: their name (and title) in a bar low on the left. */
-function speakerBar(sp: Product["clips"][number]["speaker"], f: Format): string {
+function speakerBar(sp: Product["clips"][number]["speaker"], f: Format, cls = ""): string {
   if (!sp) return "";
   const name = fit("div", "clip-speaker-name", sp.name, by(f, 42, 42, 36), 30, 1, 1.15);
   const title = sp.title ? fit("div", "clip-speaker-title", sp.title, by(f, 30, 30, 28), 28, 2, 1.2) : "";
-  return `<div class="clip-speaker">${name}${title}</div>`;
+  return `<div class="clip-speaker${cls}"${cls ? " data-layout-allow-overlap" : ""}>${name}${title}</div>`;
+}
+
+/**
+ * Runs of one speaker: lines by the same person (and the gaps between them) joined, so the bar
+ * changes only when someone else starts talking. Only people the clip names.
+ */
+export function speakerRuns(voices: Voice[], named: number, duration: number): Voice[] {
+  const runs: Voice[] = [];
+  for (const v of [...voices].sort((a, b) => a.start - b.start)) {
+    if (v.who < 1 || v.who > named || v.start >= duration) continue;
+    const last = runs[runs.length - 1];
+    if (last && last.who === v.who) last.end = Math.min(duration, v.end);
+    else {
+      if (last) last.end = Math.max(last.end, v.start);
+      runs.push({ who: v.who, start: Math.max(0, v.start), end: Math.min(duration, v.end) });
+    }
+  }
+  return runs;
 }
 
 /** The logo (or, without one, the brand name) small in a corner of the footage, on every clip scene. */
@@ -408,16 +433,25 @@ function clip(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const sound = c?.sound ? `data-has-audio="true" data-volume="1"` : "muted";
   const mark = watermark(p, a, f);
   const cuts = (c?.cutaways ?? []).filter((x) => x.at >= 0 && x.at + x.duration <= sc.duration);
+  // Several people named and told apart: the bar of whoever is talking, changing when the speaker does.
+  const runs = p.clips[i]?.speakers?.length && c?.voices?.length ? speakerRuns(c.voices, p.clips[i]!.speakers!.length, sc.duration) : [];
   const html = `
     <div class="clip-wrap"><video id="${sc.id}-video" class="clip-video" src="${esc(c?.src ?? "")}" data-start="0" data-duration="${sc.duration}" data-media-start="0" ${sound} playsinline data-layout-allow-occlusion></video></div>
     ${cuts.map((x, k) => `<div class="cutaway cw${k + 1}" data-layout-allow-occlusion><img class="cutaway-img" src="${esc(x.src)}" alt="" /></div>`).join("")}
     ${caption ? `<div class="clip-caption${(p.clips[i]?.speech || p.clips[i]?.transcript) && f !== "portrait" ? " clip-caption-top" : ""}${f === "portrait" && mark ? " clip-caption-under-mark" : ""}">${fit("p", "clip-text", caption, by(f, 46, 42, 38), 28, 2, 1.18)}</div>` : ""}
-    ${speakerBar(p.clips[i]?.speaker, f)}${mark}`;
+    ${runs.length ? (p.clips[i]?.speakers ?? []).map((sp, k) => speakerBar(sp, f, ` sp${k + 1}`)).join("") : speakerBar(p.clips[i]?.speaker, f)}${mark}`;
   const motion = [
     `tl.fromTo(S+" .clip-wrap",{scale:1.06},{scale:1,duration:D,ease:"none"},T) /*keep-time*/`,
     `tl.fromTo(S+" .clip-caption",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},T+0.3)`,
   ];
-  if (p.clips[i]?.speaker) motion.push(`tl.fromTo(S+" .clip-speaker",{opacity:0,x:-40},{opacity:1,x:0,duration:0.6,ease:"power3.out"},T+0.5)`);
+  if (runs.length) {
+    motion.push(`tl.set(S+" .clip-speaker",{opacity:0},T)`);
+    runs.forEach((r, k) => {
+      const s = `S+" .sp${r.who}"`;
+      motion.push(`tl.fromTo(${s},{opacity:0,x:-30},{opacity:1,x:0,duration:0.4,ease:"power3.out"},T+${Math.max(0.2, r.start).toFixed(3)}) /*keep-time*/`);
+      if (k < runs.length - 1) motion.push(`tl.to(${s},{opacity:0,duration:0.25,ease:"power2.in"},T+${Math.max(0.2, runs[k + 1]!.start - 0.25).toFixed(3)}) /*keep-time*/`);
+    });
+  } else if (p.clips[i]?.speaker) motion.push(`tl.fromTo(S+" .clip-speaker",{opacity:0,x:-40},{opacity:1,x:0,duration:0.6,ease:"power3.out"},T+0.5)`);
   // Cutaways: the product for a moment while the speaker goes on talking, a quick fade in and out.
   cuts.forEach((x, k) => {
     const s = `S+" .cw${k + 1}"`;

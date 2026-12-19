@@ -399,7 +399,12 @@
               "description": "Move scene cuts onto the beat of the music (default on for a track picked from a folder)."
             },
             "mood": {
-              "enum": ["upbeat", "calm", "bold", "elegant"],
+              "enum": [
+                "upbeat",
+                "calm",
+                "bold",
+                "elegant"
+              ],
               "description": "With a folder: the mood of the track to pick (default: the soundtrack's mood, else the style's)."
             }
           }
@@ -420,7 +425,10 @@
     },
     "keepClips": {
       "type": "array",
-      "items": { "type": "integer", "minimum": 1 },
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
       "minItems": 1,
       "uniqueItems": true,
       "description": "Only these clips, by number from 1, in this order. Mostly in a version, such as the 15 s teaser opm recap writes."
@@ -481,8 +489,24 @@
                 "description": "Subtitles of what is said in the clip, read from its sound on this machine (needs \"opm setup speech\"): true (the product's language) or the language spoken",
                 "default": false,
                 "oneOf": [
-                  { "type": "boolean" },
-                  { "enum": ["en", "zh-CN", "zh-TW", "ja", "ko", "es", "fr", "de", "pt", "ru", "ar"] }
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "enum": [
+                      "en",
+                      "zh-CN",
+                      "zh-TW",
+                      "ja",
+                      "ko",
+                      "es",
+                      "fr",
+                      "de",
+                      "pt",
+                      "ru",
+                      "ar"
+                    ]
+                  }
                 ]
               },
               "transcript": {
@@ -490,8 +514,36 @@
                 "type": "array",
                 "items": {
                   "type": "object",
-                  "required": ["start", "end", "text"],
-                  "properties": { "start": { "type": "number", "minimum": 0 }, "end": { "type": "number" }, "text": { "type": "string", "maxLength": 200 }, "at": { "type": "array", "items": { "type": "number" }, "description": "When each word starts, in seconds in the file (opm quotes writes it when the recognizer times words): captions light each word as it is said." } },
+                  "required": [
+                    "start",
+                    "end",
+                    "text"
+                  ],
+                  "properties": {
+                    "start": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "end": {
+                      "type": "number"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "at": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "When each word starts, in seconds in the file (opm quotes writes it when the recognizer times words): captions light each word as it is said."
+                    },
+                    "who": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Who says this line (opm setup speakers): 1 for the first voice heard, 2 for the next; names come from \"speakers\"."
+                    }
+                  },
                   "additionalProperties": false
                 }
               },
@@ -499,6 +551,11 @@
                 "type": "boolean",
                 "default": true,
                 "description": "A clip that plays its sound and has a transcript: pauses longer than 0.6 s between what is said are cut down to a breath. false keeps them."
+              },
+              "denoise": {
+                "type": "boolean",
+                "default": true,
+                "description": "A clip of someone talking (sound and a transcript or speech): rumble and steady background noise are taken down and the voice made a little clearer. false keeps the sound as recorded."
               },
               "cutaways": {
                 "type": "boolean",
@@ -567,6 +624,34 @@
                     }
                   }
                 ]
+              },
+              "speakers": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 6,
+                "description": "Several people in the clip, in the order they first speak (opm recap reads several rows for one file in people.csv). With opm setup speakers the name bar follows whoever is talking, and vertical crops follow their face.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "name"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             }
           }
@@ -1044,7 +1129,7 @@
     },
     "versions": {
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 12,
       "description": "Other versions of this product's video. Each changes some fields; the rest come from the product.",
       "items": {
         "type": "object",
@@ -1209,7 +1294,12 @@
                     "description": "Move scene cuts onto the beat of the music (default on for a track picked from a folder)."
                   },
                   "mood": {
-                    "enum": ["upbeat", "calm", "bold", "elegant"],
+                    "enum": [
+                      "upbeat",
+                      "calm",
+                      "bold",
+                      "elegant"
+                    ],
                     "description": "With a folder: the mood of the track to pick (default: the soundtrack's mood, else the style's)."
                   }
                 }
@@ -1300,7 +1390,10 @@
           },
           "keepClips": {
             "type": "array",
-            "items": { "type": "integer", "minimum": 1 },
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
             "minItems": 1,
             "uniqueItems": true,
             "description": "Only these clips, by number from 1, in this order (a teaser of the best shots)."
@@ -1310,6 +1403,56 @@
           },
           "sfx": {
             "$ref": "#/$defs/sfx"
+          },
+          "hook": {
+            "type": "object",
+            "description": "A few seconds played before the opener, not again with the other clips: a clip, as in \"clips\" (opm quotes and opm reactions with --shorts write one per short: the strongest line, or the start of the applause).",
+            "required": [
+              "src"
+            ],
+            "properties": {
+              "src": {
+                "type": "string"
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "duration": {
+                "type": "number"
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "speech": {},
+              "transcript": {
+                "type": "array"
+              },
+              "cutaways": {
+                "type": "boolean"
+              }
+            }
+          },
+          "post": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "This video's own post text (a short): post.txt and opm pack use it instead of the name with the tagline and the lists of features and specs.",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            }
+          },
+          "layout": {
+            "enum": [
+              "footage",
+              "product"
+            ]
           }
         }
       }
@@ -1334,6 +1477,50 @@
       },
       "additionalProperties": {
         "type": "object"
+      }
+    },
+    "hook": {
+      "type": "object",
+      "description": "A few seconds played before the opener, not again with the other clips: a clip, as in \"clips\" (opm quotes and opm reactions with --shorts write one per short: the strongest line, or the start of the applause).",
+      "required": [
+        "src"
+      ],
+      "properties": {
+        "src": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration": {
+          "type": "number"
+        },
+        "sound": {
+          "type": "boolean"
+        },
+        "speech": {},
+        "transcript": {
+          "type": "array"
+        },
+        "cutaways": {
+          "type": "boolean"
+        }
+      }
+    },
+    "post": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "This video's own post text (a short): post.txt and opm pack use it instead of the name with the tagline and the lists of features and specs.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        }
       }
     }
   },

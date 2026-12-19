@@ -101,16 +101,18 @@ export function toVtt(cues: Cue[]): string {
 
 /** Title, description and hashtags to paste when posting the video, from product.json only. */
 export function postText(p: Product): string {
-  const title = p.tagline ? `${p.name}: ${p.tagline}` : p.name;
+  const title = p.post?.title ?? (p.tagline ? `${p.name}: ${p.tagline}` : p.name);
   const lines: string[] = [];
   lines.push(`TITLE`, title.length > 100 ? p.name.slice(0, 100) : title, ``);
   lines.push(`DESCRIPTION`);
-  if (p.tagline) lines.push(p.tagline);
-  if (p.features.length) {
+  // A short of its own (opm quotes --shorts): its own words, not the product's whole list.
+  if (p.post?.description) lines.push(p.post.description);
+  else if (p.tagline) lines.push(p.tagline);
+  if (!p.post?.description && p.features.length) {
     lines.push(``);
     for (const f of p.features) lines.push(`• ${f}`);
   }
-  if (p.specs.length) {
+  if (!p.post?.description && p.specs.length) {
     lines.push(``);
     for (const s of p.specs) lines.push(`${s.label}: ${s.value}`);
   }
@@ -129,6 +131,9 @@ export function postText(p: Product): string {
 /** The parts of a post, as data, so a distribution pack can fit them to each platform's limits. */
 export interface PostData {
   name: string;
+  /** A video's own title and description (a short), used instead of name, tagline and the lists. */
+  title?: string;
+  description?: string;
   tagline?: string;
   brand?: string;
   language: string;
@@ -143,6 +148,8 @@ export function postData(p: Product): PostData {
   const tags = p.hashtags.length ? p.hashtags : p.brand.name ? [p.brand.name.replace(/\s+/g, "")] : [];
   return {
     name: p.name,
+    ...(p.post?.title ? { title: p.post.title } : {}),
+    ...(p.post?.description ? { description: p.post.description } : {}),
     ...(p.tagline ? { tagline: p.tagline } : {}),
     ...(p.brand.name ? { brand: p.brand.name } : {}),
     language: p.language,

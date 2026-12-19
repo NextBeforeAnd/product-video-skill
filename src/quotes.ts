@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { askJson, footageEngine, FootageError } from "./footage.ts";
 import { LIMITS, type Language } from "./schema.ts";
-import { addShortVersions, SHORTS_NOTE } from "./shorts.ts";
+import { addShortVersions, HOOK_MAX, hookLine, localTitle, SHORTS_NOTE, type ShortPlan } from "./shorts.ts";
 import { reactionsIn, type Reaction } from "./reactions.ts";
 import { transcribe, type Speech } from "./speech.ts";
 
@@ -199,23 +199,92 @@ export async function pickQuotes(files: string[], o: QuotesOptions): Promise<Quo
     // Running it again does not add the same passage twice: a quote already there keeps its clip.
     const at = (src: string, start: number) => clips.findIndex((c) => c && typeof c === "object" && (c as { src?: unknown }).src === src && Math.abs(Number((c as { start?: unknown }).start) - start) < 0.5);
     const r2 = (x: number) => Math.round(x * 100) / 100;
-    const numbers: number[] = [];
+    const line = (l: Speech) => ({ start: r2(l.start), end: r2(l.end), text: l.text, ...(l.at ? { at: l.at.map(r2) } : {}), ...(l.who ? { who: l.who } : {}) });
+    const numbers: { n: number; q: (typeof quotes)[number] }[] = [];
     let added = 0, full = 0;
     for (const q of quotes) {
       const start = r2(Math.max(0, q.start - 0.2));
       const end = r2(Math.min(jobs[q.file]!.length, q.end + 0.3));
       const had = at(q.src, start);
-      if (had >= 0) { numbers.push(had + 1); continue; }
+      if (had >= 0) { numbers.push({ n: had + 1, q }); continue; }
       if (clips.length >= LIMITS.clips) { full++; continue; }
-      clips.push({ src: q.src, start, duration: r2(end - start), sound: true, speech: lang, transcript: q.lines.map((l) => ({ start: r2(l.start), end: r2(l.end), text: l.text, ...(l.at ? { at: l.at.map(r2) } : {}) })) });
-      numbers.push(clips.length);
+      clips.push({ src: q.src, start, duration: r2(end - start), sound: true, speech: lang, transcript: q.lines.map(line) });
+      numbers.push({ n: clips.length, q });
       added++;
     }
     if (full) notes.push(`${full} quote(s) not added: a video takes ${LIMITS.clips} clips; remove some first`);
     raw.clips = clips;
-    if (o.shorts && numbers.length) notes.push(SHORTS_NOTE(addShortVersions(raw, numbers)));
+    if (o.shorts && numbers.length) {
+      // Each short: a hook of its strongest line, and its own title and description.
+      const copy = engine ? await draftCopy(numbers.map((x) => x.q.text), o.theme, lang, engine, notes) : undefined;
+      if (!engine) notes.push("shorts: titles are each passage's strongest line (no model); edit \"post\" in each short's version if you like");
+      const plans: ShortPlan[] = numbers.map(({ n, q }, k) => {
+        const h = hookLine(q.lines, terms, q.reaction);
+        const c = copy?.[k];
+        const title = c?.title || localTitle((h ?? q.lines[0]!).text);
+        return {
+          clip: n,
+          ...(h ? { hook: { src: q.src, start: r2(Math.max(0, h.start - 0.1)), duration: r2(Math.min(HOOK_MAX, h.end - h.start + 0.3)), sound: true, speech: lang, transcript: [line(h)], cutaways: false } } : {}),
+          post: { title, description: c?.description || `“${q.text}”` },
+          ...([...title].length <= LIMITS.tagline ? { tagline: title } : {}),
+          ...(c?.hashtags?.length ? { hashtags: c.hashtags } : {}),
+        };
+      });
+      notes.push(SHORTS_NOTE(addShortVersions(raw, plans)));
+    }
     writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
     notes.push(`added ${added} quote(s) as clips to ${path.basename(file)}, with what is said as their "transcript"`);
   }
   return { quotes, model: heard.model, notes };
+}
+
+const COPY_SCHEMA = {
+  type: "object",
+  properties: {
+    shorts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { title: { type: "string" }, description: { type: "string" }, hashtags: { type: "array", items: { type: "string" } } },
+        required: ["title", "description", "hashtags"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["shorts"],
+  additionalProperties: false,
+};
+
+/**
+ * A title, a description and a few hashtags for each short, drafted by the model from the quote
+ * alone (and the theme). Undefined, with a note, when the model can't: titles then come from the quotes.
+ */
+export async function draftCopy(texts: string[], theme: string, lang: Language, engine: NonNullable<ReturnType<typeof footageEngine>>, notes: string[]): Promise<{ title: string; description: string; hashtags: string[] }[] | undefined> {
+  try {
+    const v = (await askJson(
+      [
+        "You write the post text for short social media videos, each one a quote from a talk or interview.",
+        `The videos' theme, from the user: ${theme}`,
+        `For each quote, in the language with code ${lang}: a title of at most 60 characters that makes people stop scrolling, a description of one or two sentences, and 3 to 5 hashtags without #.`,
+        "Use only what the quote and the theme say: add no numbers, names, prices or claims that are not in them.",
+        'Answer with JSON only: {"shorts": [{"title": "...", "description": "...", "hashtags": ["..."]}]}, one per quote, in order.',
+      ].join("\n"),
+      texts.map((t, i) => `${i + 1}. ${t}`).join("\n"),
+      [],
+      COPY_SCHEMA,
+      engine,
+    )) as { shorts?: { title?: unknown; description?: unknown; hashtags?: unknown }[] };
+    const out = (v.shorts ?? []).slice(0, texts.length).map((s) => ({
+      title: typeof s.title === "string" ? localTitle(s.title, 100) : "",
+      description: typeof s.description === "string" ? s.description.trim().slice(0, 600) : "",
+      hashtags: Array.isArray(s.hashtags) ? s.hashtags.filter((h): h is string => typeof h === "string").map((h) => h.replace(/^#/, "").replace(/\s+/g, "")).filter(Boolean).slice(0, 5) : [],
+    }));
+    if (out.length !== texts.length) throw new FootageError("the answer did not have one entry per quote");
+    notes.push("shorts: titles, descriptions and hashtags drafted by the model from each quote; read them before posting (\"post\" and \"hashtags\" in each short's version)");
+    return out;
+  } catch (e) {
+    if (!(e instanceof FootageError)) throw e;
+    notes.push(`shorts: the model could not draft the post text (${e.message}); titles are each passage's strongest line`);
+    return undefined;
+  }
 }

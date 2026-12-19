@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cacheDir, runtimePath, speechModelDir, speechModelFor, SPEECH_MODELS, vadFile } from "./addons.ts";
+import { cacheDir, runtimePath, speakerModels, speechModelDir, speechModelFor, SPEECH_MODELS, vadFile } from "./addons.ts";
 import { splitWords } from "./captions.ts";
 import type { Language } from "./schema.ts";
 
@@ -20,6 +20,29 @@ export interface Speech {
   text: string;
   /** When each word of `text` (as captions split it) starts, on the same clock, when the recognizer timed its words. */
   at?: number[];
+  /** Who says it (opm setup speakers): 1 for the first voice heard in the range, 2 for the next... */
+  who?: number;
+}
+
+/**
+ * Each line's speaker: the voice that covers most of it, numbered from 1 in the order the voices are
+ * first heard. A line no turn covers by at least a third gets none.
+ */
+export function assignSpeakers(lines: Speech[], turns: { start: number; end: number; speaker: number }[]): Speech[] {
+  const order = new Map<number, number>();
+  for (const t of [...turns].sort((a, b) => a.start - b.start)) if (!order.has(t.speaker)) order.set(t.speaker, order.size + 1);
+  return lines.map((l) => {
+    const by = new Map<number, number>();
+    for (const t of turns) {
+      const o = Math.min(l.end, t.end) - Math.max(l.start, t.start);
+      if (o > 0) by.set(t.speaker, (by.get(t.speaker) ?? 0) + o);
+    }
+    let best: number | undefined;
+    let most = 0;
+    for (const [s, o] of by) if (o > most) { most = o; best = s; }
+    const { who: _old, ...rest } = l;
+    return best !== undefined && most >= (l.end - l.start) / 3 ? { ...rest, who: order.get(best)! } : rest;
+  });
 }
 
 const letters = (s: string) => [...s.normalize("NFKC").toLowerCase()].filter((ch) => /[\p{L}\p{N}]/u.test(ch));
@@ -106,7 +129,7 @@ export function speechReady(lang: Language, model?: string): { model: string } |
 
 function key(job: SpeechJob, model: string, lang: Language): string {
   const st = statSync(job.file);
-  return createHash("sha1").update(`${path.resolve(job.file)}\u0000${st.size}\u0000${st.mtimeMs}\u0000${job.start}\u0000${job.length}\u0000${model}\u0000${lang}\u0000v2`).digest("hex").slice(0, 20);
+  return createHash("sha1").update(`${path.resolve(job.file)}\u0000${st.size}\u0000${st.mtimeMs}\u0000${job.start}\u0000${job.length}\u0000${model}\u0000${lang}\u0000v2${speakerModels() ? "-who" : ""}`).digest("hex").slice(0, 20);
 }
 
 /**
@@ -147,9 +170,10 @@ export function transcribe(jobs: SpeechJob[], lang: Language, model?: string): {
         language: m.kind === "sensevoice" && !["zh", "en", "ja", "ko"].includes(CODE[lang]) ? "" : CODE[lang],
         threads: Math.max(1, Math.min(4, os.availableParallelism())),
         wavs,
+        ...(speakerModels() ? { speakers: speakerModels() } : {}),
       };
       const r = spawnSync(process.execPath, [workerPath()], { input: JSON.stringify(job), encoding: "utf8", maxBuffer: 32 * 1024 * 1024, timeout: 30 * 60 * 1000 });
-      let res: { ok?: boolean; results?: (Speech & { tokens?: string[]; ts?: number[] })[][] } = {};
+      let res: { ok?: boolean; results?: (Speech & { tokens?: string[]; ts?: number[] })[][]; turns?: { start: number; end: number; speaker: number }[][] } = {};
       try {
         res = JSON.parse((r.stdout ?? "").trim().split("\n").pop() ?? "");
       } catch {
@@ -157,10 +181,11 @@ export function transcribe(jobs: SpeechJob[], lang: Language, model?: string): {
       }
       if (r.status !== 0 || !res.ok || !res.results) throw new SpeechError(`speech recognition (${id}) failed: ${(r.stderr || r.error?.message || "").trim().slice(-600)}`);
       todo.forEach(({ i }, n) => {
-        const segs = cleanSpeech((res.results![n] ?? []).map(({ tokens, ts, ...s }) => {
+        const heard = cleanSpeech((res.results![n] ?? []).map(({ tokens, ts, ...s }) => {
           const at = tokens && ts ? alignWords(s.text.replace(/\s+/g, " ").trim(), tokens, ts, lang) : undefined;
           return at ? { ...s, at } : s;
         }));
+        const segs = res.turns?.[n] ? assignSpeakers(heard, res.turns[n]!) : heard;
         results[i] = segs;
         writeFileSync(path.join(dir, `${keys[i]}.json`), JSON.stringify(segs));
       });

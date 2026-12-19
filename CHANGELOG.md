@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.9.0
+
+Shorts ready to post: a hook, their own words, clean sound, packed per platform; and who is talking.
+
+- Hook: each short from `--shorts` opens on its strongest line (the one the audience answered, or
+  with the theme's words) before the opener; a reaction's short opens on the applause. `"hook"` in
+  a version is a clip of its own, played first and not again.
+- Each short has its own title, description and hashtags (`"post"`, `"tagline"`, `"hashtags"` in
+  its version): drafted by the model from the quote alone, or its strongest line without one.
+  post.txt and `opm pack` use them instead of the product's lists.
+- Denoise: clips of someone talking get rumble and steady background noise taken down (about 10 dB
+  on a noisy test) before the loudness match. `"denoise": false` on a clip keeps the sound as recorded.
+- `opm make --versions shorts --pack tiktok,reels,shorts`: every short rendered and packed per
+  platform. A version other than the main video now always gets its own folder.
+- `opm setup speakers` (optional, 35 MB): who talks when in clips with speech. `"speakers"` on a
+  clip (or several rows for one file in people.csv) names them in the order they first speak: the
+  name bar changes with the speaker, and with `opm setup face` a vertical crop follows the face
+  whose mouth moves while each one talks.
+- A product can now have up to 12 versions (8 shorts and a teaser fit).
+
 ## 1.8.0
 
 One long video, several shorts; captions timed by the voice; the product while the speaker talks.

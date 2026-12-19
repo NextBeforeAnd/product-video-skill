@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FootageError } from "./footage.ts";
 import { LIMITS } from "./schema.ts";
-import { addShortVersions, SHORTS_NOTE } from "./shorts.ts";
+import { addShortVersions, SHORTS_NOTE, type ShortPlan } from "./shorts.ts";
 
 /** A stretch of crowd noise: seconds in the file, and how much louder than the file's usual level it is (dB). */
 export interface Reaction {
@@ -157,14 +157,16 @@ export function pickReactions(files: string[], o: { count?: number; lead?: numbe
     const clips = Array.isArray(raw.clips) ? [...raw.clips] : [];
     // Running it again does not add the same passage twice: a moment already there keeps its clip.
     const at = (src: string, start: number) => clips.findIndex((c) => c && typeof c === "object" && (c as { src?: unknown }).src === src && Math.abs(Number((c as { start?: unknown }).start) - start) < 0.5);
-    const numbers: number[] = [];
+    const numbers: ShortPlan[] = [];
+    // The hook of a reaction's short: the first seconds of the applause itself, before the opener.
+    const hookOf = (m: (typeof moments)[number]) => ({ src: m.src, start: m.reaction.start, duration: Math.round(Math.min(3, m.reaction.end - m.reaction.start) * 10) / 10, sound: true, cutaways: false });
     let added = 0, full = 0;
     for (const m of moments) {
       const had = at(m.src, m.start);
-      if (had >= 0) { numbers.push(had + 1); continue; }
+      if (had >= 0) { numbers.push({ clip: had + 1, hook: hookOf(m) }); continue; }
       if (clips.length >= LIMITS.clips) { full++; continue; }
       clips.push({ src: m.src, start: m.start, duration: Math.round((m.end - m.start) * 10) / 10, sound: true });
-      numbers.push(clips.length);
+      numbers.push({ clip: clips.length, hook: hookOf(m) });
       added++;
     }
     if (full) notes.push(`${full} moment(s) not added: a video takes ${LIMITS.clips} clips; remove some first`);

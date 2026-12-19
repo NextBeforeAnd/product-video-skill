@@ -184,20 +184,24 @@ export function platformText(post: PostData, id: string): PlatformText {
   const notes: string[] = [];
   const out: PlatformText = { caption: "", hashtags: [], notes };
   if (pf.title) {
-    const full = post.tagline ? `${post.name}: ${post.tagline}` : post.name;
-    out.title = chars(full) <= pf.title ? full : clip(post.name, pf.title);
+    const full = post.title ?? (post.tagline ? `${post.name}: ${post.tagline}` : post.name);
+    out.title = chars(full) <= pf.title ? full : clip(post.title ?? post.name, pf.title);
     if (out.title !== full) notes.push(`title shortened to ${pf.title} characters`);
   }
   if (pf.caption === 0) return out;
   const tags = [...new Set(post.hashtags.map(hashtag).filter(Boolean))];
   out.hashtags = tags.slice(0, pf.hashtags);
   if (pf.hashtags > 0 && tags.length > out.hashtags.length) notes.push(`${tags.length - out.hashtags.length} hashtag(s) left out: ${pf.label} takes at most ${pf.hashtags}`);
-  let features = [...post.features];
-  let specs = pf.specs ? [...post.specs] : [];
+  // A short with its own words leaves the product's lists out.
+  let features = post.description ? [] : [...post.features];
+  let specs = pf.specs && !post.description ? [...post.specs] : [];
   const build = () => {
     const blocks: string[] = [];
     // Where there is no title field the first line does that job.
-    if (pf.title) {
+    if (post.description) {
+      if (!pf.title) blocks.push(post.title ?? post.name);
+      blocks.push(post.description);
+    } else if (pf.title) {
       if (post.tagline && !out.title?.includes(post.tagline)) blocks.push(post.tagline);
     } else blocks.push(post.tagline ? `${post.name}: ${post.tagline}` : post.name);
     if (features.length) blocks.push(features.map((f) => `• ${f}`).join("\n"));
@@ -216,8 +220,8 @@ export function platformText(post: PostData, id: string): PlatformText {
     features.pop();
     text = build();
   }
-  if (specs.length < (pf.specs ? post.specs.length : 0)) notes.push(`${post.specs.length - specs.length} spec line(s) left out to fit ${pf.caption} characters`);
-  if (features.length < post.features.length) notes.push(`${post.features.length - features.length} selling point(s) left out to fit ${pf.caption} characters`);
+  if (!post.description && specs.length < (pf.specs ? post.specs.length : 0)) notes.push(`${post.specs.length - specs.length} spec line(s) left out to fit ${pf.caption} characters`);
+  if (!post.description && features.length < post.features.length) notes.push(`${post.features.length - features.length} selling point(s) left out to fit ${pf.caption} characters`);
   if (chars(text) > pf.caption) {
     text = clip(text, pf.caption);
     notes.push(`caption cut to ${pf.caption} characters`);
