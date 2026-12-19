@@ -1,53 +1,99 @@
-# Open Product Motion
+<p align="center">
+  <img src="docs/images/hero-zh.jpg" alt="Open Product Motion：放进产品图，拿到产品视频。同一款产品渲染出横版、竖版、方形和 4:5。" width="100%">
+</p>
 
-[English](README.md)
+<p align="center">
+  <b>把手上现成的产品图、规格和 Logo，做成各平台都能直接发的产品短视频。<br>在你自己的电脑上渲染。不用注册账号，不用订阅，也不用视频团队。</b>
+</p>
 
-Open Product Motion 把你手上已有的产品资料（产品图、Logo、品牌色、规格和卖点）做成一条短的产品视频。它会生成一个可编辑的视频工程，并在你自己的电脑上渲染成 MP4。面向外贸公司、制造商和独立卖家：没有视频团队，也能为商品页、产品目录和社媒做出干净的产品视频。
+<p align="center">
+  <a href="https://www.npmjs.com/package/product-video-skill"><img src="https://img.shields.io/npm/v/product-video-skill?color=0F4C5C&label=npm" alt="npm 版本"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-E36414" alt="Apache-2.0 许可证"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.19-13212B" alt="Node.js 22.19 或更新版本">
+  <img src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-tested%20in%20CI-5d7680" alt="Linux、macOS、Windows 均在 CI 中测试">
+</p>
 
-- **输入：** 一个 `product.json` 和一个图片文件夹。
-- **输出：** 可编辑的 [HyperFrames](https://github.com/heygen-com/hyperframes) 工程（普通的 HTML、CSS 和 GSAP），以及 1080p MP4，支持横版 16:9、竖版 9:16、方形 1:1 和 4:5，同时输出封面图。
-- **语言：** 英文、简体中文、繁体中文、日文、韩文、西班牙文、法文、德文、葡萄牙文、俄文和阿拉伯文（从右到左排版）。
-- **时长和风格：** 默认按每个镜头的标准时长，也可以指定 15、30、60 秒等目标时长。四种风格预设（`classic` 经典、`minimal` 简约、`industrial` 工业、`premium` 高端），各有自己的配色和动效节奏。
-- **背景音乐：** 默认按风格现场生成原创配乐（没有版权问题），镜头切换处有 whoosh 音效；也可以用你自己的音乐文件，自动淡入淡出并对齐视频时长。
-- **批量生成：** 导入产品表格（CSV 或 Excel），共用一份品牌设置，一条命令渲染整个产品目录。
-- **各种产品图都能用：** 透明背景的抠图 PNG 直接放在画面上；纯白或纯灰背景拍的产品图会自动裁掉多余边距，放在同色卡片上展示。
-- **自己拍的视频和更多镜头：** 可以放入你自己拍或 AI 生成的短视频（`opm footage` 从一个文件夹里挑出最好的镜头，并排除抖动的镜头；`opm recap` 用一个文件夹和一句话做出活动回顾；片段里的人声可以转成字幕），还有多款颜色/型号并排、使用步骤、包装清单、尺寸标注图、促销角标，以及结尾页的二维码。
-- **一份数据，多种语言：** 在 `product.json` 里写好各语言文案，每种语言各出一版视频。支持品牌自己的字体、圆角、阴影和动效节奏。
-- **电商后台导出表：** Shopify 或 WooCommerce 导出的商品表可以直接导入，自动下载商品图。
-- **导出：** 除 MP4 外还可导出 GIF 和 WebM，支持 60 fps、1440p 和 4K（4:5 也支持），镜头切换可以对齐音乐节拍，批量渲染可以并行，失败的产品可以单独重跑。
-- **自己的品牌和镜头：** 一个可在多个产品间共用的主题文件（配色、动效、转场、CSS），用 HTML 和 CSS 自己写的镜头，片头片尾放自己的 Logo 动画或结束画面。另有客户评价、认证标志、型号对比表和前后对比划变。
-- **拿来就能发：** 每条视频渲染后都会自动检查（黑屏或画面静止、首帧空白、响度、平台时长限制），并附带 SRT 和 WebVTT 字幕，以及含标题、描述和话题标签的发布文案。同一产品可一次出多个版本（例如 15 秒和 30 秒，或两种风格），在预览页上并排对比。
-- **接入现有工作流（v0.7）：** 直接从 Shopify 或 WooCommerce 店铺拉取商品，店铺里改了就重新出片；监听素材文件夹，放进新产品就自动出片；按平台整理的分发包（视频、按平台尺寸的封面、按字数限制裁好的文案、字幕、上传表）；团队模板（主题、镜头、片头片尾、音乐、品牌设置）放在一个 git 仓库里共用。
-- **配音和抠图（v0.8）：** 用视频的语言、由你电脑上的语音朗读文案生成旁白，字幕跟着配音走，配音时背景音乐自动压低；在桌面、货架上拍的产品照，可以用本地 AI 模型（可选安装）抠出产品，效果接近棚拍图。
-- **开箱即用（v0.9）：** 首次使用时自动安装 FFmpeg 和 Chrome；渲染失败不会挡住下一次运行；默认有配乐和镜头切换音效；配音可以配上逐词高亮的大字幕。
-- **手动改、翻译、智能取景（v0.9）：** `opm studio` 在你电脑上打开一个页面，改文字、换图、调镜头顺序，旁边实时播放视频；`opm translate` 用 Claude 或任何 OpenAI 兼容模型起草其他语言版本，在有人校对前一直带着“机器翻译”标记；视频素材裁成其他画幅时，镜头跟着产品走，而不是只取中间。
-- **本地运行。** 不需要账号或订阅；除了可选的 `opm translate`、`opm footage` 和 `opm recap` 的模型调用（不用模型也能只按画面检查运行），也不需要 AI API Key。语音、语音识别和抠图模型都在你的电脑上运行。不会重新生成或重画产品。
+<p align="center">
+  <a href="#一分钟试用">马上试用</a> ·
+  <a href="#能做什么">能做什么</a> ·
+  <a href="#亮点">亮点</a> ·
+  <a href="#快速开始">完整文档</a> ·
+  <a href="#限制">限制</a> ·
+  <a href="README.md">English</a>
+</p>
 
-| 16:9 | 9:16 |
-| --- | --- |
-| ![16:9 画面](docs/images/tidewren-landscape.jpg) | ![9:16 画面](docs/images/tidewren-portrait.jpg) |
+<p align="center">
+  <img src="docs/images/demo.gif" alt="用示例水壶做出的 24 秒产品视频：开场、多角度、细节特写、规格表、卖点和收尾" width="800">
+  <br><sub><code>examples/tidewren-bottle</code> 的成片，只用了一个 <code>product.json</code> 和六张图。MP4 里有声音。</sub>
+</p>
 
-1:1 中文（`examples/tidewren-bottle-zh`）:
+## 怎么用
 
-![1:1 中文画面](docs/images/tidewren-zh-square.jpg)
+![产品图、Logo 和 product.json 进去，opm make 出来四种画幅的 MP4，外加封面、字幕和发布文案](docs/images/how-it-works-zh.jpg)
 
-风格预设（`minimal` 简约、`industrial` 工业、`premium` 高端；同一产品和图片，未设置品牌色）：
+1. **写清楚产品**：一个 `product.json`，填产品名、图片、Logo、品牌色、卖点、规格和行动号召。只有产品名和一张图是必填的。
+2. **运行 `opm make`**：它会校验输入，生成可编辑的视频工程（基于 [HyperFrames](https://github.com/heygen-com/hyperframes) 的普通 HTML、CSS 和 GSAP），检查每一行字都放得下，然后渲染 MP4。
+3. **直接发布**：每条视频都附带封面图、SRT 和 WebVTT 字幕，以及含标题、描述和话题标签的发布文案；也可以按平台一键整理成分发包。
 
-![三种风格预设](docs/images/styles.jpg)
+产品图原样使用，绝不重画。`product.json` 里没写的内容（尺寸、材质、起订量、认证、联系方式）在视频里就不出现，不会凭空编造。
 
-v0.5 新镜头（`examples/tidewren-bottle-plus`）：自己拍的视频、多款并排、尺寸标注、使用步骤、包装清单，以及结尾的二维码：
+## 一分钟试用
 
-![v0.5 新镜头，16:9](docs/images/plus-landscape.jpg)
+需要 Node.js 22.19 或更新版本。FFmpeg 和 Chrome 首次使用时会自动安装。
 
-v0.6 新镜头（`examples/tidewren-bottle-pro`，`Harbor` 主题，评价和认证均为示例占位）：前后对比、型号对比、客户评价、认证标志、用 HTML 写的镜头，以及结尾的 Logo 动画：
+```bash
+npx -y product-video-skill init my-product/product.json     # 生成一份待填写的模板
+npx -y product-video-skill make my-product/product.json --out out/my-product
+```
 
-![v0.6 新镜头，4:5](docs/images/pro-feed.jpg)
+也可以直接渲染仓库里的示例水壶：
 
-阿拉伯文，从右到左（`examples/brightquill-lamp-ar`）：
+```bash
+git clone https://github.com/NextBeforeAnd/product-video-skill.git && cd product-video-skill
+npm install
+node dist/cli.js make examples/tidewren-bottle/product.json   # 横版和竖版 MP4 输出到 opm-out/
+```
 
-![阿拉伯文 16:9 画面](docs/images/lamp-ar-landscape.jpg)
+## 能做什么
 
-样例产品的演示视频附在 [Releases](../../releases) 里。
+| | 你提供 | 你得到 |
+| --- | --- | --- |
+| **产品视频** | 产品图、规格、Logo、品牌色 | 用于商品页、产品目录和社媒的短视频（15、30、60 秒或自定时长），横版、竖版、方形和 4:5 都有 |
+| **整个产品目录** | 产品表格、Shopify 或 WooCommerce 店铺，或一个随时放入新产品的文件夹 | 每个产品一条视频，产品有改动就重新出片 |
+| **展会和活动回顾** | 一个视频素材文件夹，加一句话说明活动 | 自动挑出最好的镜头（排除抖动和跑题的），配上开场、字幕和收尾（[`opm recap`](#一句话出片opm-recap)） |
+| **长视频切短视频** | 一场演讲、圆桌或直播的录像 | 挑出最精彩的段落做成短视频，删掉停顿，字幕跟着说话节奏走（[`opm quotes`](#挑金句删停顿出预告版)） |
+
+**十六种镜头**，只有你的数据里有对应内容时才会出现：
+
+![其中十二种镜头：开场加促销角标、多色并排、细节特写、尺寸图、前后对比、型号对比、规格表、使用步骤、包装清单、客户评价、认证标志、收尾加二维码](docs/images/scenes-zh.jpg)
+
+## 亮点
+
+**每种画幅单独排版。** 横版、竖版、方形和 4:5 各有自己的布局，不靠裁切。竖版文字都放在短视频平台按钮遮不到的安全区里，产品名再长也会自动缩小，不会溢出。
+
+**四种风格，改一行 JSON。** `classic` 经典、`minimal` 简约、`industrial` 工业、`premium` 高端，各有配色和动效节奏。你的品牌色、字体、圆角和 Logo 动画叠加在上面，也可以写进一个所有产品共用的主题文件。
+
+![同一款台灯的经典、简约、工业、高端四种风格](docs/images/styles.jpg)
+
+**11 种语言。** 英文、简体中文、繁体中文、日文、韩文、西班牙文、法文、德文、葡萄牙文、俄文，以及从右到左排版的阿拉伯文。一个 `product.json` 写好多语言文案，每种语言各出一版；也可以让 `opm translate` 先起草，再由人校对。
+
+![同一条视频的英文、简体中文和阿拉伯文版本](docs/images/languages.jpg)
+
+**自带声音。** 按风格现场生成原创配乐（没有版权问题），镜头切换卡在节拍上。也可以换成你自己的音乐或音乐库，加上用你电脑上的语音朗读的旁白，以及逐词高亮的大字幕。
+
+**拿来就能发。** 每条视频渲染后都会自动检查黑屏或静止画面、首帧空白、响度和平台时长限制。`opm pack` 按平台整理视频，配好对应尺寸的封面、按字数限制裁好的文案和上传表。
+
+**交给 AI Agent 来做。** Claude Code、Codex、Gemini CLI 等 Agent 可以读你的规格书，填好 `product.json`，再运行命令行（[怎么用](#在-ai-agent-里使用claude-codecodex-等)）。也提供本地 MCP 服务。核心流程不需要任何模型或 API Key。
+
+**随便改。** 工程就是普通的 HTML 和 CSS。在 `opm studio` 里一边播放一边改文字、换图、调镜头顺序，或者用 HTML 自己写镜头。
+
+## 不做什么
+
+它用你的素材做视频，不替你编素材。它不生成产品图，不写你没给的信息，不帮你上传或定时发布，也不是在线服务。客户评价和认证标志按你写的原样展示。哪些已经测试、哪些还没有，见[限制](#限制)和[平台情况](#平台情况)。
+
+---
+
+以下是完整的使用文档。
 
 ## 快速开始
 
