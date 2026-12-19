@@ -93,6 +93,20 @@ export function spreadWords(text: string, a: number, b: number, lang: Language):
   return words;
 }
 
+/**
+ * The words of a line at the times the recognizer heard them (`at`: when each word starts), each
+ * lit until the next one starts. Spread by length instead when the times do not fit the words.
+ */
+export function timedWords(text: string, at: (number | undefined)[] | undefined, a: number, b: number, lang: Language): Word[] {
+  const parts = splitWords(text, lang);
+  if (!at || at.length !== parts.length || at.some((x, i) => x === undefined || x < a - 0.05 || x > b || (i > 0 && x < at[i - 1]!))) return spreadWords(text, a, b, lang);
+  return parts.map((w, i) => {
+    const s = Math.max(a, at[i]!);
+    const e = i + 1 < parts.length ? Math.max(s + 0.05, at[i + 1]!) : Math.max(s + 0.05, b);
+    return { text: w, start: +s.toFixed(3), end: +Math.min(b, e).toFixed(3) };
+  });
+}
+
 /** Lines of a few words: a new line when the next word would not fit, and at each new sentence. */
 export function chunkWords(words: Word[], maxWidth: number): Chunk[] {
   const chunks: Chunk[] = [];

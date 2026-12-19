@@ -60,3 +60,23 @@ export function punchIn(c: Pick<Clip, "punchIn" | "framing">, k: number): string
   // Scale up, then crop back to the size before: 2*round(iw/(2z)) lands on the even size it came from.
   return `${even},scale=iw*${z}:ih*${z},crop=2*round(iw/${2 * z}):2*round(ih/${2 * z}):(iw-ow)*${p.x}:(ih-oh)*${p.y},setsar=1`;
 }
+
+/** Longest a cutaway stays, and the clip length from which there is one. */
+export const CUTAWAY_SECONDS = 2.2;
+const CUTAWAY_FROM = 8;
+
+/**
+ * When to cut away from someone talking to a product photo, for a clip that plays `length` seconds:
+ * none under 8 s, then one for every 7 s or so (at most 3), spread out, never in the first 2.5 s
+ * (the speaker is introduced) or the last 2 s. Photos are used in turn.
+ */
+export function planCutaways(length: number, photos: string[]): { src: string; at: number; duration: number }[] {
+  if (length < CUTAWAY_FROM || !photos.length) return [];
+  const n = Math.min(3, Math.max(1, Math.floor((length - 4) / 7)));
+  const room = length - 4.5;
+  return Array.from({ length: n }, (_, k) => ({
+    src: photos[k % photos.length]!,
+    at: Math.round((2.5 + ((k + 0.5) * room) / n - CUTAWAY_SECONDS / 2) * 100) / 100,
+    duration: CUTAWAY_SECONDS,
+  }));
+}

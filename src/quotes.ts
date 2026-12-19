@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { askJson, footageEngine, FootageError } from "./footage.ts";
 import { LIMITS, type Language } from "./schema.ts";
+import { addShortVersions, SHORTS_NOTE } from "./shorts.ts";
 import { reactionsIn, type Reaction } from "./reactions.ts";
 import { transcribe, type Speech } from "./speech.ts";
 
@@ -111,6 +112,8 @@ export interface QuotesOptions {
   language?: Language;
   /** Add the quotes as clips to this product.json. */
   write?: string;
+  /** With `write`: also a short video of each quote (versions short-1, short-2...). */
+  shorts?: boolean;
   engine?: string;
   model?: string;
   url?: string;
@@ -193,19 +196,26 @@ export async function pickQuotes(files: string[], o: QuotesOptions): Promise<Quo
     if (!existsSync(file)) throw new FootageError(`${o.write} not found: make one first (opm recap, opm init), then add the quotes to it`);
     const raw = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
     const clips = Array.isArray(raw.clips) ? [...raw.clips] : [];
-    const room = LIMITS.clips - clips.length;
-    if (room <= 0) throw new FootageError(`${o.write} already has ${clips.length} clips, the most a video takes; remove some first`);
-    const add = quotes.slice(0, room);
-    if (add.length < quotes.length) notes.push(`only ${add.length} of ${quotes.length} quote(s) added: a video takes ${LIMITS.clips} clips`);
+    // Running it again does not add the same passage twice: a quote already there keeps its clip.
+    const at = (src: string, start: number) => clips.findIndex((c) => c && typeof c === "object" && (c as { src?: unknown }).src === src && Math.abs(Number((c as { start?: unknown }).start) - start) < 0.5);
     const r2 = (x: number) => Math.round(x * 100) / 100;
-    for (const q of add) {
+    const numbers: number[] = [];
+    let added = 0, full = 0;
+    for (const q of quotes) {
       const start = r2(Math.max(0, q.start - 0.2));
       const end = r2(Math.min(jobs[q.file]!.length, q.end + 0.3));
-      clips.push({ src: q.src, start, duration: r2(end - start), sound: true, speech: lang, transcript: q.lines.map((l) => ({ start: r2(l.start), end: r2(l.end), text: l.text })) });
+      const had = at(q.src, start);
+      if (had >= 0) { numbers.push(had + 1); continue; }
+      if (clips.length >= LIMITS.clips) { full++; continue; }
+      clips.push({ src: q.src, start, duration: r2(end - start), sound: true, speech: lang, transcript: q.lines.map((l) => ({ start: r2(l.start), end: r2(l.end), text: l.text, ...(l.at ? { at: l.at.map(r2) } : {}) })) });
+      numbers.push(clips.length);
+      added++;
     }
+    if (full) notes.push(`${full} quote(s) not added: a video takes ${LIMITS.clips} clips; remove some first`);
     raw.clips = clips;
+    if (o.shorts && numbers.length) notes.push(SHORTS_NOTE(addShortVersions(raw, numbers)));
     writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
-    notes.push(`added ${add.length} quote(s) as clips to ${path.basename(file)}, with what is said as their "transcript"`);
+    notes.push(`added ${added} quote(s) as clips to ${path.basename(file)}, with what is said as their "transcript"`);
   }
   return { quotes, model: heard.model, notes };
 }

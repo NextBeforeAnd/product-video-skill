@@ -27,7 +27,7 @@ export interface AssetMap {
   /** Background color of photos shot on a plain background, by asset path; they are framed on a card. */
   photoBg?: Record<string, string>;
   /** Footage, already trimmed and converted to H.264. */
-  clips?: { src: string; sound: boolean; size?: { width: number; height: number }; path?: FramePoint[] }[];
+  clips?: { src: string; sound: boolean; size?: { width: number; height: number }; path?: FramePoint[]; cutaways?: Cutaway[] }[];
   variants?: string[];
   steps?: string[];
   box?: string;
@@ -44,6 +44,13 @@ export interface AssetMap {
   bumpers?: { open?: { src: string; kind: "video" | "image"; sound: boolean }; close?: { src: string; kind: "video" | "image"; sound: boolean } };
   /** The user's own scenes: processed HTML and motion lines, by custom scene id. */
   custom?: Record<string, { html: string; motion: string[] }>;
+}
+
+/** A product photo shown over a clip for a moment while its sound goes on (seconds into the scene). */
+export interface Cutaway {
+  src: string;
+  at: number;
+  duration: number;
 }
 
 /** Class and style that put an opaque photo on a card of its own background color. */
@@ -400,8 +407,10 @@ function clip(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
   const caption = p.clips[i]?.caption;
   const sound = c?.sound ? `data-has-audio="true" data-volume="1"` : "muted";
   const mark = watermark(p, a, f);
+  const cuts = (c?.cutaways ?? []).filter((x) => x.at >= 0 && x.at + x.duration <= sc.duration);
   const html = `
     <div class="clip-wrap"><video id="${sc.id}-video" class="clip-video" src="${esc(c?.src ?? "")}" data-start="0" data-duration="${sc.duration}" data-media-start="0" ${sound} playsinline data-layout-allow-occlusion></video></div>
+    ${cuts.map((x, k) => `<div class="cutaway cw${k + 1}" data-layout-allow-occlusion><img class="cutaway-img" src="${esc(x.src)}" alt="" /></div>`).join("")}
     ${caption ? `<div class="clip-caption${(p.clips[i]?.speech || p.clips[i]?.transcript) && f !== "portrait" ? " clip-caption-top" : ""}${f === "portrait" && mark ? " clip-caption-under-mark" : ""}">${fit("p", "clip-text", caption, by(f, 46, 42, 38), 28, 2, 1.18)}</div>` : ""}
     ${speakerBar(p.clips[i]?.speaker, f)}${mark}`;
   const motion = [
@@ -409,6 +418,14 @@ function clip(p: Product, a: AssetMap, f: Format, sc: Scene): Built {
     `tl.fromTo(S+" .clip-caption",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},T+0.3)`,
   ];
   if (p.clips[i]?.speaker) motion.push(`tl.fromTo(S+" .clip-speaker",{opacity:0,x:-40},{opacity:1,x:0,duration:0.6,ease:"power3.out"},T+0.5)`);
+  // Cutaways: the product for a moment while the speaker goes on talking, a quick fade in and out.
+  cuts.forEach((x, k) => {
+    const s = `S+" .cw${k + 1}"`;
+    motion.push(`tl.set(${s},{opacity:0},T)`);
+    motion.push(`tl.fromTo(${s},{opacity:0},{opacity:1,duration:0.2,ease:"power1.out"},T+${x.at.toFixed(3)}) /*keep-time*/`);
+    motion.push(`tl.fromTo(${s}+" .cutaway-img",{scale:1},{scale:1.06,duration:${x.duration.toFixed(3)},ease:"none"},T+${x.at.toFixed(3)}) /*keep-time*/`);
+    motion.push(`tl.to(${s},{opacity:0,duration:0.2,ease:"power1.in"},T+${(x.at + x.duration - 0.2).toFixed(3)}) /*keep-time*/`);
+  });
   // Crop to follow the product: object-position keyframes along the tracked path (no re-encode).
   if (c?.path?.length && c.size) {
     const F = FORMATS[f];
@@ -892,6 +909,8 @@ function baseCss(p: Product, f: Format, families: string[]): string {
       /* Footage */
       .clip-wrap { position: absolute; inset: 0; }
       .clip-video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+      .cutaway { position: absolute; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; opacity: 0; overflow: hidden; }
+      .cutaway-img { width: 82%; height: 72%; object-fit: contain; }
       .clip-caption.clip-caption-top { bottom: auto; top: 80px; }
       .clip-caption { position: absolute; background: var(--bg); color: var(--text); border-radius: 20px; padding: 22px 34px; border-inline-start: 8px solid var(--accent); box-shadow: 0 20px 50px ${rgba("#000000", 0.25)}; }
       .clip-text { font-weight: 700; }

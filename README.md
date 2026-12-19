@@ -354,6 +354,19 @@ Direct file links and Google Drive or Dropbox share links ("anyone with the link
 - **Name bars.** A `people.csv` in the footage folder (`file,name,title` a line, the title optional) gives `opm recap` who speaks in which file; the clip gets `"speaker": {"name": ..., "title": ...}` and the video shows a name bar. Write `"speaker"` by hand on any clip too. Names come only from you: nothing guesses who is on screen. Titles are translated with the rest; names are not.
 - **Logo in the corner.** The brand logo sits small in the top-right corner of every footage scene; without a logo, the brand name does. `"brand": {"watermark": "bottom-left"}` (or `top-left`, `bottom-right`) moves it; `false` turns it off. In 9:16 it stays at the top of the platforms' safe area, on its side, because their buttons cover the corners.
 
+### One talk, several shorts; captions on the beat of the voice; the product while they talk
+
+```bash
+opm quotes keynote.mp4 --theme "Our new robot arm" --count 4 --product product.json --shorts
+opm make product.json --format 9:16          # the full video plus short-1 ... short-4
+```
+
+- **Several shorts from one long video.** `--shorts` on `opm quotes` or `opm reactions` makes each passage a video of its own as well: versions `short-1`, `short-2`... with the opener, the clip at its own length and the closer. `opm make` builds them next to the full video (`--versions short-2` for one). Running the command again does not add the same passage twice.
+- **Captions lit as each word is said.** Speech captions already light up the word being spoken; the time of each word now comes from the speech recognizer itself when it gives one (SenseVoice does), instead of being spread over the line by length. `opm quotes` keeps these times in the transcript (`"at"`). Lines whose words the recognizer wrote differently ("twenty" for "20"), translated lines and Whisper lines are spread as before.
+- **The product while the speaker goes on.** A clip of someone talking (with a transcript or speech subtitles) that plays 8 s or longer cuts to the product photos (gallery, details, then hero) for 2.2 s now and then, up to three times, while the sound carries on. Not in the first 2.5 s or the last 2 s. `"cutaways": false` on the clip stays on the speaker. Crowd-reaction clips (sound but no transcript) are left alone.
+- **Crowd reactions retuned on a real recording.** Applause in a broadcast or a phone recording is often no louder than the talk, so it is now found by being steady and noisy rather than loud.
+- **Crop preview in the studio.** Each clip in `opm studio` has **Preview crop**: the player shows the frame the chosen format will keep, following the face or product as the video will, and plays a tightened clip as it will be cut, skipping the pauses and showing the punch-in on every other part.
+
 ### Speakers framed, cuts that read, and the moments the room liked
 
 ```bash

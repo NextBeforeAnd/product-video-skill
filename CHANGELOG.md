@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.8.0
+
+One long video, several shorts; captions timed by the voice; the product while the speaker talks.
+
+- `--shorts` on `opm quotes` and `opm reactions`: each passage is also a short video of its own
+  (versions `short-1`, `short-2`...: opener, clip, closer). Running again does not add a passage twice.
+- Speech captions take each word's time from the recognizer when it gives one (SenseVoice), and
+  `opm quotes` keeps them in the transcript (`"at"`); otherwise words are spread by length as before.
+- Cutaways: a talking clip of 8 s or more cuts to product photos for 2.2 s now and then (up to 3)
+  while the sound goes on. `"cutaways": false` on a clip turns it off.
+- `opm reactions` retuned on a real recording: applause no louder than the talk is found by being
+  steady and noisy.
+- `opm studio`: **Preview crop** on each clip shows the frame the format keeps, following the face
+  or product, and plays tightened clips with their pauses skipped and the punch-in shown.
+
 ## 1.7.0
 
 Cuts that read as a second camera, vertical crops that follow the speaker, and the moments the room liked.

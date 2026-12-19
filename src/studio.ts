@@ -289,6 +289,13 @@ export async function startStudio(productFile: string, opts: StudioOptions = {})
             throw e;
           }
         }
+        if (p === "/api/framing") {
+          const { clip } = JSON.parse((await body(req, MAX_JSON)).toString("utf8")) as { clip?: { src?: unknown } };
+          const src = typeof clip?.src === "string" ? path.resolve(root, clip.src) : "";
+          if (!src || !inside(src)) return send(res, 400, { error: "the clip must be a video file next to product.json" });
+          const { framingPreview } = await import("./framingpreview.ts");
+          return send(res, 200, framingPreview(src, clip as never));
+        }
         if (p === "/api/render") {
           const { format: f } = JSON.parse((await body(req, MAX_JSON)).toString("utf8")) as { format?: string };
           startRender((f && f in FORMATS ? f : format) as Format);
@@ -306,7 +313,7 @@ export async function startStudio(productFile: string, opts: StudioOptions = {})
           file: path.relative(process.cwd(), file) || file,
           raw: readJson(file),
           format,
-          formats: Object.entries(FORMATS).map(([id, f]) => ({ id, label: f.label })),
+          formats: Object.entries(FORMATS).map(([id, f]) => ({ id, label: f.label, width: f.width, height: f.height })),
           shots: Object.values(SHOTS).map((s) => ({ id: s.id, title: s.title, needs: s.needs })),
           preview: last ?? null,
         });
@@ -420,6 +427,9 @@ export function studioHtml(token: string): string {
   .clip { border: 1px solid #e2e5e9; border-radius: 8px; padding: 8px; margin: 6px 0; background: #fafbfc; }
   .clip.off { opacity: .55; }
   .clip video { width: 100%; max-height: 180px; background: #000; border-radius: 6px; display: block; }
+  .clip .vwrap { position: relative; overflow: hidden; border-radius: 6px; }
+  .clip .crop { position: absolute; border: 2px solid #ffd400; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); pointer-events: none; transition: width .15s, height .15s; }
+  .clip .crop-tag { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
   .clip .nums { display: flex; gap: 6px; align-items: end; flex-wrap: wrap; }
   .clip .nums label { margin: 4px 0 2px; }
   .clip input[type=number] { width: 84px; font: inherit; padding: 4px 6px; border: 1px solid #cfd4da; border-radius: 6px; }
@@ -463,6 +473,7 @@ const T = ZH ? {
   badJson: "JSON 有语法错误：", start: "点“预览”生成视频",
   ffolder: "素材文件夹", ftheme: "一句话主题，例如：机器人展会现场速递", fspeech: "原声字幕", flocal: "不用模型", shotlist: "镜头清单", recap: "用素材出片",
   clips: "素材片段", clipStart: "起点（秒）", clipLen: "时长（秒）", setIn: "起点设为当前", setOut: "终点设为当前", sound: "原声", use: "使用", parked: "没用上的片段（勾上可放回）", speaker: "说话人", whole: "播放到这段素材结束",
+  cropBtn: "预览裁剪", cropWait: "正在分析…", cropFace: "跟着人脸", cropSubject: "跟着产品或动的东西", cropPoint: "固定在设定的点", cropCenter: "居中", cropPunch: "放大 8%（跳切）", cropTight: "播放时跳过剪掉的停顿",
   recapping: "正在看素材、挑镜头…（几分钟）", recapDone: "已用素材写好 product.json，模型起草的文字请检查：", recapConfirm: "会用素材重写当前的 product.json（旧文件会备份），继续吗？", shotsDone: "镜头清单：", up: "上移", down: "下移", remove: "删除",
 } : {
   text: "Text", name: "Product name", tagline: "Tagline", sku: "SKU", brand: "Brand name", ctaHead: "Call to action", ctaDetail: "Call to action detail (site, email…)",
@@ -473,10 +484,14 @@ const T = ZH ? {
   renderFailed: "Render failed, see the log", noPlayer: "The preview player did not start; edits are still checked and saved.", saveFirst: "Rendering uses the saved product.json. Save first?",
   badJson: "The JSON has a syntax error: ", start: "Press Preview to make the video", up: "Up", down: "Down", remove: "Remove",
   clips: "Footage clips", clipStart: "Start (s)", clipLen: "Length (s)", setIn: "Start here", setOut: "End here", sound: "Sound", use: "Use", parked: "Clips left out (tick to put back)", speaker: "Speaker", whole: "plays to the end of this footage",
+  cropBtn: "Preview crop", cropWait: "Working it out…", cropFace: "follows the face", cropSubject: "follows the product or what moves", cropPoint: "kept on the point you set", cropCenter: "the middle", cropPunch: "8% closer (jump cut)", cropTight: "skips the cut pauses while playing",
 };
 document.documentElement.lang = ZH ? "zh-CN" : "en";
 const $ = (id) => document.getElementById(id);
 let state, raw, dirty = false, planned = [], timer, busy = false, again = false, playerLoaded = false, parked = [];
+// Crops worked out for the clips, kept while the editor redraws: by clip settings, so a change asks again.
+const crops = {};
+const cropKey = (c) => JSON.stringify([c.src, c.start, c.duration, c.framing, c.sound, c.tighten, c.punchIn, (c.transcript || []).length]);
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -578,6 +593,50 @@ function move(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return
 
 // Footage: play each clip, set where it starts and ends from the player, sound on or off, order,
 // and leave clips out (kept on the page, so they can come back before saving).
+// The crop the video will use, drawn over a clip's player: where it follows the face or product,
+// how a tightened clip skips its pauses and punches in on every other part.
+function cropPreview(v, wrap, clip, info) {
+  const fmt = (state.formats || []).find((f) => f.id === $("format").value) || { width: 16, height: 9 };
+  const box = wrap.querySelector(".crop") || wrap.appendChild(h("div", { class: "crop" }));
+  const tag = wrap.querySelector(".crop-tag") || wrap.appendChild(h("div", { class: "crop-tag" }));
+  const start = clip.start || 0;
+  const at = (t) => {
+    const p = info.path;
+    if (t <= p[0].t) return p[0];
+    for (let k = 1; k < p.length; k++) if (t < p[k].t) { const a = p[k - 1], b = p[k], f = (t - a.t) / (b.t - a.t); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; }
+    return p[p.length - 1];
+  };
+  const say = { face: T.cropFace, subject: T.cropSubject, point: T.cropPoint, center: T.cropCenter }[info.method];
+  let waited = 0;
+  const tick = () => {
+    if (!wrap.isConnected) { if (waited++ < 30) requestAnimationFrame(tick); return; }
+    waited = 1e9;
+    let t = v.currentTime;
+    const sp = info.spans;
+    let part = -1;
+    if (sp) {
+      part = sp.findIndex((s) => t >= s.start - 0.02 && t < s.end);
+      // Play it as the video will: jump over the pauses that are cut.
+      if (part < 0 && !v.paused) { const next = sp.find((s) => s.start > t); if (next) { v.currentTime = next.start; t = next.start; part = sp.indexOf(next); } }
+    }
+    const W = wrap.clientWidth, H = wrap.clientHeight, vw = info.width, vh = info.height;
+    const s = Math.min(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+    const c = Math.max(fmt.width / vw, fmt.height / vh);
+    let cw = fmt.width / c, ch = fmt.height / c;
+    const pt = at(t - start);
+    let cx = Math.max(cw / 2, Math.min(vw - cw / 2, pt.x * vw)), cy = Math.max(ch / 2, Math.min(vh - ch / 2, pt.y * vh));
+    const punched = part > 0 && part % 2 === 1 && info.punchIn > 1;
+    if (punched) {
+      const z = info.punchIn, px = info.punchAt.x * vw, py = info.punchAt.y * vh;
+      cw /= z; ch /= z; cx = px + (cx - px) / z; cy = py + (cy - py) / z;
+    }
+    Object.assign(box.style, { left: ox + (cx - cw / 2) * s + "px", top: oy + (cy - ch / 2) * s + "px", width: cw * s + "px", height: ch * s + "px" });
+    tag.textContent = fmt.label + ": " + say + (punched ? " · " + T.cropPunch : "") + (sp ? " · " + T.cropTight : "");
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 function clipsBox() {
   const box = h("div");
   const arr = (raw.clips = Array.isArray(raw.clips) ? raw.clips : []);
@@ -586,6 +645,14 @@ function clipsBox() {
   const card = (c, i, on) => {
     const v = h("video", { src: fileUrl(c.src) + "#t=" + (c.start || 0), controls: true, preload: "metadata", muted: !c.sound });
     v.addEventListener("loadedmetadata", () => { v.currentTime = c.start || 0; });
+    const wrap = h("div", { class: "vwrap" }, v);
+    const cropBtn = on ? h("button", { onclick: async (e) => {
+      const b = e.target; b.disabled = true; b.textContent = T.cropWait;
+      try { const info = await api("/api/framing", { clip: obj(i) }); if (info.error) throw new Error(info.error); crops[cropKey(obj(i))] = info; draw(); }
+      catch (err) { msgs([{ cls: "err", text: err.message }]); }
+      b.disabled = false; b.textContent = T.cropBtn;
+    } }, T.cropBtn) : null;
+    if (on && crops[cropKey(c)]) cropPreview(v, wrap, c, crops[cropKey(c)]);
     const num = (label, key, val) => {
       const e = h("input", { type: "number", min: "0", step: "0.1", oninput: (ev) => { const x = ev.target.value; if (x === "") delete obj(i)[key]; else obj(i)[key] = r2(Number(x)); changed(); } });
       e.value = val === undefined ? "" : String(val);
@@ -608,7 +675,7 @@ function clipsBox() {
     const tools = h("div", { class: "row" }, use, snd, h("span", { class: "path" }, (i + 1) + ". " + c.src), who,
       on && h("button", { class: "icon", title: T.up, onclick: () => { move(arr, i, -1); changed(); draw(); } }, "↑"),
       on && h("button", { class: "icon", title: T.down, onclick: () => { move(arr, i, 1); changed(); draw(); } }, "↓"));
-    return h("div", { class: "clip" + (on ? "" : " off") }, tools, v, nums, cap, on && c.duration === undefined ? h("small", { class: "note" }, T.whole) : null);
+    return h("div", { class: "clip" + (on ? "" : " off") }, tools, wrap, cropBtn, nums, cap, on && c.duration === undefined ? h("small", { class: "note" }, T.whole) : null);
   };
   arr.forEach((c, i) => box.append(card(typeof c === "string" ? { src: c } : c, i, true)));
   if (parked.length) {

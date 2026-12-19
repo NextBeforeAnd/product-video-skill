@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cacheDir, runtimePath, speechModelDir, speechModelFor, SPEECH_MODELS, vadFile } from "./addons.ts";
+import { splitWords } from "./captions.ts";
 import type { Language } from "./schema.ts";
 
 export class SpeechError extends Error {}
@@ -17,6 +18,31 @@ export interface Speech {
   start: number;
   end: number;
   text: string;
+  /** When each word of `text` (as captions split it) starts, on the same clock, when the recognizer timed its words. */
+  at?: number[];
+}
+
+const letters = (s: string) => [...s.normalize("NFKC").toLowerCase()].filter((ch) => /[\p{L}\p{N}]/u.test(ch));
+
+/**
+ * When each word of the line starts, from the recognizer's timed tokens: the words are matched to
+ * the tokens letter by letter. Undefined when they do not line up (the recognizer wrote "twenty"
+ * and the text says "20"): captions then spread the words over the line by their length.
+ */
+export function alignWords(text: string, tokens: string[], ts: number[], lang: Language): number[] | undefined {
+  const stream: { ch: string; t: number }[] = [];
+  tokens.forEach((tok, i) => { for (const ch of letters(tok)) stream.push({ ch, t: ts[i]! }); });
+  if (!stream.length) return undefined;
+  const at: number[] = [];
+  let k = 0;
+  for (const w of splitWords(text, lang)) {
+    const ls = letters(w);
+    if (!ls.length) { at.push(at.length ? at[at.length - 1]! : stream[0]!.t); continue; }
+    if (ls.some((ch, j) => stream[k + j]?.ch !== ch)) return undefined;
+    at.push(stream[k]!.t);
+    k += ls.length;
+  }
+  return k === stream.length ? at : undefined;
 }
 
 export interface SpeechJob {
@@ -80,7 +106,7 @@ export function speechReady(lang: Language, model?: string): { model: string } |
 
 function key(job: SpeechJob, model: string, lang: Language): string {
   const st = statSync(job.file);
-  return createHash("sha1").update(`${path.resolve(job.file)}\u0000${st.size}\u0000${st.mtimeMs}\u0000${job.start}\u0000${job.length}\u0000${model}\u0000${lang}\u0000v1`).digest("hex").slice(0, 20);
+  return createHash("sha1").update(`${path.resolve(job.file)}\u0000${st.size}\u0000${st.mtimeMs}\u0000${job.start}\u0000${job.length}\u0000${model}\u0000${lang}\u0000v2`).digest("hex").slice(0, 20);
 }
 
 /**
@@ -123,7 +149,7 @@ export function transcribe(jobs: SpeechJob[], lang: Language, model?: string): {
         wavs,
       };
       const r = spawnSync(process.execPath, [workerPath()], { input: JSON.stringify(job), encoding: "utf8", maxBuffer: 32 * 1024 * 1024, timeout: 30 * 60 * 1000 });
-      let res: { ok?: boolean; results?: Speech[][] } = {};
+      let res: { ok?: boolean; results?: (Speech & { tokens?: string[]; ts?: number[] })[][] } = {};
       try {
         res = JSON.parse((r.stdout ?? "").trim().split("\n").pop() ?? "");
       } catch {
@@ -131,7 +157,10 @@ export function transcribe(jobs: SpeechJob[], lang: Language, model?: string): {
       }
       if (r.status !== 0 || !res.ok || !res.results) throw new SpeechError(`speech recognition (${id}) failed: ${(r.stderr || r.error?.message || "").trim().slice(-600)}`);
       todo.forEach(({ i }, n) => {
-        const segs = cleanSpeech(res.results![n] ?? []);
+        const segs = cleanSpeech((res.results![n] ?? []).map(({ tokens, ts, ...s }) => {
+          const at = tokens && ts ? alignWords(s.text.replace(/\s+/g, " ").trim(), tokens, ts, lang) : undefined;
+          return at ? { ...s, at } : s;
+        }));
         results[i] = segs;
         writeFileSync(path.join(dir, `${keys[i]}.json`), JSON.stringify(segs));
       });
