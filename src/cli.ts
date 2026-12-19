@@ -481,8 +481,9 @@ function generateAll(items: Loaded[], productFile: string, values: Record<string
   const shots = parseShots(values.shots as string | undefined);
   const fps = parseFps(values.fps);
   const projects: GeneratedProject[] = [];
-  // A version other than the main video always gets its own folder, so it never overwrites the main one.
-  const manyVersions = new Set(items.map((x) => x.version)).size > 1 || items.some((x) => x.version !== "main");
+  // In the default output folder a version other than the main video gets its own folder, so it does not
+  // overwrite the main one and --pack finds it next to its project. --out names the file as before.
+  const manyVersions = new Set(items.map((x) => x.version)).size > 1 || (!outDir && values.out === undefined && items.some((x) => x.version !== "main"));
   const manyLangs = new Set(items.map((x) => x.lang)).size > 1;
   for (const { lang, version, product } of items) {
     let base = manyVersions ? path.join(out, version) : out;

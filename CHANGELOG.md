@@ -13,7 +13,8 @@ Shorts ready to post: a hook, their own words, clean sound, packed per platform;
 - Denoise: clips of someone talking get rumble and steady background noise taken down (about 10 dB
   on a noisy test) before the loudness match. `"denoise": false` on a clip keeps the sound as recorded.
 - `opm make --versions shorts --pack tiktok,reels,shorts`: every short rendered and packed per
-  platform. A version other than the main video now always gets its own folder.
+  platform. In the default output folder a version other than the main video now gets its own
+  folder (with --out it is named as before).
 - `opm setup speakers` (optional, 35 MB): who talks when in clips with speech. `"speakers"` on a
   clip (or several rows for one file in people.csv) names them in the order they first speak: the
   name bar changes with the speaker, and with `opm setup face` a vertical crop follows the face
